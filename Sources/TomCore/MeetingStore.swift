@@ -1,0 +1,68 @@
+import Foundation
+
+/// The meetings TOM keeps. Each has a folder with its details and its lines.
+public struct MeetingStore: Sendable {
+    public static let standard = MeetingStore(folder: Storage.folder.appending(path: "Meetings"))
+
+    private let folder: URL
+
+    public init(folder: URL) {
+        self.folder = folder
+    }
+
+    /// Newest first.
+    public func all() throws -> [Meeting] {
+        guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
+        return try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .map { $0.appending(path: Self.details) }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+            .map { try JSONDecoder().decode(Meeting.self, from: Data(contentsOf: $0)) }
+            .sorted { $0.start > $1.start }
+    }
+
+    /// Adds the meeting, or saves its new title.
+    public func save(_ meeting: Meeting) throws {
+        try Storage.createFolder(at: folder(of: meeting.id))
+        try JSONEncoder().encode(meeting).write(to: folder(of: meeting.id).appending(path: Self.details), options: .atomic)
+    }
+
+    public func delete(_ id: Meeting.ID) throws {
+        try FileManager.default.removeItem(at: folder(of: id))
+    }
+
+    /// Lines are written one by one, so that a crash loses nothing that was already recognised.
+    public func add(_ lines: [MeetingLine], to id: Meeting.ID) throws {
+        let file = folder(of: id).appending(path: Self.lines)
+        if !FileManager.default.fileExists(atPath: file.path) { try Data().write(to: file) }
+        let handle = try FileHandle(forWritingTo: file)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        for line in lines { try handle.write(contentsOf: JSONEncoder().encode(line) + Data("\n".utf8)) }
+    }
+
+    public func lines(of id: Meeting.ID) throws -> [MeetingLine] {
+        let file = folder(of: id).appending(path: Self.lines)
+        guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+        // The last line may still be on its way.
+        return try Data(contentsOf: file).split(separator: UInt8(ascii: "\n"))
+            .compactMap { try? JSONDecoder().decode(MeetingLine.self, from: $0) }
+    }
+
+    /// Marks the meeting as being recorded for as long as this process lives.
+    public func markAsRecording(_ id: Meeting.ID) {
+        flock(open(folder(of: id).appending(path: Self.recording).path, O_CREAT | O_RDWR, 0o600), LOCK_EX)
+    }
+
+    public func isRecording(_ id: Meeting.ID) -> Bool {
+        let mark = open(folder(of: id).appending(path: Self.recording).path, O_RDWR)
+        guard mark >= 0 else { return false }
+        defer { close(mark) }
+        return flock(mark, LOCK_EX | LOCK_NB) != 0
+    }
+
+    private func folder(of id: Meeting.ID) -> URL { folder.appending(path: id.uuidString) }
+
+    private static let details = "meeting.json"
+    private static let lines = "lines.jsonl"
+    private static let recording = "recording"
+}

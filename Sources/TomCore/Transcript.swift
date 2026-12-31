@@ -1,8 +1,8 @@
 /// One word as tinyasr reports it, with times in seconds.
-public struct RecognisedWord: Decodable, Equatable {
-    public let text: String
-    public let start: Double
-    public let end: Double
+public struct RecognisedWord: Decodable, Equatable, Sendable {
+    public var text: String
+    public var start: Double
+    public var end: Double
     /// True when the word continues the previous one, without a space between them.
     public let join: Bool?
 
@@ -19,27 +19,30 @@ public struct RecognisedWord: Decodable, Equatable {
     }
 }
 
-/// The text of one dictation, put together from pieces.
-public struct Transcript {
-    public private(set) var text = ""
+public enum Transcript {
+    public static func text(of words: some Sequence<RecognisedWord>) -> String {
+        words.reduce(into: "") { text, word in
+            if !text.isEmpty && word.join != true { text += " " }
+            text += word.text
+        }
+    }
+}
+
+/// Tidies the words of each piece, so that sentences read on across a cut.
+struct SentenceJoiner {
     private var isInsideSentence = false
     private var wordHeardNext: String?
 
-    public init() {}
-
-    /// Adds the next piece, and the cut that ends it unless it is the last one.
-    public mutating func add(_ piece: [RecognisedWord], endingAt cut: PieceCutter.Cut? = nil) {
-        guard !piece.isEmpty else { return }
-        var words = piece.map { Self.withoutAbruptEnding($0.text) }
-        if isInsideSentence { words[0] = continuingSentence(words[0]) }
+    /// `cut` is what ends the piece. The last piece has none.
+    mutating func tidy(_ piece: [RecognisedWord], endingAt cut: PieceCutter.Cut? = nil) -> [RecognisedWord] {
+        guard !piece.isEmpty else { return [] }
+        var words = piece
+        for index in words.indices { words[index].text = Self.withoutAbruptEnding(words[index].text) }
+        if isInsideSentence { words[0].text = continuingSentence(words[0].text) }
         isInsideSentence = cut?.isInsideSentence == true
         wordHeardNext = cut?.nextWord?.text
-        if isInsideSentence, words[words.count - 1].hasSuffix(".") { words[words.count - 1].removeLast() }
-
-        for (word, isJoined) in zip(words, piece.map { $0.join == true }) {
-            if !text.isEmpty && !isJoined { text += " " }
-            text += word
-        }
+        if isInsideSentence, words[words.count - 1].text.hasSuffix(".") { words[words.count - 1].text.removeLast() }
+        return words
     }
 
     /// tinyasr starts every piece with a capital. Inside a sentence, only a name or "I" keeps it.
