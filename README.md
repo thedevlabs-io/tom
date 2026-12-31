@@ -78,9 +78,9 @@ The words come from 104 dictations of about 45 seconds, joined from recordings o
 been tried on an M4 Pro with macOS 27.3. None of them understands Tamil words in an English sentence. For Tanglish, TinyASR
 is the only one: Whisper got three of four Tamil words wrong.
 
-If a bigger model gets stuck, Tom writes "[…]" in that place. Now and then, a model leaves out a sentence without any mark. In
-75 more dictations, that happened four times with Whisper, twice with Parakeet v3, and once each with Parakeet Unified,
-Cohere Nano and TinyASR.
+If a bigger model gets stuck, Tom writes "[…]" in that place. Now and then, a model leaves out a sentence, or part of one,
+without any mark. In 75 more dictations, that happened three times with Whisper, twice with Parakeet v3 and once with
+Parakeet Unified. Cohere Transcribe 2 was only tried on 25 of them.
 
 Parakeet v3 knows 25 languages and can take a short answer for another one: it wrote 2 of 100 short English sentences in
 Russian letters.
@@ -117,8 +117,8 @@ share is missing.
 ## Accuracy
 
 We joined recordings of real speakers from [FLEURS](https://huggingface.co/datasets/google/fleurs) into 230 dictations of
-about 45 seconds. Tom got 8.8% of the English words wrong, and 26.2% of the Tamil words. Of 195 everyday noises, such as
-coughs and typing, it took two for a word.
+about 45 seconds. With TinyASR, Tom got 8.8% of the English words wrong, and 26.2% of the Tamil words. Of 195 everyday
+noises, such as coughs and typing, it took two for a word. Whisper writes something for more of them.
 
 Mixing the two is an experiment. We had the Mac's Tamil voice say 195 common English words, each inside a Tamil
 sentence, and Tom wrote 100 of them correctly.
