@@ -5,7 +5,7 @@ import TomCore
 /// Puts the text on the clipboard and, if macOS allows it, where the cursor is. The text always stays on the clipboard.
 /// Putting back what was there before could lose the text, and could take hundreds of megabytes for a copied picture.
 enum Paster {
-    /// The user may already hold the key for the next dictation. The menu bar app gives a dictation 15 s to finish.
+    /// The user may already hold the key for the next dictation.
     private static let longestWaitForRelease = 10.0
 
     /// `app` is where the user finished speaking. Returns what happened, and what the user should know about it.

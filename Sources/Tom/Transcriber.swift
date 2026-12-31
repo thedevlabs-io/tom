@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import TomCore
 
 /// Writes one dictation while it is still being spoken.
@@ -11,8 +12,9 @@ final class Transcriber {
 
     // Used on the recognition queue only.
     private var pieces: PieceRecogniser?
-    private var words: [RecognisedWord] = []
     private var failure: Error?
+    /// The words until now, or nil once they are handed over. A model that hangs blocks the queue, but not this.
+    private let written = Mutex<[RecognisedWord]?>([])
 
     /// After a failure, called on the recognition queue, nothing more is recognised. What was written until then stays.
     init(_ language: Language, model: SpeechModel?, onFailure: @escaping (Error) -> Void) {
@@ -26,15 +28,28 @@ final class Transcriber {
     }
 
     func add(_ sound: [Float]) {
-        attempt { [self] in words += try pieces?.add(sound) ?? [] }
+        attempt { [self] in write(try pieces?.add(sound) ?? []) }
     }
 
-    /// Calls back on the recognition queue once everything added so far is recognised, or with the failure that ended it.
-    func finish(_ completion: @escaping (String, Error?) -> Void) {
-        attempt { [self] in words += try pieces?.finish() ?? [] }
-        recognition.async { [self] in
+    /// Calls back once, on any queue: when everything added so far is recognised, or with the reason why it isn't.
+    func finish(within seconds: Double, _ completion: @escaping (String, Error?) -> Void) {
+        attempt { [self] in write(try pieces?.finish() ?? []) }
+        let handOver = { [self] (failure: Error?) in
+            let words = written.withLock { written in
+                defer { written = nil }
+                return written
+            }
+            guard let words else { return }
             completion(vocabulary.corrected(language.readable(Transcript.text(of: words))), failure)
         }
+        recognition.async { [self] in handOver(failure) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + seconds) {
+            handOver(Failure("The model took too long, so the end of the text is missing."))
+        }
+    }
+
+    private func write(_ new: [RecognisedWord]) {
+        written.withLock { $0? += new }
     }
 
     private func attempt(_ work: @escaping () throws -> Void) {

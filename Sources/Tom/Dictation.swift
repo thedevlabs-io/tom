@@ -8,6 +8,8 @@ final class Dictation: NSObject, NSApplicationDelegate {
     /// People let go of the shortcut while their last word is still sounding.
     private static let extraRecording = 0.15
     private static let longestWaitForSound = 3.0
+    /// The menu bar app ends this process a little later.
+    private static let longestWaitForText = 12.0
     /// The microphone must not stay on if macOS never reports that the shortcut was let go.
     static let longest = 300.0
 
@@ -85,7 +87,7 @@ final class Dictation: NSObject, NSApplicationDelegate {
         badge.showWriting()
         // Sound that arrived just before the stop is still queued ahead of this.
         DispatchQueue.main.async {
-            self.transcriber.finish { text, failure in
+            self.transcriber.finish(within: Self.longestWaitForText) { text, failure in
                 let notice = failure.map { .problem($0.localizedDescription) } ?? notice
                 guard !text.isEmpty else { Helper.end(notice ?? .nothingHeard) }
                 let notSaved = self.save(text)

@@ -35,6 +35,9 @@ public final class EngineProcess {
     }
 
     private final class Connection {
+        /// A slow Mac may need 20 s for a difficult piece. A model that takes longer hangs.
+        private static let longestAnswer = 60.0
+
         private let process = Process()
         private let toEngine = Pipe()
         private let fromEngine = Pipe()
@@ -56,6 +59,9 @@ public final class EngineProcess {
         }
 
         private func answer() throws -> EngineAnswer {
+            let watchdog = DispatchWorkItem { [process] in kill(process.processIdentifier, SIGKILL) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + Self.longestAnswer, execute: watchdog)
+            defer { watchdog.cancel() }
             guard let answer = try EnginePipe.readAnswer(from: fromEngine.fileHandleForReading) else {
                 throw Failure("The model stopped unexpectedly. Your Mac may not have enough free memory for it.")
             }

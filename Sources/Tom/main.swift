@@ -18,6 +18,7 @@ case ("--meeting", let language?):
 case ("--window", _):
     runWindow()
 case ("--engine", _):
+    Helper.requireStartedByTom()
     Engine.run()
 case ("--permissions", _):
     Permissions.answer()

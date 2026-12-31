@@ -7,7 +7,7 @@ enum FileTranscription {
     static func run(_ file: URL, _ language: Language, model: SpeechModel?) {
         let transcriber = Transcriber(language, model: model ?? Settings().usableModel(for: language)) { _ in }
         do { try readSound(in: file, into: transcriber) } catch { fail(error) }
-        transcriber.finish { text, failure in
+        transcriber.finish(within: .greatestFiniteMagnitude) { text, failure in
             print(text)
             if let failure { fail(failure) }
             exit(0)
