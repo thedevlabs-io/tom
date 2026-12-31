@@ -87,6 +87,37 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
+ggml includes code from [llamafile](https://github.com/Mozilla-Ocho/llamafile),
+[YaRN](https://github.com/jquesnelle/yarn), [Arm's optimized routines](https://github.com/ARM-software/optimized-routines)
+and [FP16](https://github.com/Maratyszcza/FP16), also under the MIT License:
+
+```
+Copyright 2024 Mozilla Foundation
+Copyright (c) 2023 Jeffrey Quesnelle and Bowen Peng
+Copyright (c) 1999-2022, Arm Limited.
+Copyright (c) 2017 Facebook Inc.
+Copyright (c) 2017 Georgia Institute of Technology
+Copyright 2019 Google LLC
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 The models for it are not part of Tom. The user can download them in files that
 [handy-computer](https://huggingface.co/handy-computer) made:
 
@@ -230,14 +261,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 under the Apache License 2.0, which is printed in full below. That also goes for the libraries inside it: addr2line, gimli,
 object and rustc-demangle. memchr is used under the [Unlicense](https://unlicense.org).
 
-Its tables of characters come from Unicode:
+Its tables of characters, and those in transcribe.cpp, come from Unicode:
 
 ```
 UNICODE LICENSE V3
 
 COPYRIGHT AND PERMISSION NOTICE
 
-Copyright © 1991-2024 Unicode, Inc.
+Copyright © 1991-2026 Unicode, Inc.
 
 NOTICE TO USER: Carefully read the following legal agreement. BY
 DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR

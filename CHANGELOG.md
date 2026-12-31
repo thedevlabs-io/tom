@@ -20,9 +20,9 @@ The first public version.
   download bigger ones that make fewer mistakes. The list shows how many each one made in our
   test, and how much memory it needs. They only run while you speak.
 - **Correct what Tom wrote.** If it had misheard a name, or had written a word that doesn't
-  exist, Tom offers to remember the right one.
-- **A vocabulary** for names and words that Tom gets wrong. In English, Tom also listens for
-  them.
+  exist, Tom often offers to remember the right one.
+- **A vocabulary** for names and words that Tom gets wrong. In English, every model but
+  Cohere also listens for them.
 - **A small badge** floats on the screen while Tom records. You choose where. For meetings it
   can also show the time and a stop button.
 - **Light and dark themes,** and eight colours.

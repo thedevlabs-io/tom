@@ -29,7 +29,7 @@ struct VocabularyPane: View {
                     .buttonStyle(FilledButton()).disabled(!model.canSubmit).opacity(model.canSubmit ? 1 : 0.4)
                 if model.changing != nil { Button("Cancel", action: model.clearForm).buttonStyle(QuietButton()) }
             }
-            Text("Tom writes the word in place of its mistakes. Separate several mistakes with commas. In English, Tom also listens for the word, so you can leave the mistakes empty.")
+            Text("Tom writes the word in place of its mistakes. Separate several mistakes with commas. For English, every model but Cohere also listens for the word, so you can leave the mistakes empty.")
                 .font(Theme.sans(12.5)).foregroundStyle(Theme.muted).lineSpacing(3)
         }
         .onSubmit(model.submit)

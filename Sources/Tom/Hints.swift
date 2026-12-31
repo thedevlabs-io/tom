@@ -19,7 +19,8 @@ extension Language {
     }
 
     /// How far tinyasr leans towards the hints. More than this, and it writes words that nobody said. In an English test
-    /// with 25 names and words, it wrote 86 of 125 correctly, against 50 without hints. Ordinary speech stayed as accurate.
+    /// with 25 names and words in the vocabulary, Tom wrote 99 of 125 correctly, against 50 without. Ordinary speech stayed as
+    /// accurate.
     var lean: Float {
         switch self {
         case .english: 2.5

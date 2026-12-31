@@ -53,11 +53,11 @@ Tell the others that you're recording. In some places the law requires it.
 ## Teach it your words
 
 Point at a dictation or at something said in a meeting, and click the pencil to correct it. If Tom had
-misheard a name, or had written a word that doesn't exist, it offers to write it your way from then on.
+misheard a name, or had written a word that doesn't exist, it often offers to write it your way from then on.
 
-The same words are under **Vocabulary** in the window, where you can add your own. In English, Tom also listens for them. In
-a test with 25 names and words, read by five of the Mac's voices, that raised the ones it wrote correctly from 50 to 86 of
-125.
+The same words are under **Vocabulary** in the window, where you can add your own. In English, every
+model but Cohere also listens for them. In a test with five of the Mac's voices, that raised the names and words that TinyASR
+wrote correctly from 50 to 99 of 125. Whisper was the best at it, with 117. Cohere got 87 right without it.
 
 ## Choose a model
 
@@ -71,10 +71,13 @@ bigger ones, which make fewer mistakes but need more memory while you speak:
 | Cohere Transcribe 2, the most accurate | 1.4 GB | 5.0% | 1.7 GB |
 | Parakeet Unified | 477 MB | 7.1% | 0.7 GB |
 | Parakeet v3 | 485 MB | 7.4% | 0.8 GB |
-| Whisper Large v3 Turbo | 620 MB | 7.4% | 0.9 GB |
+| Whisper Large v3 Turbo | 620 MB | 6.9% | 0.9 GB |
 
-The words come from 104 dictations of about 45 seconds, joined from recordings of real speakers. For Tanglish, TinyASR is the
-only one: Whisper got three of four Tamil words wrong.
+The words come from 104 dictations of about 45 seconds, joined from recordings of real speakers. The bigger models have only
+been tried on an M4 Pro with macOS 27.3. None of them understands Tamil words in an English sentence. For Tanglish, TinyASR
+is the only one: Whisper got three of four Tamil words wrong.
+
+Where a bigger model can't make sense of the sound, Tom writes "[…]".
 
 ## The window
 
@@ -99,8 +102,8 @@ that memory back when they end.
 | A meeting | 140 to 187 MB more |
 | The open window | about 30 MB more |
 
-These are the figures with TinyASR. A bigger model runs in a program of its own, for as long as you speak or the meeting
-lasts, and needs what the table above says.
+These are the figures with TinyASR. A bigger model runs in one more process, for as long as you speak or the meeting lasts,
+and needs what the table above says.
 
 Measured on an M4 Pro with macOS 27.3. The badge was on the screen, but the speech came from recordings, so the microphone's
 share is missing.

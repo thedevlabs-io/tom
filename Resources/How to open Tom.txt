@@ -31,4 +31,4 @@ system audio, which is how it hears the others. Tell them that you're recording.
 Tom only goes online to download a model. What you say stays on your Mac, and Tom keeps the text, not the sound.
 
 To remove Tom, quit it from its icon and drag it from Applications to the Bin. Your dictations, meetings and
-languages are in the folder Library/Application Support/Tom in your home folder.
+models are in the folder Library/Application Support/Tom in your home folder.
