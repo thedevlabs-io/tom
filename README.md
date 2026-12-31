@@ -56,8 +56,9 @@ Point at a dictation or at something said in a meeting, and click the pencil to 
 misheard a name, or had written a word that doesn't exist, it often offers to write it your way from then on.
 
 The same words are under **Vocabulary** in the window, where you can add your own. In English, every
-model but Cohere also listens for them. In a test with five of the Mac's voices, that raised the names and words that TinyASR
-wrote correctly from 50 to 99 of 125. Whisper was the best at it, with 117. Cohere got 87 right without it.
+model but Cohere also listens for them, TinyASR for the 32 newest. In a test with five of the Mac's voices, that raised the
+names and words that TinyASR wrote correctly from 50 to 99 of 125. Whisper was the best at it, with 117. The two Cohere
+models got 87 and 92 right without it.
 
 ## Choose a model
 

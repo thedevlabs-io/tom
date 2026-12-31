@@ -12,7 +12,7 @@ The same executable runs in several ways, each in its own process. `Sources/Tom/
 
 - **No arguments:** the menu bar app (`MenuBarApp.swift`, `StatusItem.swift`). It is always running, so it never loads a
   model, opens the microphone or shows a window.
-- **`--dictate en|ta`:** one dictation (`Dictation.swift`). It pastes the text, saves it and exits. `--beside-meeting`
+- **`--dictate en|ta`:** one dictation (`Dictation.swift`). It saves the text, pastes it and exits. `--beside-meeting`
   leaves room for the badge of the meeting.
 - **`--meeting en|ta`:** one meeting (`MeetingRecording.swift`). It records the microphone and, through a Core Audio tap
   (`SystemSound.swift`), everything the Mac plays. It saves each sentence as soon as it is recognised.

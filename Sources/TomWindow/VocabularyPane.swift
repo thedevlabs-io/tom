@@ -12,7 +12,7 @@ struct VocabularyPane: View {
             form
             if let problem = model.problem { ProblemLabel(text: problem).padding(.top, 14) }
             if model.vocabulary.words.isEmpty {
-                EmptyNote(icon: "character.book.closed", title: "No words yet", text: "Add the names and words that Tom gets wrong. You can also correct a dictation or a meeting, and Tom offers to remember it.") {}
+                EmptyNote(icon: "character.book.closed", title: "No words yet", text: "Add the names and words that Tom gets wrong. You can also correct a dictation or a meeting, and Tom often offers to remember the word.") {}
             } else {
                 SectionTitle(text: "Your words")
                 SettingGroup { ForEach(model.vocabulary.words, content: row) }
@@ -29,7 +29,7 @@ struct VocabularyPane: View {
                     .buttonStyle(FilledButton()).disabled(!model.canSubmit).opacity(model.canSubmit ? 1 : 0.4)
                 if model.changing != nil { Button("Cancel", action: model.clearForm).buttonStyle(QuietButton()) }
             }
-            Text("Tom writes the word in place of its mistakes. Separate several mistakes with commas. For English, every model but Cohere also listens for the word, so you can leave the mistakes empty.")
+            Text("Tom writes the word in place of its mistakes. Separate several mistakes with commas. For English, every model but Cohere also listens for your words, so you can leave the mistakes empty. TinyASR listens for the 32 newest.")
                 .font(Theme.sans(12.5)).foregroundStyle(Theme.muted).lineSpacing(3)
         }
         .onSubmit(model.submit)
