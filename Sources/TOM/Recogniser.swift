@@ -15,6 +15,7 @@ struct Failure: LocalizedError {
 final class Recogniser {
     private static let carefulSearch: UInt32 = 4
     private static let simpleSearch: UInt32 = 1
+    private static let suspiciousGap = 3.0
 
     private let models: OpaquePointer
     private let language: Language
@@ -35,11 +36,18 @@ final class Recogniser {
         tinyasr_free(models)
     }
 
-    /// The careful search is more accurate, but it sometimes finds no words in clear speech. The simple one then finds
-    /// them, and still finds none in noise or silence.
+    /// The careful search is more accurate, but it sometimes skips clear speech. A long gap between its words may be a
+    /// pause or skipped speech, so the simple one then gets a try.
     func words(in samples: [Float]) throws -> [RecognisedWord] {
-        let words = try words(in: samples, beam: Self.carefulSearch)
-        return words.isEmpty ? try self.words(in: samples, beam: Self.simpleSearch) : words
+        let careful = try words(in: samples, beam: Self.carefulSearch)
+        guard longestGap(in: careful, of: samples) >= Self.suspiciousGap || careful.isEmpty else { return careful }
+        let simple = try words(in: samples, beam: Self.simpleSearch)
+        return simple.count > careful.count ? simple : careful
+    }
+
+    private func longestGap(in words: [RecognisedWord], of samples: [Float]) -> Double {
+        let starts = words.map(\.start) + [Double(samples.count) / Double(PieceCutter.sampleRate)]
+        return zip(starts, [0] + words.map(\.end)).map { $0 - $1 }.max() ?? 0
     }
 
     private func words(in samples: [Float], beam: UInt32) throws -> [RecognisedWord] {

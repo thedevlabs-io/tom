@@ -32,5 +32,7 @@ enum Paster {
             event?.flags = .maskCommand
             event?.post(tap: .cghidEventTap)
         }
+        // macOS can drop key presses whose sender has already gone, and this process ends right after.
+        Thread.sleep(forTimeInterval: 0.1)
     }
 }

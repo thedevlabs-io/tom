@@ -39,22 +39,25 @@ struct SentenceJoiner {
         var words = piece
         for index in words.indices { words[index].text = Self.withoutAbruptEnding(words[index].text) }
         if isInsideSentence { words[0].text = continuingSentence(words[0].text) }
-        isInsideSentence = cut?.isInsideSentence == true
+        // With no word after the cut, the pause was still going on, and a long pause makes the first hearing unsure.
+        let endedInPause = cut?.nextWord == nil && piece[piece.count - 1].endsSentence
+        isInsideSentence = cut?.isInsideSentence == true && !endedInPause
         wordHeardNext = cut?.nextWord?.text
         if isInsideSentence, words[words.count - 1].text.hasSuffix(".") { words[words.count - 1].text.removeLast() }
         return words
     }
 
-    /// tinyasr starts every piece with a capital. Inside a sentence, only a name or "I" keeps it.
+    /// tinyasr starts every piece with a capital. Inside a sentence, only a name, an abbreviation or "I" keeps it.
     private func continuingSentence(_ word: String) -> String {
         let hadCapital = wordHeardNext?.first?.isUppercase == true
-        guard !hadCapital, word != "I", !word.hasPrefix("I'") else { return word }
+        let isAbbreviation = word.dropFirst().contains(where: \.isUppercase)
+        guard !hadCapital, !isAbbreviation, word != "I", !word.hasPrefix("I'") else { return word }
         return word.prefix(1).lowercased() + word.dropFirst()
     }
 
     /// When a piece stops right after its last word, tinyasr ends it with "..." in English and ".'" or "?'" in Tamil.
     private static func withoutAbruptEnding(_ word: String) -> String {
-        for (ending, replacement) in [("...", "."), ("…", "."), (".'", "."), ("?'", "?"), ("!'", "!")]
+        for (ending, replacement) in [("...", "."), ("…", "."), (".'.", "."), (".'", "."), ("?'", "?"), ("!'", "!")]
         where word.hasSuffix(ending) {
             return word.dropLast(ending.count) + replacement
         }

@@ -4,6 +4,8 @@ public struct PieceRecogniser {
     private var waitingSound: [Float] = []
     private var finishedLength = 0
     private var joiner = SentenceJoiner()
+    /// What the first hearing of the last cut piece found after the cut.
+    private var wordsAfterCut: [RecognisedWord] = []
 
     /// `hear` recognises one piece of sound.
     public init(hear: @escaping ([Float]) throws -> [RecognisedWord]) {
@@ -19,7 +21,9 @@ public struct PieceRecogniser {
     }
 
     public mutating func finish() throws -> [RecognisedWord] {
-        let words = timed(joiner.tidy(try hear(waitingSound)))
+        // A short, quiet ending can go unnoticed on its own, although it was heard together with what came before.
+        let heard = try hear(waitingSound)
+        let words = timed(joiner.tidy(heard.isEmpty ? wordsAfterCut : heard))
         waitingSound = []
         return words
     }
@@ -28,7 +32,11 @@ public struct PieceRecogniser {
     /// gives are too rough to say which words belong to that part.
     private mutating func recogniseFirstPiece() throws -> [RecognisedWord] {
         let piece = Array(waitingSound.prefix(PieceCutter.longestPiece))
-        let cut = PieceCutter.cut(piece, heard: try hear(piece))
+        let heard = try hear(piece)
+        let cut = PieceCutter.cut(piece, heard: heard)
+        let cutTime = Double(cut.length) / Double(PieceCutter.sampleRate)
+        wordsAfterCut = heard.filter { $0.start >= cutTime }
+            .map { RecognisedWord($0.text, start: $0.start - cutTime, end: $0.end - cutTime, join: $0.join) }
         let words = timed(joiner.tidy(try hear(Array(piece.prefix(cut.length))), endingAt: cut))
         waitingSound.removeFirst(cut.length)
         finishedLength += cut.length

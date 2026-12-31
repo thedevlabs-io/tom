@@ -9,15 +9,28 @@ struct PieceRecogniserTests {
         #expect(joined(&joiner, ["Spends", "a", "lot..."], nextWord: nil, then: ["Of", "time."]) == "Spends a lot of time.")
         #expect(joined(&joiner, ["When", "it", "works..."], nextWord: nil, then: ["I", "smile."]) == "When it works I smile.")
         #expect(joined(&joiner, ["It", "works..."], isInsideSentence: false, nextWord: nil, then: ["Thank", "you."]) == "It works. Thank you.")
+        #expect(joined(&joiner, ["One", "specimen."], nextWord: nil, then: ["People", "wait."]) == "One specimen. People wait.")
+        #expect(joined(&joiner, ["We", "sell..."], nextWord: nil, then: ["USB", "sticks."]) == "We sell USB sticks.")
         #expect(joined(&joiner, [], nextWord: nil, then: ["Hello."]) == "Hello.")
     }
 
     @Test(arguments: [
-        ("call...", "call."), ("call…", "call."), ("பண்ணு.'", "பண்ணு."), ("வருதா?'", "வருதா?"), ("call?", "call?"), ("don't", "don't"),
+        ("ஆகும்.'.", "ஆகும்."), ("call...", "call."), ("call…", "call."), ("பண்ணு.'", "பண்ணு."), ("வருதா?'", "வருதா?"), ("call?", "call?"), ("don't", "don't"),
     ])
     func tidiesAnAbruptEnding(word: String, expected: String) {
         var joiner = SentenceJoiner()
         #expect(joiner.tidy([RecognisedWord(word)]).map(\.text) == [expected])
+    }
+
+    @Test func keepsAQuietEndingThatWasHeardBefore() throws {
+        var pieces = PieceRecogniser { sound in
+            guard sound.count > 5 * 16_000 else { return [] }
+            let words = [RecognisedWord("We", start: 1, end: 6), RecognisedWord("stop", start: 6.2, end: 7), RecognisedWord("here.", start: 9.6, end: 9.9)]
+            return words.filter { $0.start < Double(sound.count) / 16_000 }
+        }
+        let first = try pieces.add([Float](repeating: 0.1, count: PieceCutter.longestPiece + 1))
+        let last = try pieces.finish()
+        #expect(Transcript.text(of: first + last) == "We stop here.")
     }
 
     @Test func timesEveryWordFromTheFirstSoundAndHearsAllOfIt() throws {
