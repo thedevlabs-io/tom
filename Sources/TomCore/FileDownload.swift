@@ -55,8 +55,10 @@ public final class FileDownload: NSObject, URLSessionDataDelegate {
     }
 
     private func checkSpace(for bytes: Int) throws {
-        let values = try part.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        guard let free = values.volumeAvailableCapacityForImportantUsage, free < Int64(bytes) else { return }
+        let values = try part.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
+        // The first one also counts what macOS would clear away, but it is 0 for other disks.
+        let free = max(values.volumeAvailableCapacityForImportantUsage ?? 0, Int64(values.volumeAvailableCapacity ?? 0))
+        guard free < Int64(bytes) else { return }
         let missing = (Int64(bytes) - free).formatted(.byteCount(style: .file))
         throw Failure("There isn’t enough space on this Mac. Free up \(missing) and try again.")
     }
@@ -67,10 +69,12 @@ public final class FileDownload: NSObject, URLSessionDataDelegate {
         _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
         completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
     ) {
+        // A length of -1 means that the server didn't name it.
+        let length = Int(response.expectedContentLength)
         switch (response as? HTTPURLResponse)?.statusCode {
-        case 206:
+        case 206 where [size - received, -1].contains(length):
             completionHandler(.allow)
-        case 200:
+        case 200 where [size, -1].contains(length):
             // This server starts from the beginning again.
             keep { try file?.truncate(atOffset: 0) }
             received = 0
