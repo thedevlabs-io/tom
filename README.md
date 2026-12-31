@@ -110,7 +110,7 @@ open build/Tom.app
 
 `scripts/package.sh` makes the disk image to share.
 
-macOS forgets the app's permissions after every build, unless you sign it with your own certificate:
+macOS forgets the app's permissions after every build, unless you sign it with a certificate of your own:
 
 ```bash
 TOM_SIGN_IDENTITY="Name of your certificate" scripts/build-app.sh

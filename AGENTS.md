@@ -80,7 +80,10 @@ The window has the look of The Dev Labs, like the VS Code extensions: the colour
   large picture took hundreds of megabytes.
 - The Tamil model also knows English. The English model does not know Tamil.
 - macOS ties permissions and the login item to the app's signature. Without `TOM_SIGN_IDENTITY`, every build loses them,
-  and macOS refuses the new build until the user removes the old entry from the list in System Settings.
+  and macOS refuses the new build until the user removes the old entry from the list in System Settings. Releases are
+  signed with a self-signed certificate called Tom, which is valid until December 2046. Never replace it: everyone would
+  have to allow everything again. It is in the login keychain of the maintainer, and in the secrets of the GitHub
+  environment `release`, which only tags starting with v can use.
 - Since macOS 27.3, pressing ⌘V for the user needs System & App Protection Override. macOS gives a process the same answer
   about permissions for as long as it lives, so `Permissions.swift` starts a new one (`--permissions`) to ask.
 - Without permission to record system audio, macOS delivers silence and no error. `MeetingRecording` warns when other
@@ -94,7 +97,7 @@ The window has the look of The Dev Labs, like the VS Code extensions: the colour
 scripts/build-engine.sh    # tinyasr, needs Rust. The header it copies is in Git.
 scripts/fetch-models.sh    # the voice detector, 2 MB
 scripts/build-app.sh       # build/Tom.app
-scripts/package.sh         # dist/Tom-<version>.dmg
+scripts/package.sh         # both: the app and dist/Tom-<version>.dmg
 scripts/smoke-test.sh dist/Tom-<version>.dmg
 swift test
 ```

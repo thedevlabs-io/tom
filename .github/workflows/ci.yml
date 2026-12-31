@@ -29,7 +29,48 @@ jobs:
       - run: scripts/build-engine.sh
       - run: scripts/fetch-models.sh
       - run: swift test
-      - run: scripts/package.sh
+      - run: scripts/build-app.sh
+      # An artifact forgets which files can be run. An archive inside it doesn't.
+      - run: tar -czf Tom.tar.gz -C build Tom.app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app
+          path: Tom.tar.gz
+          if-no-files-found: error
+
+  # Signs releases with Tom's certificate, so that macOS keeps the permissions when people update. The certificate is a
+  # secret that only tags can use, and this job runs none of the code that was built.
+  pack:
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 10
+    environment: ${{ github.ref_type == 'tag' && 'release' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app
+      - run: mkdir -p build && tar -xzf Tom.tar.gz -C build
+      - name: Get the certificate
+        if: github.ref_type == 'tag'
+        env:
+          CERTIFICATE: ${{ secrets.TOM_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.TOM_CERTIFICATE_PASSWORD }}
+        run: |
+          keychain=$RUNNER_TEMP/tom.keychain-db
+          password=$(uuidgen)
+          security create-keychain -p "$password" "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          base64 -d <<< "$CERTIFICATE" > "$RUNNER_TEMP/tom.p12"
+          security import "$RUNNER_TEMP/tom.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/tom.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain"
+          echo "TOM_SIGN_IDENTITY=Tom" >> "$GITHUB_ENV"
+      - run: scripts/sign-app.sh
+      - run: scripts/pack-image.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: disk-image
@@ -38,7 +79,7 @@ jobs:
 
   # The oldest macOS that Tom supports, and the ones after it.
   try:
-    needs: build
+    needs: pack
     strategy:
       fail-fast: false
       matrix:
