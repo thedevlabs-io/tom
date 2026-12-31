@@ -24,6 +24,10 @@ any app could then make TOM record.
 Recording has its own process because tinyasr keeps most of its memory after `tinyasr_free`. In a test, one process grew
 from 85 MB to 115 MB over ten dictations.
 
+`--dictate` and `--meeting` refuse to run unless TOM started them (`Helper.requireStartedByTOM`). Otherwise any program could
+use the microphone through TOM's permission. The hardened runtime and `Resources/TOM.entitlements` are there for the same
+reason.
+
 `--file recording.wav en|ta` transcribes a 16 kHz mono recording and prints the text. It runs the same code as a live
 dictation, so use it to test without a microphone.
 
@@ -38,9 +42,20 @@ dictation, so use it to test without a microphone.
 - `Tanglish.swift` writes Tamil in English letters. `KnownWords.swift` lists words with a fixed spelling, mostly
   English words that tinyasr writes in Tamil letters. `TamilSpelling.swift` spells the rest by sound.
 - `DictationHistory.swift` and `MeetingStore.swift` keep the text in `~/Library/Application Support/TOM`.
+- `SpeechModel.swift` knows where each language comes from and checks it. The window downloads it (`LanguagesModel.swift`).
+  Only the small voice detector comes with the app.
+
+## Look
+
+The window has the look of The Dev Labs, like the VS Code extensions: the colours and the Geist typeface are in
+`Theme.swift`, the building blocks in `Components.swift`. Don't use standard forms and lists. The logo is
+`Resources/logo.svg`; `scripts/draw-icon.swift` makes the app icon from it, and `MenuBarGlyph.swift` draws it for the menu
+bar.
 
 ## Things to know
 
+- A shortcut can be one modifier key. macOS tells apps about those without a permission, but not about other keys, so
+  `ModifierKeys.swift` counts other key presses to notice that ⌘ was part of ⌘C. All other shortcuts are Carbon hot keys.
 - tinyasr takes one language per recording, which is why each language has its own shortcut.
 - tinyasr sometimes finds no words in clear speech, mostly Tamil. `Recogniser.swift` then tries a simpler search.
 - The dictated text stays on the clipboard. Putting the old contents back lost text when a paste failed, and copying a
@@ -58,7 +73,7 @@ dictation, so use it to test without a microphone.
 
 ```bash
 scripts/build-engine.sh    # tinyasr, needs Rust
-scripts/fetch-models.sh    # speech models, 84 MB
+scripts/fetch-models.sh    # the voice detector, 2 MB
 scripts/build-app.sh       # build/TOM.app
 scripts/package.sh         # dist/TOM-<version>.dmg
 swift test

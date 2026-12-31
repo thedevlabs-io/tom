@@ -1,10 +1,12 @@
+<img src="Resources/logo.svg" width="72" alt="TOM logo">
+
 # TOM
 
 TOM types what you say on your Mac, and writes down your meetings. It works in English and Tanglish, with the Tamil in
 English letters: "Naalaikku client call irukku."
 
-TOM never goes online. It keeps the text on your Mac, and doesn't save the sound. The speech recognition is
-[tinyasr](https://github.com/dkaraush/tinyasr).
+What you say stays on your Mac. TOM keeps the text, not the sound, and only goes online to download a language. The speech
+recognition is [tinyasr](https://github.com/dkaraush/tinyasr).
 
 ## Install it
 
@@ -13,12 +15,15 @@ You need a Mac with Apple silicon and macOS 15 or later. TOM has only been teste
 Open `TOM-<version>.dmg` and follow "How to open TOM.txt" inside. TOM isn't registered with Apple, so macOS blocks it
 until you click **Open Anyway** in System Settings.
 
+When TOM opens for the first time, choose your languages. TOM downloads them from their
+[publisher](https://huggingface.co/TelegramMessenger/TinyASR): English is 33 MB, Tanglish 39 MB.
+
 ## Dictate
 
-- Hold **⌃⇧Space** and speak English.
-- Hold **⌃⇧T** and speak Tanglish.
+- Hold the **right ⌥** and speak English.
+- Hold the **right ⌘** and speak Tanglish.
 
-The icon in the menu bar turns red when TOM is listening. When you let go, the text replaces what is on the clipboard,
+A pill at the bottom of the screen moves with your voice while TOM is listening. When you let go, the text replaces what is on the clipboard,
 and you press ⌘V to paste it. A dictation can be up to five minutes long.
 
 TOM can press ⌘V for you. Turn that on in its settings, then allow TOM under System & App Protection Override, which is
@@ -27,19 +32,19 @@ permission can control your Mac. TOM uses it only to press ⌘V, and works witho
 
 ## Record a meeting
 
-Press **⌃⇧M**, or click **Record Meeting** in the menu or the window. TOM writes down your microphone as "You" and
+Click **Record Meeting** in the menu or the window. You can also give it a shortcut. TOM writes down your microphone as "You" and
 everything your Mac plays as "Others", so it works with Teams, Google Meet, Zoom and any other app. It can't tell the
 others apart.
 
-Do the same to stop. TOM also stops by itself about 30 seconds after the call ends. While it records, it writes down
+Click again to stop. TOM also stops by itself about 30 seconds after the call ends, and after 10 minutes without a word. While it records, it writes down
 other sounds that your Mac plays too, such as a video.
 
 Tell the others that you're recording. In some places the law requires it.
 
 ## The window
 
-Click **Open TOM** in the menu to find your dictations and meetings, change the shortcuts, and choose a microphone and
-how long dictations are kept. They are kept for 30 days unless you change that. Meetings stay until you delete them.
+Click **Open TOM** in the menu to find your dictations and meetings, change the shortcuts, download or remove languages, and
+choose a microphone and how long dictations are kept. One key is enough for a shortcut, such as the right ⌥, fn or F5. They are kept for 30 days unless you change that. Meetings stay until you delete them.
 
 ## Memory
 
