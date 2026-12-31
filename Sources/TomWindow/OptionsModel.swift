@@ -11,11 +11,14 @@ final class OptionsModel: ObservableObject {
     @Published private(set) var shortcutProblem: (action: ShortcutAction, text: String)?
     @Published private(set) var loginProblem: String?
     @Published private(set) var historyProblem: String?
-    @Published private(set) var microphoneAccess = AVAudioApplication.shared.recordPermission
+    @Published private(set) var microphoneAccess = Permissions.now.microphone
     let microphones = InputDevice.all
-    @Published private(set) var canPaste = CGPreflightPostEventAccess()
+    @Published private(set) var canPaste = Permissions.now.canPaste
     /// The user went to System Settings to let Tom paste, but macOS doesn't allow it yet.
     @Published private(set) var isWaitingToPaste = false
+    private var permissionTimer: Timer?
+    private static let checkInterval = 2.0
+    private static let longestWait = 300.0
 
     private let settings: Settings
     private let history = DictationHistory.standard
@@ -28,9 +31,7 @@ final class OptionsModel: ObservableObject {
         self.settings = settings
         // The user may come back from System Settings.
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) {
-            [weak self] _ in
-            self?.microphoneAccess = AVAudioApplication.shared.recordPermission
-            self?.checkPasting()
+            [weak self] _ in self?.checkPermissions()
         }
         // Otherwise the shortcuts would stay off while the user is in another app.
         NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) {
@@ -209,26 +210,26 @@ final class OptionsModel: ObservableObject {
     }
 
     func askForMicrophone() {
-        AVAudioApplication.requestRecordPermission { [weak self] _ in
-            DispatchQueue.main.async { self?.microphoneAccess = AVAudioApplication.shared.recordPermission }
-        }
+        AVAudioApplication.requestRecordPermission { [weak self] _ in DispatchQueue.main.async { self?.checkPermissions() } }
     }
 
     func askToPaste() {
         MenuBarLink.send(.askToPaste)
         isWaitingToPaste = true
-        checkPasting()
+        let end = Date.now + Self.longestWait
+        permissionTimer?.invalidate()
+        permissionTimer = .scheduledTimer(withTimeInterval: Self.checkInterval, repeats: true) { [weak self] timer in
+            if self?.isWaitingToPaste != true || Date.now > end { timer.invalidate() } else { self?.checkPermissions() }
+        }
     }
 
-    private func checkPasting() {
-        Permissions.check { [weak self] in self?.usePastingAnswer($0.canPaste) }
-    }
-
-    private func usePastingAnswer(_ isAllowed: Bool) {
-        canPaste = isAllowed
-        if isAllowed { isWaitingToPaste = false }
-        guard isWaitingToPaste else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.checkPasting() }
+    private func checkPermissions() {
+        Permissions.check { [weak self] permissions in
+            guard let self else { return }
+            if microphoneAccess != permissions.microphone { microphoneAccess = permissions.microphone }
+            if canPaste != permissions.canPaste { canPaste = permissions.canPaste }
+            if canPaste { isWaitingToPaste = false }
+        }
     }
 
     private func change(_ work: () -> Void) {

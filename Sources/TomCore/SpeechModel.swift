@@ -29,7 +29,8 @@ public struct SpeechModel: Identifiable, Equatable, Sendable {
 
     public static func with(id: String) -> SpeechModel? { all.first { $0.id == id } }
 
-    /// The first one of each language is the one that Tom starts with.
+    /// The first one of each language is the one that Tom starts with. The mistakes come from 104 dictations of 45 seconds,
+    /// joined from FLEURS recordings, and the memory from an M4 Pro.
     public static let all = [
         SpeechModel(
             id: "tinyasr-en", name: "TinyASR", language: .english, engine: .tinyasr, downloadSize: 33_400_935,
@@ -62,7 +63,7 @@ public struct SpeechModel: Identifiable, Equatable, Sendable {
         ),
         SpeechModel(
             id: "whisper-turbo", name: "Whisper Large v3 Turbo", language: .english, engine: .transcribe,
-            downloadSize: 619_628_096, suggestion: nil, mistakes: 0, memory: 0.9,
+            downloadSize: 619_628_096, suggestion: nil, mistakes: 7, memory: 0.9,
             address: "handy-computer/whisper-large-v3-turbo-gguf/resolve/18ada752005f5fddef499256f9a458d0b37a203a/whisper-large-v3-turbo-Q5_K_M.gguf",
             checksum: "06fc9923c09fb3ae878ea12c34d1be3ed18fad039ab14b4b045c7b6c40af56b2"
         ),

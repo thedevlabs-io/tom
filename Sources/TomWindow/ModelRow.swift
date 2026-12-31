@@ -46,7 +46,13 @@ struct ModelRow: View {
         }
     }
 
-    private var size: String { model.downloadSize.formatted(.byteCount(style: .file)) }
+    /// Rounded, such as 477 MB or 1.4 GB.
+    private var size: String {
+        let megabytes = Double(model.downloadSize) / 1_000_000
+        return megabytes < 1000
+            ? "\(megabytes.formatted(.number.precision(.fractionLength(0)))) MB"
+            : "\((megabytes / 1000).formatted(.number.precision(.fractionLength(1)))) GB"
+    }
 
     private struct Bar: View {
         let progress: Double

@@ -63,7 +63,8 @@ public enum HelperEvent: Equatable {
 
 /// What the window asks the menu bar app to do.
 public enum WindowRequest: String, Sendable {
-    case startOrStopMeeting
+    case startMeeting
+    case stopMeeting
     /// Shortcuts, or the languages that they are for, have changed.
     case useNewShortcuts
     /// The user is picking a shortcut, so the current ones must not react.

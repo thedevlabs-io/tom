@@ -16,6 +16,20 @@ struct VocabularyTests {
         #expect(vocabulary.corrected(text) == corrected)
     }
 
+    @Test(arguments: [
+        ("The Dev Labs is hiring. Dev Labs grows.", "The Dev Labs is hiring. The Dev Labs grows."), ("Karthik Raja called.", "Karthik Raja called."),
+        ("Karthik called.", "Karthik Raja called."), ("When will they tell us that it works?", "When will they tell us that it works?"),
+        ("Use the port, not the bort.", "Use the board, not the port."),
+    ])
+    func correctsEveryWordOnlyOnce(text: String, corrected: String) {
+        let vocabulary = Vocabulary([
+            VocabularyWord("The Dev Labs", insteadOf: ["Dev Labs"]), VocabularyWord("Karthik Raja", insteadOf: ["Karthik"]),
+            VocabularyWord("Will", isOrdinary: true), VocabularyWord("US", isOrdinary: true), VocabularyWord("IT", isOrdinary: true),
+            VocabularyWord("board", insteadOf: ["port"], isOrdinary: true), VocabularyWord("port", insteadOf: ["bort"], isOrdinary: true),
+        ])
+        #expect(vocabulary.corrected(text) == corrected)
+    }
+
     @Test func collectsTheMistakesOfAWord() {
         var vocabulary = Vocabulary()
         vocabulary.add(" Post  Box ", insteadOf: ["post bugs", ""])

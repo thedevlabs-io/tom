@@ -39,7 +39,7 @@ final class DictationsModel: ObservableObject {
     }
 
     /// Without any text, there is nothing left to keep.
-    func change(_ text: String, of dictation: SavedDictation) {
+    func change(_ text: String, of dictation: SavedDictation) -> Bool {
         attempt { text.isEmpty ? try history.delete(dictation.id) : try history.change(text, of: dictation.id) }
     }
 
@@ -47,13 +47,15 @@ final class DictationsModel: ObservableObject {
         attempt { try history.deleteAll() }
     }
 
-    private func attempt(_ change: () throws -> Void) {
+    @discardableResult private func attempt(_ change: () throws -> Void) -> Bool {
         do {
             try change()
             dictations = try history.all()
             problem = nil
+            return true
         } catch {
             problem = "Tom can’t open your dictations: \(error.localizedDescription)"
+            return false
         }
     }
 }

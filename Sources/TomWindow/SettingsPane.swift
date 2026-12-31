@@ -13,7 +13,7 @@ struct SettingsPane: View {
             Text("Dictation").font(Theme.sans(13, .medium)).foregroundStyle(Theme.muted).padding(.bottom, 10)
             SettingGroup {
                 SettingRow(title: "Microphone", detail: nil) { Dropdown(selection: $model.microphone, options: microphones) }
-                if model.microphoneAccess != .granted { microphoneAccess }
+                if model.microphoneAccess != .allowed { microphoneAccess }
                 pasting
                 SettingRow(title: "Keep dictations", detail: "Only the text, never the sound.", problem: model.historyProblem) {
                     Dropdown(selection: $model.historyLength, options: HistoryLength.allCases.map { ($0, $0.name) })
@@ -68,7 +68,7 @@ struct SettingsPane: View {
 
     private var microphoneAccess: some View {
         SettingRow(title: "Microphone access", detail: "Tom can’t hear you yet.") {
-            if model.microphoneAccess == .undetermined {
+            if model.microphoneAccess == .notAsked {
                 Button("Allow") { model.askForMicrophone() }.buttonStyle(FilledButton())
             } else {
                 Button("Open System Settings") { PrivacySettings.open(.microphone) }.buttonStyle(QuietButton())

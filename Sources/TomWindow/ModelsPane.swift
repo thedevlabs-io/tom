@@ -9,7 +9,7 @@ struct ModelsPane: View {
             PageTitle(text: "Models")
             Spacer()
         } content: {
-            Text("A model turns your voice into text. All of them run on this Mac. The bigger ones hear better, but need more space and memory while you speak.")
+            Text("A model turns your voice into text. All of them run on this Mac. The bigger ones hear better, but need more memory while you speak.")
                 .font(Theme.sans(13)).foregroundStyle(Theme.muted).lineSpacing(3)
             ForEach(Language.allCases, id: \.self) { language in
                 SectionTitle(text: language.name)
@@ -19,12 +19,12 @@ struct ModelsPane: View {
                     }
                 }
             }
-            Text("The mistakes come from our own test, with recordings of real speakers in English and Tamil.")
+            Text("Mistakes in our own test with recordings of real speakers. Tamil is harder than English, so don’t compare the two.")
                 .font(Theme.sans(12.5)).foregroundStyle(Theme.muted).padding(.top, 14).padding(.horizontal, 4)
         }
     }
 
     private func detail(of model: SpeechModel) -> String {
-        "\(model.mistakes) of 100 words wrong. Needs \(model.memory.formatted()) GB of memory while you speak."
+        "\(model.mistakes) of 100 words wrong · \(model.memory.formatted()) GB of memory"
     }
 }

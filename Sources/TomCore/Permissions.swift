@@ -23,12 +23,17 @@ public struct Permissions: Equatable, Sendable {
 
     /// What the new process does: it answers with its exit status.
     public static func answer() -> Never {
+        exit(now.code)
+    }
+
+    /// What macOS told this process, which may be out of date.
+    public static var now: Permissions {
         let microphone: Microphone = switch AVAudioApplication.shared.recordPermission {
         case .granted: .allowed
         case .undetermined: .notAsked
         default: .refused
         }
-        exit(Permissions(microphone: microphone, canPaste: CGPreflightPostEventAccess()).code)
+        return Permissions(microphone: microphone, canPaste: CGPreflightPostEventAccess())
     }
 
     init(microphone: Microphone, canPaste: Bool) {

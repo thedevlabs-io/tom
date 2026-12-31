@@ -5,11 +5,14 @@ import TomCore
 /// Puts the text on the clipboard and, if macOS allows it, where the cursor is. The text always stays on the clipboard.
 /// Putting back what was there before could lose the text, and could take hundreds of megabytes for a copied picture.
 enum Paster {
-    private static let longestWaitForRelease = 1.0
+    /// The user may already hold the key for the next dictation. The menu bar app gives a dictation 15 s to finish.
+    private static let longestWaitForRelease = 10.0
 
     static func paste(_ text: String) -> HelperEvent {
         Clipboard.copy(text)
         guard CGPreflightPostEventAccess(), shortcutIsReleased() else { return .copied(text) }
+        // Something else may have been copied while Tom waited.
+        Clipboard.copy(text)
         pressCommandV()
         return .pasted(text)
     }

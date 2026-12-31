@@ -9,8 +9,17 @@ final class MeetingsModel: ObservableObject {
     @Published private(set) var problem: String?
     /// Folders with a meeting that Tom can't open.
     @Published private(set) var unreadable: [URL] = []
-    @Published var open: Meeting? { didSet { if open?.id != oldValue?.id { loadParagraphs() } } }
+    @Published var open: Meeting? {
+        didSet {
+            guard open?.id != oldValue?.id else { return }
+            edit.cancel()
+            editedID = nil
+        }
+    }
     @Published var isConfirmingDelete = false
+    /// What the user is correcting. The paragraphs stay as they are until that is done.
+    let edit = TextEdit()
+    @Published private(set) var editedID: MeetingParagraph.ID?
     @Published var language: Language { didSet { settings.meetingLanguage = language } }
 
     private let store: MeetingStore
@@ -22,6 +31,7 @@ final class MeetingsModel: ObservableObject {
         self.settings = settings
         self.vocabulary = vocabulary
         language = settings.meetingLanguage
+        edit.onOpenOrClose = { [unowned self] in loadParagraphs() }
         load()
     }
 
@@ -40,7 +50,7 @@ final class MeetingsModel: ObservableObject {
 
     func startOrStop() {
         settings.synchronise()
-        MenuBarLink.send(.startOrStopMeeting)
+        MenuBarLink.send(isRecording ? .stopMeeting : .startMeeting)
     }
 
     func rename(_ title: String) {
@@ -53,10 +63,10 @@ final class MeetingsModel: ObservableObject {
         }
     }
 
-    func change(_ text: String, of paragraph: MeetingParagraph) {
+    func correct(_ paragraph: MeetingParagraph) {
         guard let id = open?.id else { return }
-        attempt { try store.add(MeetingEdit(paragraph, text: text), to: id) }
-        loadParagraphs()
+        editedID = paragraph.id
+        edit.begin(paragraph.text) { [unowned self] text in attempt { try store.add(MeetingEdit(paragraph, text: text), to: id) } }
     }
 
     func deleteOpen() {
@@ -80,11 +90,11 @@ final class MeetingsModel: ObservableObject {
 
     private func loadParagraphs() {
         guard let open else { return paragraphs = [] }
+        guard edit.draft == nil else { return }
         attempt {
-            paragraphs = MeetingText.paragraphs(
-                from: try store.lines(of: open.id), edits: try store.edits(of: open.id), in: open.language,
-                vocabulary: (try? vocabulary.load()) ?? Vocabulary()
-            )
+            let lines = try store.lines(of: open.id), words = (try? vocabulary.load()) ?? Vocabulary()
+            paragraphs = MeetingText.paragraphs(from: lines, in: open.language, vocabulary: words)
+            paragraphs = MeetingText.paragraphs(from: lines, edits: try store.edits(of: open.id), in: open.language, vocabulary: words)
         }
     }
 

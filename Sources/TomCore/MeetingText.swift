@@ -22,7 +22,7 @@ public enum MeetingText {
     private static let longestParagraph = 600
     /// The two sides time their words slightly differently.
     private static let timingError = 0.5
-    private static let echoShare = 0.6
+    private static let echoShare = 0.5
 
     public static func paragraphs(
         from lines: [MeetingLine], edits: [MeetingEdit] = [], in language: Language, vocabulary: Vocabulary = Vocabulary()
