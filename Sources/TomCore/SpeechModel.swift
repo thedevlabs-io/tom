@@ -66,9 +66,9 @@ public struct SpeechModel: Identifiable, Equatable, Sendable {
         ),
         SpeechModel(
             id: "whisper-turbo", name: "Whisper Large v3 Turbo", language: .english, engine: .transcribe,
-            downloadSize: 619_628_096, suggestion: nil, mistakes: 7, memory: 0.9,
+            downloadSize: 619_628_096, suggestion: "Best with vocabulary", mistakes: 6, memory: 0.9,
             address: "handy-computer/whisper-large-v3-turbo-gguf/resolve/18ada752005f5fddef499256f9a458d0b37a203a/whisper-large-v3-turbo-Q5_K_M.gguf",
-            checksum: "06fc9923c09fb3ae878ea12c34d1be3ed18fad039ab14b4b045c7b6c40af56b2"
+            checksum: "06fc9923c09fb3ae878ea12c34d1be3ed18fad039ab14b4b045c7b6c40af56b2", drawback: "Slower than the others."
         ),
         SpeechModel(
             id: "tinyasr-ta", name: "TinyASR", language: .tanglish, engine: .tinyasr, downloadSize: 38_749_394,

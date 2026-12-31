@@ -68,11 +68,11 @@ bigger ones, which make fewer mistakes but need more memory while you speak:
 | Model | Download | Words wrong | Memory |
 |---|---|---|---|
 | TinyASR, the lightest | 33 MB | 8.8% | 0.1 GB |
-| Cohere Transcribe 2 Nano, the best balance | 386 MB | 5.9% | 0.6 GB |
-| Cohere Transcribe 2, the most accurate | 1.4 GB | 5.0% | 1.7 GB |
-| Parakeet Unified | 477 MB | 7.1% | 0.7 GB |
-| Parakeet v3 | 485 MB | 7.4% | 0.8 GB |
-| Whisper Large v3 Turbo | 620 MB | 6.9% | 0.9 GB |
+| Cohere Transcribe 2 Nano, the best balance | 386 MB | 5.8% | 0.6 GB |
+| Cohere Transcribe 2, the most accurate | 1.4 GB | 4.9% | 1.7 GB |
+| Parakeet Unified | 477 MB | 7.0% | 0.7 GB |
+| Parakeet v3 | 485 MB | 7.1% | 0.8 GB |
+| Whisper Large v3 Turbo, the best with a vocabulary, but slower | 620 MB | 6.1% | 0.9 GB |
 
 The words come from 104 dictations of about 45 seconds, joined from recordings of real speakers. The bigger models have only
 been tried on an M4 Pro with macOS 27.3. None of them understands Tamil words in an English sentence. For Tanglish, TinyASR
