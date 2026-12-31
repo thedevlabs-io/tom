@@ -1,0 +1,30 @@
+//! What Tom needs from the system it runs on. Each system has a folder with the same functions.
+
+#[cfg_attr(target_os = "macos", path = "mac/mod.rs")]
+#[cfg_attr(windows, path = "windows/mod.rs")]
+#[cfg_attr(target_os = "linux", path = "linux/mod.rs")]
+mod system;
+
+pub mod badge;
+pub mod desktop;
+mod drawing;
+pub mod icon;
+pub mod main_loop;
+pub mod permissions;
+pub mod sound;
+pub mod tray;
+
+pub use system::{call_activity, clipboard, microphone, system_sound};
+
+pub mod shortcuts {
+    use tom_core::shortcut::{Shortcut, ShortcutAction};
+
+    pub use crate::system::shortcuts::Shortcuts;
+
+    pub struct WantedShortcut {
+        pub shortcut: Shortcut,
+        pub action: ShortcutAction,
+        /// Whether the user holds a modifier key for as long as the action lasts, instead of tapping it.
+        pub is_held: bool,
+    }
+}
