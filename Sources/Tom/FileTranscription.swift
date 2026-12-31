@@ -16,7 +16,7 @@ enum FileTranscription {
 
     private static func readSound(in file: URL, into transcriber: Transcriber) throws {
         guard let audio = try? AVAudioFile(forReading: file) else {
-            throw Failure("TOM can’t open \(file.lastPathComponent).")
+            throw Failure("Tom can’t open \(file.lastPathComponent).")
         }
         let format = audio.processingFormat
         guard format.sampleRate == Double(PieceCutter.sampleRate), format.channelCount == 1,

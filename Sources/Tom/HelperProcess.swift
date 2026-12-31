@@ -1,6 +1,6 @@
 import Foundation
 
-/// Another copy of TOM that runs a dictation, a meeting or the window. Calls back on the main queue.
+/// Another copy of Tom that runs a dictation, a meeting or the window. Calls back on the main queue.
 final class HelperProcess {
     var onLine: (String) -> Void = { _ in }
     var onEnd: () -> Void = {}

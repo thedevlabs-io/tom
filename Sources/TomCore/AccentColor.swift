@@ -41,7 +41,7 @@ public struct RGB: Equatable, Sendable {
     }
 }
 
-/// The colour that TOM uses for what is active: a recording, a choice, a voice.
+/// The colour that Tom uses for what is active: a recording, a choice, a voice.
 public enum AccentColor: String, CaseIterable, Sendable {
     case orange, red, pink, violet, blue, teal, green, graphite
 

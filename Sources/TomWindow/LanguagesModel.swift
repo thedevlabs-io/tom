@@ -1,7 +1,7 @@
 import Foundation
 import TomCore
 
-/// Downloads and removes the files that TOM needs for each language.
+/// Downloads and removes the files that Tom needs for each language.
 final class LanguagesModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
     enum State: Equatable {
         case missing
@@ -44,7 +44,7 @@ final class LanguagesModel: NSObject, ObservableObject, URLSessionDownloadDelega
             try SpeechModel.of(language).remove()
             states[language] = .missing
         } catch {
-            states[language] = .failed("TOM couldn’t remove it: \(error.localizedDescription)")
+            states[language] = .failed("Tom couldn’t remove it: \(error.localizedDescription)")
         }
     }
 

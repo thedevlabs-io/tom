@@ -1,8 +1,8 @@
-// Draws Resources/TOM.icns from Resources/logo.svg. Usage: swift scripts/draw-icon.swift
+// Draws Resources/Tom.icns from Resources/logo.svg. Usage: swift scripts/draw-icon.swift
 import AppKit
 
 guard let logo = NSImage(contentsOfFile: "Resources/logo.svg") else { fatalError("Run this from the project folder") }
-let folder = FileManager.default.temporaryDirectory.appending(path: "TOM-\(UUID().uuidString).iconset")
+let folder = FileManager.default.temporaryDirectory.appending(path: "Tom-\(UUID().uuidString).iconset")
 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
 for points in [16, 32, 128, 256, 512] {
@@ -20,6 +20,6 @@ for points in [16, 32, 128, 256, 512] {
         try image.representation(using: .png, properties: [:])?.write(to: folder.appending(path: name))
     }
 }
-let tool = try Process.run(URL(filePath: "/usr/bin/iconutil"), arguments: ["-c", "icns", folder.path, "-o", "Resources/TOM.icns"])
+let tool = try Process.run(URL(filePath: "/usr/bin/iconutil"), arguments: ["-c", "icns", folder.path, "-o", "Resources/Tom.icns"])
 tool.waitUntilExit()
 exit(tool.terminationStatus)

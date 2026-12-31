@@ -2,7 +2,7 @@ import AppKit
 import TomCore
 import TomWindow
 
-/// TOM's logo in the menu bar, and its menu.
+/// Tom's logo in the menu bar, and its menu.
 final class StatusItem: NSObject, NSMenuDelegate {
     var onOpenWindow: () -> Void = {}
     var onStartOrStopMeeting: () -> Void = {}
@@ -34,7 +34,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
         // Nobody should overlook that a meeting is being recorded, so that mark wins over a notice.
         let mark: MenuBarGlyph.Mark = isRecordingMeeting ? .recording : notice != nil ? .notice : .none
         item.button?.image = MenuBarGlyph(dictation: dictation, mark: mark, accent: NSColor(settings.accentColor.color)).image
-        item.button?.setAccessibilityLabel(isRecordingMeeting ? "TOM, recording a meeting" : "TOM")
+        item.button?.setAccessibilityLabel(isRecordingMeeting ? "Tom, recording a meeting" : "Tom")
     }
 
     // MARK: - Menu
@@ -45,7 +45,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
             menu.addItem(withTitle: notice, action: nil, keyEquivalent: "")
             menu.addItem(.separator())
         }
-        addAction("Open TOM", #selector(openWindow), to: menu)
+        addAction("Open Tom", #selector(openWindow), to: menu)
         let record = "Record Meeting in \(settings.meetingLanguage.name)"
         addAction(isRecordingMeeting ? "Stop Recording Meeting" : record, #selector(startOrStopMeeting), to: menu)
         menu.addItem(.separator())
@@ -57,8 +57,8 @@ final class StatusItem: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         if isMicrophoneOff { addAction("Open Microphone Settings…", #selector(openMicrophoneSettings), to: menu) }
         if areOthersNotHeard { addAction("Open System Audio Settings…", #selector(openSystemSoundSettings), to: menu) }
-        if !canPaste { addAction("Let TOM Paste for You…", #selector(askToPaste), to: menu) }
-        menu.addItem(withTitle: "Quit TOM", action: #selector(NSApplication.terminate), keyEquivalent: "q")
+        if !canPaste { addAction("Let Tom Paste for You…", #selector(askToPaste), to: menu) }
+        menu.addItem(withTitle: "Quit Tom", action: #selector(NSApplication.terminate), keyEquivalent: "q")
     }
 
     func menuDidClose(_ menu: NSMenu) {

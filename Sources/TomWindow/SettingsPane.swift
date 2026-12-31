@@ -19,7 +19,7 @@ struct SettingsPane: View {
                     Dropdown(selection: $model.historyLength, options: HistoryLength.allCases.map { ($0, $0.name) })
                 }
             }
-            SectionTitle(text: "While TOM records")
+            SectionTitle(text: "While Tom records")
             SettingGroup {
                 SettingRow(title: "Recording badge", detail: "It floats above your windows while you dictate or record a meeting. In a meeting it also shows the time and a stop button. Click where you want it.") {
                     PositionPicker(selection: $model.badgePosition)
@@ -27,14 +27,14 @@ struct SettingsPane: View {
             }
             SectionTitle(text: "General")
             SettingGroup {
-                SettingRow(title: "Colour", detail: "For recordings, your choices, and TOM’s icon while it listens.") {
+                SettingRow(title: "Colour", detail: "For recordings, your choices, and Tom’s icon while it listens.") {
                     ColorChoice(selection: $model.accentColor)
                 }
-                SettingRow(title: "Open TOM at login", problem: model.loginProblem) {
-                    Toggle("Open TOM at login", isOn: $model.opensAtLogin).labelsHidden().toggleStyle(.switch)
+                SettingRow(title: "Open Tom at login", problem: model.loginProblem) {
+                    Toggle("Open Tom at login", isOn: $model.opensAtLogin).labelsHidden().toggleStyle(.switch)
                 }
             }
-            Text("TOM \(version). Everything stays on this Mac, in \(Storage.folder.path.replacing(NSHomeDirectory(), with: "~")). TOM only goes online to download a language.")
+            Text("Tom \(version). Everything stays on this Mac, in \(Storage.folder.path.replacing(NSHomeDirectory(), with: "~")). Tom only goes online to download a language.")
                 .font(Theme.sans(12.5)).foregroundStyle(Theme.muted).lineSpacing(3).textSelection(.enabled)
                 .padding(.top, 18).padding(.horizontal, 4)
         }
@@ -55,7 +55,7 @@ struct SettingsPane: View {
     }
 
     private var microphoneAccess: some View {
-        SettingRow(title: "Microphone access", detail: "TOM can’t hear you yet.") {
+        SettingRow(title: "Microphone access", detail: "Tom can’t hear you yet.") {
             if model.microphoneAccess == .undetermined {
                 Button("Allow") { model.askForMicrophone() }.buttonStyle(FilledButton())
             } else {
@@ -66,11 +66,11 @@ struct SettingsPane: View {
 
     @ViewBuilder private var pasting: some View {
         if model.canPaste {
-            SettingRow(title: "Paste for me", detail: "TOM puts the text where your cursor is.") {
+            SettingRow(title: "Paste for me", detail: "Tom puts the text where your cursor is.") {
                 Label("On", systemImage: "checkmark").font(Theme.sans(13, .medium)).foregroundStyle(Theme.muted)
             }
         } else {
-            SettingRow(title: "Paste for me", detail: "Now you press ⌘V. If TOM does it, macOS lets it control your whole Mac, so only turn this on if you’re comfortable with that.") {
+            SettingRow(title: "Paste for me", detail: "Now you press ⌘V. If Tom does it, macOS lets it control your whole Mac, so only turn this on if you’re comfortable with that.") {
                 Button("Turn On") { model.askToPaste() }.buttonStyle(QuietButton())
             }
         }

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Downloads the voice detector into Models/. TOM itself downloads the languages.
+# Downloads the voice detector into Models/. Tom itself downloads the languages.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

@@ -16,7 +16,7 @@ struct DictationsPane: View {
             if let problem = model.problem { ProblemLabel(text: problem) }
             if let file = model.fileSetAside {
                 HStack {
-                    ProblemLabel(text: "The older dictations are damaged, so TOM set them aside.")
+                    ProblemLabel(text: "The older dictations are damaged, so Tom set them aside.")
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }.buttonStyle(QuietButton())
                 }
                 .padding(.bottom, 12)

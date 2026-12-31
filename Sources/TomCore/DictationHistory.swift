@@ -35,7 +35,7 @@ public enum HistoryLength: Int, CaseIterable, Sendable {
     }
 }
 
-/// The dictations TOM keeps, oldest first in the file.
+/// The dictations Tom keeps, oldest first in the file.
 public struct DictationHistory: Sendable {
     public static let standard = DictationHistory(folder: Storage.folder)
 
@@ -69,7 +69,7 @@ public struct DictationHistory: Sendable {
         try all().filter { !length.includes($0.date, now: .now) }.count
     }
 
-    /// The old file, if TOM couldn't read it and had to start again.
+    /// The old file, if Tom couldn't read it and had to start again.
     public var fileSetAside: URL? { FileManager.default.fileExists(atPath: damagedFile.path) ? damagedFile : nil }
 
     public func deleteOld(keeping length: HistoryLength) throws {

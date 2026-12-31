@@ -1,6 +1,6 @@
 import AppKit
 
-/// The parts of System Settings where the user allows what TOM needs.
+/// The parts of System Settings where the user allows what Tom needs.
 public enum PrivacySettings: String {
     case microphone = "Privacy_Microphone"
     case pressingKeys = "Privacy_Accessibility"

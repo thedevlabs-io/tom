@@ -35,8 +35,8 @@ enum Helper {
 
     private static var work: AnyObject?
 
-    /// Only TOM itself may start a recording. Otherwise any other program could use the microphone through TOM.
-    static func requireStartedByTOM() {
+    /// Only Tom itself may start a recording. Otherwise any other program could use the microphone through Tom.
+    static func requireStartedByTom() {
         var path = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
         proc_pidpath(getppid(), &path, UInt32(path.count))
         guard String(cString: path) == Bundle.main.executableURL?.resolvingSymlinksInPath().path else { exit(77) }

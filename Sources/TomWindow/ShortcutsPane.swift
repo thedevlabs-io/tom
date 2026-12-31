@@ -33,8 +33,8 @@ struct ShortcutsPane: View {
 
     private func detail(of action: ShortcutAction) -> String {
         switch action {
-        case .dictateEnglish: "TOM writes what you say in English."
-        case .dictateTanglish: "TOM writes Tamil and English in English letters."
+        case .dictateEnglish: "Tom writes what you say in English."
+        case .dictateTanglish: "Tom writes Tamil and English in English letters."
         case .recordMeeting: "Starts recording, and stops when you press it again."
         }
     }

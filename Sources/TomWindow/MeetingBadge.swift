@@ -83,7 +83,7 @@ public final class MeetingBadge: NSObject {
     }
 }
 
-/// Works with the first click, although TOM isn't the active app.
+/// Works with the first click, although Tom isn't the active app.
 private final class StopButton: NSButton {
     convenience init() {
         self.init(frame: .zero)

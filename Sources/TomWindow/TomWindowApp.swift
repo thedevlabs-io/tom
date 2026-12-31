@@ -12,7 +12,7 @@ struct TomWindowApp: App {
     @StateObject private var window = WindowModel.shared
 
     var body: some Scene {
-        Window("TOM", id: "main") {
+        Window("Tom", id: "main") {
             RootView(window: window, meetings: window.meetings, options: window.options, languages: window.languages)
                 .frame(minWidth: 780, minHeight: 540)
         }
@@ -35,7 +35,7 @@ final class WindowDelegate: NSObject, NSApplicationDelegate {
         guard WindowModel.shared.languages.isBusy else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = "A language is still downloading"
-        alert.informativeText = "If you close TOM’s window now, the download stops."
+        alert.informativeText = "If you close Tom’s window now, the download stops."
         alert.addButton(withTitle: "Keep Downloading")
         alert.addButton(withTitle: "Stop and Close")
         return alert.runModal() == .alertFirstButtonReturn ? .terminateCancel : .terminateNow

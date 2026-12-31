@@ -1,6 +1,6 @@
 import CoreGraphics
 
-/// Where the badge floats while TOM records.
+/// Where the badge floats while Tom records.
 public enum BadgePosition: String, CaseIterable, Sendable {
     case topLeft, top, topRight, bottomLeft, bottom, bottomRight
 

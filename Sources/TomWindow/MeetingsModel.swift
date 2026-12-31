@@ -7,7 +7,7 @@ final class MeetingsModel: ObservableObject {
     @Published private(set) var recordingID: Meeting.ID?
     @Published private(set) var paragraphs: [MeetingParagraph] = []
     @Published private(set) var problem: String?
-    /// Folders with a meeting that TOM can't open.
+    /// Folders with a meeting that Tom can't open.
     @Published private(set) var unreadable: [URL] = []
     @Published var open: Meeting? { didSet { if open?.id != oldValue?.id { loadParagraphs() } } }
     @Published var isConfirmingDelete = false

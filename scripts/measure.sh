@@ -7,12 +7,12 @@ cd "$(dirname "$0")/.."
 
 megabytes() { awk '{ printf "%.0f MB\n", $1 / 1000000 }'; }
 
-if pid=$(pgrep -f 'TOM.app/Contents/MacOS/TOM$'); then
+if pid=$(pgrep -f 'Tom.app/Contents/MacOS/Tom$'); then
   echo "Menu bar app: $(footprint -f bytes "$pid" | awk '/Footprint:/ { print $(NF - 5) }' | megabytes)"
 else
   echo "Menu bar app: not running"
 fi
-if ! usage=$(/usr/bin/time -l build/TOM.app/Contents/MacOS/TOM --file "$recording" "$2" 2>&1 >/dev/null); then
+if ! usage=$(/usr/bin/time -l build/Tom.app/Contents/MacOS/Tom --file "$recording" "$2" 2>&1 >/dev/null); then
   head -1 <<< "$usage" >&2
   exit 1
 fi

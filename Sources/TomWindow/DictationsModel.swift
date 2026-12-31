@@ -48,7 +48,7 @@ final class DictationsModel: ObservableObject {
             dictations = try history.all()
             problem = nil
         } catch {
-            problem = "TOM can’t open your dictations: \(error.localizedDescription)"
+            problem = "Tom can’t open your dictations: \(error.localizedDescription)"
         }
     }
 }

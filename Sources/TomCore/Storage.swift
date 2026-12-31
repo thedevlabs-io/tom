@@ -1,8 +1,8 @@
 import Foundation
 
-/// Where TOM keeps dictations and meetings. Only this user can open the folder.
+/// Where Tom keeps dictations and meetings. Only this user can open the folder.
 public enum Storage {
-    public static let folder = URL.applicationSupportDirectory.appending(path: "TOM")
+    public static let folder = URL.applicationSupportDirectory.appending(path: "Tom")
 
     static func createFolder(at url: URL) throws {
         try FileManager.default.createDirectory(
@@ -10,7 +10,7 @@ public enum Storage {
         )
     }
 
-    /// Runs the work while no other TOM process is inside `locked` for the same folder.
+    /// Runs the work while no other Tom process is inside `locked` for the same folder.
     static func locked<Result>(_ folder: URL, _ work: () throws -> Result) throws -> Result {
         try createFolder(at: folder)
         let lock = open(folder.appending(path: ".lock").path, O_CREAT | O_RDWR, 0o600)

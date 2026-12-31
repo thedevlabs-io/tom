@@ -2,13 +2,13 @@
 import PackageDescription
 
 let package = Package(
-    name: "TOM",
+    name: "Tom",
     platforms: [.macOS(.v15)],
     targets: [
         .systemLibrary(name: "CTinyASR"),
         .target(name: "TomCore"),
         .executableTarget(
-            name: "TOM",
+            name: "Tom",
             dependencies: ["CTinyASR", "TomCore", "TomWindow"],
             linkerSettings: [.unsafeFlags(["-L\(Context.packageDirectory)/Vendor"])]
         ),

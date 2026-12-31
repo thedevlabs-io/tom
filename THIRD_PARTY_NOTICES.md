@@ -1,6 +1,6 @@
 # Third-party notices
 
-TOM includes the following software and fonts, and downloads the speech models.
+Tom includes the following software and fonts, and downloads the speech models.
 
 ## tinyasr and its speech models
 

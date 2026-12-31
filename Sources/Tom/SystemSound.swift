@@ -5,7 +5,7 @@ import TomCore
 /// Records everything the Mac plays, as 16 kHz mono sound. Calls back on the main queue.
 final class SystemSound {
     var onSound: ([Float]) -> Void = { _ in }
-    /// Stays false while macOS doesn't allow TOM to hear other apps: it then delivers silence.
+    /// Stays false while macOS doesn't allow Tom to hear other apps: it then delivers silence.
     private(set) var hasHeardSound: Bool
     /// Headphones can change the format while they play, for example when their microphone opens.
     var onFormatChange: () -> Void = {}
@@ -38,18 +38,18 @@ final class SystemSound {
 
     private func open() throws {
         let description = CATapDescription(monoGlobalTapButExcludeProcesses: [])
-        description.name = "TOM"
+        description.name = "Tom"
         description.isPrivate = true
         try check(AudioHardwareCreateProcessTap(description, &tap))
         guard var format = tap.value(kAudioTapPropertyFormat, or: AudioStreamBasicDescription()),
               let played = AVAudioFormat(streamDescription: &format),
               let wanted = AVAudioFormat(standardFormatWithSampleRate: Double(PieceCutter.sampleRate), channels: 1),
               let converter = AVAudioConverter(from: played, to: wanted)
-        else { throw Failure("macOS delivers the sound of other apps in a format TOM can’t use.") }
+        else { throw Failure("macOS delivers the sound of other apps in a format Tom can’t use.") }
         watchFormat()
 
         let settings: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "TOM",
+            kAudioAggregateDeviceNameKey: "Tom",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceTapAutoStartKey: true,
@@ -101,6 +101,6 @@ final class SystemSound {
     }
 
     private func check(_ status: OSStatus) throws {
-        guard status == noErr else { throw Failure("TOM can’t record the sound of other apps (error \(status)).") }
+        guard status == noErr else { throw Failure("Tom can’t record the sound of other apps (error \(status)).") }
     }
 }

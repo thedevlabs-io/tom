@@ -50,7 +50,7 @@ public struct Shortcut: Codable, Equatable, Sendable {
         isSingleModifier || Self.functionKeys[Int(key)] != nil || modifiers & UInt32(controlKey | optionKey | cmdKey) != 0
     }
 
-    /// Whether macOS already uses these keys, for example for Spotlight. TOM would never see them.
+    /// Whether macOS already uses these keys, for example for Spotlight. Tom would never see them.
     public var isUsedByMacOS: Bool {
         var list: Unmanaged<CFArray>?
         guard CopySymbolicHotKeys(&list) == noErr, let shortcuts = list?.takeRetainedValue() as? [[String: Any]] else {

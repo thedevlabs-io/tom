@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the user can change. Every TOM process reads the same values.
+/// What the user can change. Every Tom process reads the same values.
 public struct Settings {
     private let defaults: UserDefaults
 
@@ -70,7 +70,7 @@ public struct Settings {
         [\UserDefaults.accentColor, \.badgePosition].map { defaults.observe($0) { _, _ in react() } }
     }
 
-    /// Hands changes to, or picks them up from, the other TOM processes right away.
+    /// Hands changes to, or picks them up from, the other Tom processes right away.
     public func synchronise() {
         defaults.synchronize()
     }

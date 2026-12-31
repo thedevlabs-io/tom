@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-/// The file that lets TOM understand a language. It is downloaded once and then stays on the Mac.
+/// The file that lets Tom understand a language. It is downloaded once and then stays on the Mac.
 public struct SpeechModel: Sendable {
     public let language: Language
     /// Bytes to download. The file takes slightly more once it is unpacked.

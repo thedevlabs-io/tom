@@ -1,7 +1,7 @@
 import SwiftUI
 import TomCore
 
-/// TOM's logo, with the voice in the colour that the user chose.
+/// Tom's logo, with the voice in the colour that the user chose.
 struct Logo: View {
     let size: Double
     let color: AccentColor

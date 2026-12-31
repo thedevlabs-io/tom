@@ -1,7 +1,7 @@
 import AppKit
 import TomCore
 
-/// The voice from TOM's logo, moving with the sound.
+/// The voice from Tom's logo, moving with the sound.
 final class VoiceBars {
     private static let spacing = 8.0
     private static let interval = 0.08

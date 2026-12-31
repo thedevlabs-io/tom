@@ -123,13 +123,13 @@ final class MeetingRecording {
         if hasLostMicrophone || microphone.shouldReturnToPreferred {
             guard (try? microphone.start()) != nil else { return }
             hasLostMicrophone = false
-            Helper.report(.warning("TOM now hears you through “\(microphone.name)”."))
+            Helper.report(.warning("Tom now hears you through “\(microphone.name)”."))
         } else if !hasHeardMicrophone, secondsSinceStart < 2 * Self.checkInterval {
             Helper.report(.warning("“\(microphone.name)” isn’t sending any sound."))
         }
     }
 
-    /// macOS only lets sound through to a recording that started after the user allowed it, so TOM keeps starting again.
+    /// macOS only lets sound through to a recording that started after the user allowed it, so Tom keeps starting again.
     private func waitForOthers() {
         othersPlayingFor += Self.checkInterval
         if othersPlayingFor == Self.longestWaitForOthers { Helper.report(.othersNotHeard) }

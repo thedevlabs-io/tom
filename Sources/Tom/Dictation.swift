@@ -89,7 +89,7 @@ final class Dictation {
             try DictationHistory.standard.add(SavedDictation(language: language, text: text), keeping: settings.historyLength)
             return nil
         } catch {
-            return .problem("TOM couldn’t save this dictation: \(error.localizedDescription)")
+            return .problem("Tom couldn’t save this dictation: \(error.localizedDescription)")
         }
     }
 }

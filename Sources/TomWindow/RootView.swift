@@ -58,7 +58,7 @@ private struct Sidebar: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
                 Logo(size: 30, color: options.accentColor)
-                Text("TOM").font(Theme.sans(17, .semibold)).kerning(-0.3).foregroundStyle(Theme.text)
+                Text("Tom").font(Theme.sans(17, .semibold)).kerning(-0.3).foregroundStyle(Theme.text)
             }
             .padding(.leading, 8)
             .padding(.bottom, 22)

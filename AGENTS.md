@@ -2,13 +2,13 @@
 
 ## What this is
 
-TOM is a menu bar app for macOS that turns speech into text with [tinyasr](https://github.com/dkaraush/tinyasr). It takes
+Tom is a menu bar app for macOS that turns speech into text with [tinyasr](https://github.com/dkaraush/tinyasr). It takes
 dictations and writes down meetings, in English and Tanglish, with the Tamil in English letters. **Low memory use is the
 point of the app**, so measure before and after a change with `scripts/measure.sh`.
 
 ## How it works
 
-The same executable runs in several ways, each in its own process. `Sources/TOM/main.swift` picks one:
+The same executable runs in several ways, each in its own process. `Sources/Tom/main.swift` picks one:
 
 - **No arguments:** the menu bar app (`MenuBarApp.swift`, `StatusItem.swift`). It is always running, so it never loads a
   model, opens the microphone or shows a window.
@@ -19,13 +19,13 @@ The same executable runs in several ways, each in its own process. `Sources/TOM/
 
 The menu bar app starts the others and talks to them through their standard input and output, one line per message
 (`HelperEvent.swift`). Dictations and meetings stop when their input closes. Don't use distributed notifications for this:
-any app could then make TOM record.
+any app could then make Tom record.
 
 Recording has its own process because tinyasr keeps most of its memory after `tinyasr_free`. In a test, one process grew
 from 85 MB to 115 MB over ten dictations.
 
-`--dictate` and `--meeting` refuse to run unless TOM started them (`Helper.requireStartedByTOM`). Otherwise any program could
-use the microphone through TOM's permission. The hardened runtime and `Resources/TOM.entitlements` are there for the same
+`--dictate` and `--meeting` refuse to run unless Tom started them (`Helper.requireStartedByTom`). Otherwise any program could
+use the microphone through Tom's permission. The hardened runtime and `Resources/Tom.entitlements` are there for the same
 reason.
 
 `--file recording.wav en|ta` transcribes a 16 kHz mono recording and prints the text. It runs the same code as a live
@@ -41,7 +41,7 @@ dictation, so use it to test without a microphone.
 - `CallWatcher.swift` notices when a call ends.
 - `Tanglish.swift` writes Tamil in English letters. `KnownWords.swift` lists words with a fixed spelling, mostly
   English words that tinyasr writes in Tamil letters. `TamilSpelling.swift` spells the rest by sound.
-- `DictationHistory.swift` and `MeetingStore.swift` keep the text in `~/Library/Application Support/TOM`.
+- `DictationHistory.swift` and `MeetingStore.swift` keep the text in `~/Library/Application Support/Tom`.
 - `SpeechModel.swift` knows where each language comes from and checks it. The window downloads it (`LanguagesModel.swift`).
   Only the small voice detector comes with the app.
 
@@ -74,7 +74,7 @@ bar.
 ```bash
 scripts/build-engine.sh    # tinyasr, needs Rust
 scripts/fetch-models.sh    # the voice detector, 2 MB
-scripts/build-app.sh       # build/TOM.app
-scripts/package.sh         # dist/TOM-<version>.dmg
+scripts/build-app.sh       # build/Tom.app
+scripts/package.sh         # dist/Tom-<version>.dmg
 swift test
 ```

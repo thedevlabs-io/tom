@@ -10,17 +10,17 @@ struct WelcomeView: View {
         ScrollView {
             VStack(spacing: 0) {
                 Logo(size: 72, color: options.accentColor)
-                Text("Say it, and TOM types it").font(Theme.sans(32, .semibold)).kerning(-1.1).foregroundStyle(Theme.text).padding(.top, 22)
+                Text("Say it, and Tom types it").font(Theme.sans(32, .semibold)).kerning(-1.1).foregroundStyle(Theme.text).padding(.top, 22)
                 Text("It works in every app. What you say never leaves this Mac.")
                     .font(Theme.sans(15)).foregroundStyle(Theme.muted).padding(.top, 8).padding(.bottom, 30)
                 VStack(alignment: .leading, spacing: 0) {
                     step("Choose your languages", isDone: languages.hasLanguage) {
                         SettingGroup { ForEach(Language.allCases, id: \.self) { LanguageRow(model: languages, language: $0) } }
                     }
-                    step("Let TOM hear you", isDone: options.microphoneAccess == .granted) { microphone }
+                    step("Let Tom hear you", isDone: options.microphoneAccess == .granted) { microphone }
                 }
                 .frame(maxWidth: 560)
-                Button("Start Using TOM") { options.isSetUp = true }
+                Button("Start Using Tom") { options.isSetUp = true }
                     .buttonStyle(FilledButton())
                     .disabled(!isReady)
                     .opacity(isReady ? 1 : 0.4)
@@ -41,7 +41,7 @@ struct WelcomeView: View {
     }
 
     private var microphone: some View {
-        SettingRow(title: "Microphone", detail: "TOM only listens while you hold a key or record a meeting.") {
+        SettingRow(title: "Microphone", detail: "Tom only listens while you hold a key or record a meeting.") {
             switch options.microphoneAccess {
             case .granted: Label("Allowed", systemImage: "checkmark").font(Theme.sans(13, .medium)).foregroundStyle(Theme.muted)
             case .undetermined: Button("Allow") { options.askForMicrophone() }.buttonStyle(FilledButton())

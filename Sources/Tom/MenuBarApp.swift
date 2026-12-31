@@ -1,7 +1,7 @@
 import AppKit
 import TomCore
 
-/// The part of TOM that is always running. It only watches the shortcuts and shows an icon; dictations, meetings and
+/// The part of Tom that is always running. It only watches the shortcuts and shows an icon; dictations, meetings and
 /// the window run in processes of their own.
 final class MenuBarApp: NSObject, NSApplicationDelegate {
     /// Even a long last piece takes well under a second.
@@ -9,7 +9,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
     private static let longestWaitForMeeting = 120.0
     /// Shorter presses of a key are accidents.
     private static let shortestHold = 0.3
-    /// Someone who wants to stop may press the key just after TOM stopped by itself. That must not start again.
+    /// Someone who wants to stop may press the key just after Tom stopped by itself. That must not start again.
     private static let pauseAfterOwnStop = 5.0
 
     private let settings = Settings()
@@ -44,7 +44,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
         return event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
     }
 
-    /// Opening TOM while it is running shows the window.
+    /// Opening Tom while it is running shows the window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         openWindow()
         return false
@@ -88,7 +88,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
             let process = try run(["--dictate"] + place + [language.rawValue]) { [unowned self] in handleDictation($0, from: $1) }
             dictation = (process, action, .now)
         } catch {
-            notify("TOM couldn’t start a dictation: \(error.localizedDescription)")
+            notify("Tom couldn’t start a dictation: \(error.localizedDescription)")
         }
     }
 
@@ -121,7 +121,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
         switch event {
         case .pasted: status.canPaste = true
         case .copied: notify("The text is on the clipboard. Press ⌘V to paste it.")
-        case .nothingHeard: notify("TOM didn’t hear any words.")
+        case .nothingHeard: notify("Tom didn’t hear any words.")
         default: handleMicrophoneAndProblems(event)
         }
         tellWindow(.dictationsChanged)
@@ -141,7 +141,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
             let language = settings.meetingLanguage.rawValue
             meeting = try run(["--meeting", language]) { [unowned self] event, _ in handleMeeting(event) }
         } catch {
-            notify("TOM couldn’t record the meeting: \(error.localizedDescription)")
+            notify("Tom couldn’t record the meeting: \(error.localizedDescription)")
         }
     }
 
@@ -158,12 +158,12 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
         switch event {
         case .othersNotHeard:
             status.areOthersNotHeard = true
-            notify("TOM hasn’t heard the others yet. If someone is speaking, allow TOM to record system audio.")
+            notify("Tom hasn’t heard the others yet. If someone is speaking, allow Tom to record system audio.")
         case .warning(let message): notify(message)
         case .meetingSaved: notify("The meeting is saved.")
-        case .callEnded: notifyOwnStop("The call ended, so TOM stopped recording and saved the meeting.")
-        case .meetingWentQuiet: notifyOwnStop("Nobody spoke for 10 minutes, so TOM stopped recording and saved the meeting.")
-        case .nothingHeard: notify("TOM heard no words in the meeting, so it saved nothing.")
+        case .callEnded: notifyOwnStop("The call ended, so Tom stopped recording and saved the meeting.")
+        case .meetingWentQuiet: notifyOwnStop("Nobody spoke for 10 minutes, so Tom stopped recording and saved the meeting.")
+        case .nothingHeard: notify("Tom heard no words in the meeting, so it saved nothing.")
         default: handleMicrophoneAndProblems(event)
         }
         tellWindow(.meetingsChanged)
@@ -188,7 +188,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
                 }
                 window = process
             } catch {
-                return notify("TOM couldn’t open its window: \(error.localizedDescription)")
+                return notify("Tom couldn’t open its window: \(error.localizedDescription)")
             }
         }
         tellWindow(update)
@@ -219,7 +219,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
             handle(event, process)
         }
         process.onEnd = { [unowned process] in
-            if !process.isExpectedToEnd { handle(.problem("TOM stopped unexpectedly. Please try again."), process) }
+            if !process.isExpectedToEnd { handle(.problem("Tom stopped unexpectedly. Please try again."), process) }
         }
         return process
     }
@@ -235,7 +235,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
         switch event {
         case .microphoneOff:
             status.isMicrophoneOff = true
-            notify("TOM isn’t allowed to use the microphone.")
+            notify("Tom isn’t allowed to use the microphone.")
         case .problem(let message):
             notify(message)
         default:

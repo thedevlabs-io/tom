@@ -1,6 +1,6 @@
 import Foundation
 
-/// The meetings TOM keeps. Each has a folder with its details and its lines.
+/// The meetings Tom keeps. Each has a folder with its details and its lines.
 public struct MeetingStore: Sendable {
     public static let standard = MeetingStore(folder: Storage.folder.appending(path: "Meetings"))
 
@@ -10,7 +10,7 @@ public struct MeetingStore: Sendable {
         self.folder = folder
     }
 
-    /// Newest first, with the folders that TOM can't read.
+    /// Newest first, with the folders that Tom can't read.
     public func all() throws -> (meetings: [Meeting], unreadable: [URL]) {
         guard FileManager.default.fileExists(atPath: folder.path) else { return ([], []) }
         var meetings: [Meeting] = [], unreadable: [URL] = []

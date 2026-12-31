@@ -14,7 +14,7 @@ struct MeetingsPane: View {
                 if let problem = model.problem { ProblemLabel(text: problem).padding(.top, 14) }
                 if !model.unreadable.isEmpty {
                     HStack {
-                        ProblemLabel(text: "\(model.unreadable.count) damaged. TOM can’t open it, but didn’t delete it.")
+                        ProblemLabel(text: "\(model.unreadable.count) damaged. Tom can’t open it, but didn’t delete it.")
                         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(model.unreadable) }.buttonStyle(QuietButton())
                     }
                     .padding(.top, 14)
@@ -59,7 +59,7 @@ private struct RecordCard: View {
                 }
                 Spacer()
             }
-            Text("TOM writes down your microphone and everything your Mac plays. It keeps the text, not the sound. Tell the others that you’re recording: in some places the law requires it.")
+            Text("Tom writes down your microphone and everything your Mac plays. It keeps the text, not the sound. Tell the others that you’re recording: in some places the law requires it.")
                 .font(Theme.sans(12.5)).foregroundStyle(Theme.muted).lineSpacing(3)
         }
         .card(padding: 20)
