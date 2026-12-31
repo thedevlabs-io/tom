@@ -39,9 +39,9 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         shortcuts.onPress = { [unowned self] in start($0) }
         shortcuts.onRelease = { [unowned self] in finish($0) }
-        let taken = shortcuts.register().map(\.shortcutName)
-        if !taken.isEmpty {
-            notify("Another app already uses \(taken.joined(separator: " and ")).", .problem)
+        let refused = shortcuts.register().map(\.shortcutName)
+        if !refused.isEmpty {
+            notify("macOS didn’t accept the shortcut \(refused.joined(separator: " or ")).", .problem)
         }
         if !UserDefaults.standard.bool(forKey: Self.welcomedKey) { welcome() }
     }
@@ -90,18 +90,20 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func handle(_ event: DictationEvent, from process: DictationProcess) {
         let isCurrent = dictation?.process === process
         if event == .listening {
+            isMicrophoneOff = false
             if isCurrent { show(.listening) }
             return
         }
         // Any other event means this dictation is over, even if its shortcut is still held.
         if isCurrent { dictation = nil }
         switch event {
-        case .listening, .nothingHeard:
+        case .listening, .askingForMicrophone:
             break
+        case .nothingHeard:
+            notice = ("Tom didn’t hear any words.", .problem)
         case .pasted:
             canPaste = true
         case .copied:
-            canPaste = false
             notice = ("The text is on the clipboard. Press ⌘V to paste it.", .copied)
         case .microphoneOff:
             isMicrophoneOff = true
@@ -150,7 +152,6 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openMicrophoneSettings() {
-        isMicrophoneOff = false
         openPrivacySettings("Privacy_Microphone")
     }
 

@@ -4,6 +4,7 @@ public enum DictationEvent: Equatable {
     case pasted
     case copied
     case nothingHeard
+    case askingForMicrophone
     case microphoneOff
     case problem(String)
 
@@ -12,6 +13,7 @@ public enum DictationEvent: Equatable {
         "pasted": .pasted,
         "copied": .copied,
         "nothing heard": .nothingHeard,
+        "asking for microphone": .askingForMicrophone,
         "microphone off": .microphoneOff,
     ]
     private static let problemPrefix = "problem: "
@@ -32,6 +34,7 @@ public enum DictationEvent: Equatable {
         case .pasted: "pasted"
         case .copied: "copied"
         case .nothingHeard: "nothing heard"
+        case .askingForMicrophone: "asking for microphone"
         case .microphoneOff: "microphone off"
         case .problem(let message): Self.problemPrefix + message.replacing("\n", with: " ")
         }

@@ -5,7 +5,7 @@ final class Shortcuts {
     var onPress: (Language) -> Void = { _ in }
     var onRelease: (Language) -> Void = { _ in }
 
-    /// Returns the languages whose shortcut is already taken by another app.
+    /// Returns the languages whose shortcut macOS refused.
     func register() -> [Language] {
         let kinds = [kEventHotKeyPressed, kEventHotKeyReleased].map {
             EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32($0))

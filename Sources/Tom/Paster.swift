@@ -2,41 +2,27 @@ import AppKit
 import Carbon.HIToolbox
 import TomCore
 
-/// Puts the text where the cursor is, in whichever app is in front.
+/// Puts the text on the clipboard and, if macOS allows it, where the cursor is. The text always stays on the clipboard.
+/// Putting back what was there before could lose the text, and could take hundreds of megabytes for a copied picture.
 enum Paster {
     private static let longestWaitForRelease = 1.0
-    /// Apps read the clipboard a moment after ⌘V arrives.
-    private static let timeToReadClipboard = 0.5
-    /// Tells clipboard history apps to skip the text.
-    private static let temporary = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
 
-    /// Without permission to press ⌘V, the text stays on the clipboard for the user to paste.
-    static func paste(_ text: String, report: (DictationEvent) -> Void) {
-        let clipboard = NSPasteboard.general
-        let canPressKeys = CGPreflightPostEventAccess()
-        let previous = canPressKeys ? ClipboardContents(of: clipboard) : nil
-
-        clipboard.clearContents()
-        clipboard.setString(text, forType: .string)
-        guard canPressKeys else { return report(.copied) }
-        if previous != nil { clipboard.setString("", forType: temporary) }
-
-        let ourChange = clipboard.changeCount
-        waitForShortcutRelease()
+    static func paste(_ text: String) -> DictationEvent {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        guard CGPreflightPostEventAccess(), shortcutIsReleased() else { return .copied }
         pressCommandV()
-        report(.pasted)
-
-        guard let previous else { return }
-        Thread.sleep(forTimeInterval: timeToReadClipboard)
-        if clipboard.changeCount == ourChange { previous.putBack(on: clipboard) }
+        return .pasted
     }
 
     /// Control and Shift are often still down when the text is ready, and would turn ⌘V into another shortcut.
-    private static func waitForShortcutRelease() {
+    private static func shortcutIsReleased() -> Bool {
         let deadline = Date.now + longestWaitForRelease
-        while !CGEventSource.flagsState(.hidSystemState).isDisjoint(with: [.maskControl, .maskShift]), Date.now < deadline {
+        while !CGEventSource.flagsState(.hidSystemState).isDisjoint(with: [.maskControl, .maskShift]) {
+            guard Date.now < deadline else { return false }
             Thread.sleep(forTimeInterval: 0.01)
         }
+        return true
     }
 
     private static func pressCommandV() {

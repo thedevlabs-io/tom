@@ -3,6 +3,9 @@ import TomCore
 
 /// Another copy of Tom that handles one dictation, as the menu bar app sees it.
 final class DictationProcess {
+    /// Even a long last piece takes well under a second.
+    private static let longestWaitForText = 15.0
+
     /// Called on the main queue.
     var onEvent: (DictationEvent) -> Void = { _ in }
 
@@ -27,9 +30,13 @@ final class DictationProcess {
         }
     }
 
-    /// Stops recording and lets the process write the text.
+    /// Stops recording and lets the process write the text. A stuck process could keep the microphone on, so it is ended.
     func finish() {
         try? input.fileHandleForWriting.close()
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.longestWaitForText) { [weak self] in
+            guard let self, !self.hasOutcome else { return }
+            self.process.terminate()
+        }
     }
 
     func cancel() {

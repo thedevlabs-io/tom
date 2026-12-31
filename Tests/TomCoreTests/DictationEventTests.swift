@@ -3,7 +3,8 @@ import Testing
 
 struct DictationEventTests {
     @Test(arguments: [
-        DictationEvent.listening, .pasted, .copied, .nothingHeard, .microphoneOff, .problem("No microphone is connected."),
+        DictationEvent.listening, .pasted, .copied, .nothingHeard, .askingForMicrophone, .microphoneOff,
+        .problem("No microphone is connected."),
     ])
     func survivesTheTripBetweenProcesses(event: DictationEvent) {
         #expect(DictationEvent(line: event.line) == event)

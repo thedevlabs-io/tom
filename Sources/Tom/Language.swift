@@ -48,11 +48,10 @@ enum Language: String, CaseIterable {
         }
     }
 
-    func text(from words: [RecognisedWord]) -> String {
-        let text = Transcript.text(from: words)
+    func finalText(of transcript: Transcript) -> String {
         switch self {
-        case .english: return text
-        case .tanglish: return Tanglish.inEnglishLetters(text)
+        case .english: transcript.text
+        case .tanglish: Tanglish.inEnglishLetters(transcript.text)
         }
     }
 }

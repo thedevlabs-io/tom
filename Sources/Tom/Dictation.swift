@@ -15,10 +15,9 @@ final class Dictation {
     private let transcriber: Transcriber
     private var isListening = false
     private var isFinishing = false
-    private var wasDisconnected = false
 
     private init(_ language: Language) {
-        transcriber = Transcriber(language)
+        transcriber = Transcriber(language) { Self.end(.problem($0.localizedDescription)) }
     }
 
     /// Records until standard input closes.
@@ -29,8 +28,10 @@ final class Dictation {
             dictation.start()
             withExtendedLifetime(dictation) { RunLoop.main.run() }
         case .undetermined:
+            report(.askingForMicrophone)
             AVAudioApplication.requestRecordPermission { isAllowed in
-                end(isAllowed ? .nothingHeard : .microphoneOff)
+                if !isAllowed { report(.microphoneOff) }
+                _exit(0)
             }
             RunLoop.main.run()
         default:
@@ -41,8 +42,7 @@ final class Dictation {
     private func start() {
         microphone.onSound = { [unowned self] in hear($0) }
         microphone.onDisconnect = { [unowned self] in
-            wasDisconnected = true
-            finish()
+            finish(endingWith: .problem("The microphone was disconnected, so the text may be cut short."))
         }
         do { try microphone.start() } catch { Self.end(.problem(error.localizedDescription)) }
 
@@ -65,24 +65,18 @@ final class Dictation {
         transcriber.add(sound)
     }
 
-    private func finish() {
+    private func finish(endingWith notice: DictationEvent? = nil) {
         guard !isFinishing else { return }
         isFinishing = true
         microphone.stop()
         // Sound that arrived just before the stop is still queued ahead of this.
-        DispatchQueue.main.async { self.transcriber.finish { self.deliver($0) } }
-    }
-
-    private func deliver(_ result: Result<String, Error>) {
-        switch result {
-        case .failure(let error): Self.report(.problem(error.localizedDescription))
-        case .success(""): Self.report(.nothingHeard)
-        case .success(let text): Paster.paste(text + " ", report: Self.report)
+        DispatchQueue.main.async {
+            self.transcriber.finish { text in
+                Self.report(text.isEmpty ? .nothingHeard : Paster.paste(text + " "))
+                if let notice { Self.report(notice) }
+                _exit(0)
+            }
         }
-        if wasDisconnected {
-            Self.report(.problem("The microphone was disconnected, so the text may be cut short."))
-        }
-        _exit(0)
     }
 
     private static func report(_ event: DictationEvent) {

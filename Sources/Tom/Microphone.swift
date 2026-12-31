@@ -8,7 +8,7 @@ final class Microphone {
     var onSound: ([Float]) -> Void = { _ in }
     var onDisconnect: () -> Void = {}
 
-    private static let samplesPerBuffer = PieceCutter.sampleRate / 20
+    static let samplesPerBuffer = PieceCutter.sampleRate / 20
     private static let bufferCount = 3
 
     private var queue: AudioQueueRef?
