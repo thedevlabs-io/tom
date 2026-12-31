@@ -8,7 +8,7 @@ struct MeetingView: View {
 
     var body: some View {
         Page {
-            Button { model.open = nil } label: { PageTitle(text: "Meetings", color: Theme.muted) }
+            Button { if model.edit.leave() { model.open = nil } } label: { PageTitle(text: "Meetings", color: Theme.muted) }
                 .buttonStyle(.plain)
                 .accessibilityLabel("All meetings")
             Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted).accessibilityHidden(true)

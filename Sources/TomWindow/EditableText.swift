@@ -79,16 +79,27 @@ final class TextEdit: ObservableObject {
         guard text != original else { return cancel() }
         guard save(text) else { return }
         draft = nil
-        let new = Correction.all(from: original, to: text).filter { !OrdinaryWords.explain($0) }
-        // The last offers stay, because the user may go straight on to the next text.
-        corrections = Array((new + corrections.filter { !new.contains($0) }).prefix(Self.mostOffers))
+        updateOffers(with: Correction.all(from: original, to: text))
         onOpenOrClose()
     }
 
-    /// Saves what the user typed before something else takes its place. Returns whether nothing is open any more.
+    /// Saves what the user typed before something else takes its place. Returns whether nothing is open any more. An empty
+    /// text would delete the original, and that takes a click on Save.
     func leave() -> Bool {
-        finish()
+        if draft?.allSatisfy(\.isWhitespace) == true { cancel() } else { finish() }
         return draft == nil
+    }
+
+    /// The last offers stay, because the user may go straight on to the next text. If they corrected a correction, the offer
+    /// follows.
+    private func updateOffers(with changes: [Correction]) {
+        let last = corrections.compactMap { offer in
+            guard !changes.contains(where: { $0.mistake == offer.mistake }) else { return nil as Correction? }
+            guard let change = changes.first(where: { $0.mistake == offer.correction }) else { return offer }
+            return Correction(mistake: offer.mistake, correction: change.correction, startsSentence: change.startsSentence)
+        }
+        let offers = (changes + last).filter { $0.mistake != $0.correction && !OrdinaryWords.explain($0) }
+        corrections = Array(offers.prefix(Self.mostOffers))
     }
 
     func cancel() {

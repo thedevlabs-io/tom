@@ -40,6 +40,10 @@ struct VocabularyTests {
         #expect(vocabulary.corrected("Kartik and car thick") == "Kartik and Karthik")
         vocabulary.add("Cartier", insteadOf: ["car thick"])
         #expect(vocabulary.corrected("car thick") == "Cartier")
+        // Turning an answer around doesn't make a word its own mistake.
+        vocabulary.add("Marc", insteadOf: ["Mark"])
+        vocabulary.add("Mark", insteadOf: ["Marc"], isOrdinary: true)
+        #expect(vocabulary.corrected("Let me mark what Marc said") == "Let me mark what Mark said")
     }
 
     @Test func collectsTheMistakesOfAWord() {
@@ -61,5 +65,13 @@ struct VocabularyTests {
     ])
     func learnsFromAnEdit(old: String, new: String, found: [String]) {
         #expect(Correction.all(from: old, to: new).map { "\($0.mistake) > \($0.correction)" } == found)
+    }
+
+    @Test func knowsWhereASentenceStarts() {
+        func starts(_ old: String, _ new: String) -> [Bool] { Correction.all(from: old, to: new).map(\.startsSentence) }
+        #expect(starts("It is done and we can ship.", "It is done. We can ship.") == [true])
+        #expect(starts("post box is new.", "Postbox is new.") == [true])
+        #expect(starts("Ask car thick about it.", "Ask Karthik about it.") == [false])
+        #expect(starts("Version 2.5 of post box.", "Version 2.5 of Postbox.") == [false])
     }
 }

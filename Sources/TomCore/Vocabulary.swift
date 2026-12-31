@@ -50,8 +50,10 @@ public struct Vocabulary: Equatable, Sendable {
         let text = Self.tidy(text), mistakes = mistakes.map(Self.tidy).filter { !$0.isEmpty }
         guard !text.isEmpty else { return }
         let keys = Set((mistakes + [text]).map(Self.key)), replaced = words.filter { keys.contains(Self.key($0.text)) }
+        // If the user turns an answer around, the word itself was a mistake until now.
+        let known = replaced.flatMap { word in word.mistakes.filter { Self.key(word.text) == Self.key(text) || Self.key($0) != Self.key(text) } }
         var all: [String] = []
-        for mistake in replaced.flatMap(\.mistakes) + mistakes where !all.contains(where: { Self.key($0) == Self.key(mistake) }) {
+        for mistake in known + mistakes where !all.contains(where: { Self.key($0) == Self.key(mistake) }) {
             all.append(mistake)
         }
         let others = words.filter { !keys.contains(Self.key($0.text)) }.map { word in

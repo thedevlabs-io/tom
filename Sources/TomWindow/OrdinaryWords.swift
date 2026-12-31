@@ -23,7 +23,9 @@ enum OrdinaryWords {
 
     private static func isMisheardName(_ correction: Correction) -> Bool {
         guard !isName(correction.mistake), !isAboutMyself(correction.correction) else { return false }
-        let hasNewCapital = correction.correction.contains(where: \.isUppercase) && !correction.mistake.contains(where: \.isUppercase)
+        // At the start of a sentence, the first capital says nothing.
+        let telling = correction.startsSentence ? correction.correction.dropFirst() : correction.correction[...]
+        let hasNewCapital = telling.contains(where: \.isUppercase) && !correction.mistake.contains(where: \.isUppercase)
         return hasNewCapital || isName(correction.correction)
     }
 

@@ -29,7 +29,7 @@ final class WindowModel: ObservableObject {
         models: ModelsModel()
     )
 
-    @Published var pane = Pane.dictations
+    @Published var pane = Pane.dictations { didSet { if pane != oldValue { saveDrafts() } } }
     /// Shown for a moment at the bottom of the window.
     @Published private(set) var notice: String?
     let dictations: DictationsModel
@@ -60,6 +60,11 @@ final class WindowModel: ObservableObject {
             case .notice(let text): self?.show(text)
             }
         }
+    }
+
+    /// Before a page or the window goes away. What can't be saved stays open.
+    func saveDrafts() {
+        for edit in [dictations.edit, meetings.edit] { _ = edit.leave() }
     }
 
     private func show(_ text: String) {

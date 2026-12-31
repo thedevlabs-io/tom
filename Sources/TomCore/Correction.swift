@@ -4,6 +4,14 @@ import Foundation
 public struct Correction: Equatable, Sendable {
     public let mistake: String
     public let correction: String
+    /// Whether the correction is at the start of a sentence, where every word has a capital.
+    public let startsSentence: Bool
+
+    public init(mistake: String, correction: String, startsSentence: Bool = false) {
+        self.mistake = mistake
+        self.correction = correction
+        self.startsSentence = startsSentence
+    }
 
     /// More words than this are a new sentence, not a misheard word.
     private static let longest = 3
@@ -13,10 +21,13 @@ public struct Correction: Equatable, Sendable {
         let before = words(in: old), after = words(in: new)
         var corrections: [Correction] = []
         var (first, second) = (0, 0)
-        for (oldIndex, newIndex) in unchanged(before, after) + [(before.count, after.count)] {
+        for (oldIndex, newIndex) in unchanged(before.map(\.text), after.map(\.text)) + [(before.count, after.count)] {
             let mistake = before[first..<oldIndex], correction = after[second..<newIndex]
             if (1...longest).contains(mistake.count), (1...longest).contains(correction.count) {
-                corrections.append(Correction(mistake: mistake.joined(separator: " "), correction: correction.joined(separator: " ")))
+                corrections.append(Correction(
+                    mistake: mistake.map(\.text).joined(separator: " "), correction: correction.map(\.text).joined(separator: " "),
+                    startsSentence: after[second].startsSentence
+                ))
             }
             (first, second) = (oldIndex + 1, newIndex + 1)
         }
@@ -46,9 +57,12 @@ public struct Correction: Equatable, Sendable {
     }
 
     /// Without the punctuation around them.
-    private static func words(in text: String) -> [String] {
-        text.split(whereSeparator: \.isWhitespace)
-            .map { $0.trimmingCharacters(in: .punctuationCharacters) }
-            .filter { !$0.isEmpty }
+    private static func words(in text: String) -> [(text: String, startsSentence: Bool)] {
+        var startsSentence = true
+        return text.split(whereSeparator: \.isWhitespace).compactMap { part in
+            defer { startsSentence = part.contains { ".?!".contains($0) } && part.last?.isLetter == false }
+            let word = part.trimmingCharacters(in: .punctuationCharacters)
+            return word.isEmpty ? nil : (word, startsSentence)
+        }
     }
 }
