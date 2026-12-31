@@ -38,11 +38,13 @@ hardened runtime and `Resources/Tom.entitlements` are there for the same reason.
 dictation or meeting process (`TinyASR.swift`). The bigger models need
 [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), which can crash or run out of memory, so they get a
 process of their own. `EngineProcess.swift` starts it, sends it the sound (`EnginePipe.swift`), and starts another one if it
-dies. Three habits of these models need care in `Engine.swift`:
+dies or hangs. Four habits of these models need care in `Engine.swift`:
 
 - They write invented sentences when nobody speaks, so a voice detector comes first.
 - They sometimes repeat themselves until they run out of room. Then the engine tries both halves of the sound, and writes
   "[…]" for a part that still fails.
+- Whisper and Parakeet sometimes skip a whole sentence and report no error. `MissedSpeech.swift` compares the words with the
+  voice, and then the engine tries both halves too.
 - Whisper only says when a sentence starts and ends. `WordTimes.swift` works out the times of its words, which
   `PieceRecogniser.swift` needs to join two pieces.
 

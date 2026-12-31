@@ -1,5 +1,6 @@
 #!/bin/bash
-# Prints the memory of the running menu bar app, and the peak of one dictation taken from a recording.
+# Prints the memory of the running menu bar app, and the peak of one dictation taken from a recording. A bigger model runs
+# in a process of its own, which isn't in these figures.
 # Usage: scripts/measure.sh recording.wav en|ta    (16 kHz mono)
 set -euo pipefail
 recording=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")

@@ -78,7 +78,8 @@ The words come from 104 dictations of about 45 seconds, joined from recordings o
 been tried on an M4 Pro with macOS 27.3. None of them understands Tamil words in an English sentence. For Tanglish, TinyASR
 is the only one: Whisper got three of four Tamil words wrong.
 
-Where a bigger model can't make sense of the sound, Tom writes "[…]".
+Parakeet v3 knows 25 languages and can take a short answer for another one: it wrote 2 of 100 short English sentences in
+Russian letters. If a bigger model gets stuck, Tom writes "[…]" in that place.
 
 ## The window
 
