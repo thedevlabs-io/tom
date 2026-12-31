@@ -15,7 +15,7 @@ enum MenuBarLink {
             DispatchQueue.main.async {
                 if data.isEmpty { return NSApp.terminate(nil) }
                 String(decoding: data, as: UTF8.self).split(separator: "\n")
-                    .compactMap { WindowUpdate(rawValue: String($0)) }
+                    .compactMap { WindowUpdate(line: String($0)) }
                     .forEach(handle)
             }
         }

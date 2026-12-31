@@ -1,0 +1,49 @@
+import CoreText
+import SwiftUI
+
+/// The Dev Labs look: near-black surfaces, one orange accent, and the Geist typeface.
+enum Theme {
+    static let background = color(dark: 0x0E0E10, light: 0xF4F3F1)
+    static let sidebar = color(dark: 0x131316, light: 0xEBE9E4)
+    static let card = color(dark: 0x1A1A1D, light: 0xFFFDFA)
+    /// The chosen item in the sidebar.
+    static let selected = color(dark: 0x26262B, light: 0xFFFDFA)
+    static let raised = color(dark: 0x26262B, light: 0xECEAE6)
+    static let text = color(dark: 0xF4F3F1, light: 0x0E0E10)
+    static let muted = color(dark: 0xA3A09A, light: 0x5A5960)
+    static let border = color(dark: 0x2B2B31, light: 0xDCDAD5)
+    static let accent = color(dark: 0xF47C20, light: 0xF47C20)
+    /// Orange that is readable as text.
+    static let accentText = color(dark: 0xFF9140, light: 0xAB4F08)
+    static let accentSoft = color(dark: 0x35220F, light: 0xFDEBDC)
+    static let onAccent = color(dark: 0x0E0E10, light: 0x0E0E10)
+    static let danger = color(dark: 0xFF8A80, light: 0xB3261E)
+
+    static func sans(_ size: Double, _ weight: Font.Weight = .regular) -> Font { .custom("Geist", size: size).weight(weight) }
+    static func mono(_ size: Double, _ weight: Font.Weight = .regular) -> Font { .custom("Geist Mono", size: size).weight(weight) }
+
+    /// The fonts come with the app, so other apps don't see them.
+    static func registerFonts() {
+        let fonts = ["Geist", "GeistMono"].compactMap { Bundle.main.url(forResource: $0, withExtension: "ttf") }
+        CTFontManagerRegisterFontURLs(fonts as CFArray, .process, true, nil)
+    }
+
+    private static func color(dark: Int, light: Int) -> Color {
+        Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? rgb(dark) : rgb(light) })
+    }
+
+    private static func rgb(_ hex: Int) -> NSColor {
+        NSColor(
+            srgbRed: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255, alpha: 1
+        )
+    }
+}
+
+/// A value that belongs to one view. SwiftUI's own @State needs Xcode to build.
+final class Local<Value>: ObservableObject {
+    @Published var value: Value
+
+    init(_ value: Value) {
+        self.value = value
+    }
+}

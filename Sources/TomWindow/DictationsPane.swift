@@ -6,86 +6,82 @@ struct DictationsPane: View {
     @ObservedObject var options: OptionsModel
 
     var body: some View {
-        content
-            .navigationTitle("Dictations")
-            .searchable(text: $model.search, prompt: "Search dictations")
-            .toolbar {
-                Button("Delete All…", systemImage: "trash") { model.isConfirmingDeleteAll = true }
-                    .disabled(model.isEmpty)
+        Page {
+            PageHeader(title: "Dictations") {
+                if !model.isEmpty {
+                    SearchField(prompt: "Search", text: $model.search)
+                    IconButton(name: "Delete all dictations", icon: "trash") { model.isConfirmingDeleteAll = true }
+                }
             }
-            .confirmationDialog("Delete all dictations?", isPresented: $model.isConfirmingDeleteAll) {
-                Button("Delete All", role: .destructive) { model.deleteAll() }
-            } message: {
-                Text("You can’t get them back.")
+            if let problem = model.problem { ProblemLabel(text: problem) }
+            if let file = model.fileSetAside {
+                HStack {
+                    ProblemLabel(text: "The older dictations are damaged, so TOM set them aside.")
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }.buttonStyle(QuietButton())
+                }
+                .padding(.bottom, 12)
             }
-    }
-
-    @ViewBuilder private var content: some View {
-        if let problem = model.problem {
-            ProblemLabel(text: problem).padding()
-        } else if model.isEmpty {
-            FirstSteps(options: options)
-        } else if model.days.isEmpty {
-            ContentUnavailableView.search(text: model.search)
-        } else {
-            List(model.days) { day in
-                Section(DayName.of(day.id)) {
-                    ForEach(day.dictations) { DictationRow(dictation: $0, delete: model.delete) }
+            if model.isEmpty { firstDictation } else if model.days.isEmpty { nothingFound }
+            LazyVStack(alignment: .leading, spacing: 8) {
+                ForEach(model.days) { day in
+                    Text(DayName.of(day.id)).font(Theme.sans(13, .medium)).foregroundStyle(Theme.muted).padding(.top, 10)
+                    ForEach(day.dictations) { DictationCard(dictation: $0, delete: model.delete) }
                 }
             }
         }
+        .confirmationDialog("Delete all dictations?", isPresented: $model.isConfirmingDeleteAll) {
+            Button("Delete All", role: .destructive) { model.deleteAll() }
+        } message: {
+            Text("You can’t get them back.")
+        }
+    }
+
+    private var firstDictation: some View {
+        EmptyNote(icon: "waveform", title: "Say something", text: "Click into any app where you can type. \(options.holdsToTalk ? "Hold" : "Press") a key, speak, and paste the text with ⌘V.") {
+            HStack(spacing: 22) {
+                ForEach(ShortcutAction.allCases.filter { $0.language != nil }, id: \.self) { action in
+                    HStack(spacing: 9) {
+                        Keycap(name: options.shortcut(for: action)?.name ?? "")
+                        Text(action.language?.name ?? "").font(Theme.sans(13.5)).foregroundStyle(Theme.text)
+                    }
+                }
+            }
+            .padding(.top, 10)
+        }
+    }
+
+    private var nothingFound: some View {
+        EmptyNote(icon: "magnifyingglass", title: "Nothing found", text: "No dictation contains “\(model.search)”.") {}
     }
 }
 
-enum DayName {
-    static func of(_ day: Date) -> String {
-        if Calendar.current.isDateInToday(day) { return "Today" }
-        if Calendar.current.isDateInYesterday(day) { return "Yesterday" }
-        return day.formatted(date: .long, time: .omitted)
-    }
-}
-
-private struct DictationRow: View {
+private struct DictationCard: View {
     let dictation: SavedDictation
     let delete: (SavedDictation) -> Void
+    @StateObject private var isHovered = Local(false)
+    @StateObject private var isCopied = Local(false)
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(dictation.text).textSelection(.enabled)
-                Text("\(dictation.date.formatted(date: .omitted, time: .shortened)) · \(dictation.language.name)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 10) {
+            Text(dictation.text).font(Theme.sans(14.5)).foregroundStyle(Theme.text).lineSpacing(4).textSelection(.enabled)
+            HStack(spacing: 9) {
+                Text(dictation.date.formatted(date: .omitted, time: .shortened)).font(Theme.mono(11.5)).foregroundStyle(Theme.muted)
+                Tag(text: dictation.language.name)
+                Spacer()
+                IconButton(name: "Delete", icon: "trash") { delete(dictation) }.opacity(isHovered.value ? 1 : 0)
+                IconButton(name: "Copy", icon: isCopied.value ? "checkmark" : "doc.on.doc", color: isCopied.value ? Theme.accentText : Theme.muted, action: copy)
             }
-            Spacer()
-            Button("Copy", systemImage: "doc.on.doc") { Clipboard.copy(dictation.text) }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .help("Copy")
+            .frame(height: 22)
+            .padding(.trailing, -7)
         }
-        .padding(.vertical, 5)
-        .contextMenu {
-            Button("Copy") { Clipboard.copy(dictation.text) }
-            Button("Delete", role: .destructive) { delete(dictation) }
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+        .onHover { isHovered.value = $0 }
     }
-}
 
-/// What a new user sees.
-private struct FirstSteps: View {
-    @ObservedObject var options: OptionsModel
-
-    var body: some View {
-        ContentUnavailableView {
-            Label("No dictations yet", systemImage: "mic")
-        } description: {
-            Text("Hold \(options.shortcut(for: .dictateEnglish).name) and speak English, or \(options.shortcut(for: .dictateTanglish).name) for Tanglish. Let go, then press ⌘V to paste the text.")
-        } actions: {
-            if options.microphoneAccess == .undetermined {
-                Button("Allow the Microphone…") { options.askForMicrophone() }
-            } else if options.microphoneAccess == .denied {
-                Button("Open Microphone Settings…") { PrivacySettings.open(.microphone) }
-            }
-        }
+    private func copy() {
+        Clipboard.copy(dictation.text)
+        isCopied.value = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { isCopied.value = false }
     }
 }

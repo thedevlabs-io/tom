@@ -1,30 +1,40 @@
 import SwiftUI
 import TomCore
 
+/// One meeting, laid out like a chat: the others on the left, you on the right.
 struct MeetingView: View {
     @ObservedObject var model: MeetingsModel
     let meeting: Meeting
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 14) {
-                heading
-                if let problem = model.problem { ProblemLabel(text: problem) }
-                ForEach(model.paragraphs) { ParagraphRow(paragraph: $0) }
-                if model.paragraphs.isEmpty {
-                    Text(isRecording ? "The first words appear after about 10 seconds." : "Nobody spoke in this meeting.")
-                        .foregroundStyle(.secondary)
-                }
+        Page {
+            HStack(spacing: 4) {
+                IconButton(name: "All meetings", icon: "arrow.left") { model.open = nil }.padding(.leading, -8)
+                Spacer()
+                if isRecording { Button("Stop Recording") { model.startOrStop() }.buttonStyle(FilledButton()).padding(.trailing, 8) }
+                IconButton(name: "Copy", icon: "doc.on.doc") { model.copyOpen() }
+                IconButton(name: "Save as a file", icon: "square.and.arrow.down") { model.saveOpenAsFile() }
+                if !isRecording { IconButton(name: "Delete", icon: "trash") { model.isConfirmingDelete = true } }
             }
-            .padding(20)
-            .frame(maxWidth: 720, alignment: .leading)
-            .frame(maxWidth: .infinity)
+            .padding(.bottom, 16)
+            TextField("Title", text: Binding(get: { meeting.title }, set: model.rename))
+                .textFieldStyle(.plain).font(Theme.sans(26, .semibold)).kerning(-0.8).foregroundStyle(Theme.text)
+            HStack(spacing: 9) {
+                Text(meeting.start.formatted(date: .long, time: .shortened)).font(Theme.mono(12)).foregroundStyle(Theme.muted)
+                Tag(text: meeting.language.name)
+            }
+            .padding(.top, 6)
+            .padding(.bottom, 26)
+            if let problem = model.problem { ProblemLabel(text: problem) }
+            if model.paragraphs.isEmpty {
+                Text(isRecording ? "The first words appear after about 10 seconds." : "Nobody spoke in this meeting.")
+                    .font(Theme.sans(14)).foregroundStyle(Theme.muted)
+            }
+            LazyVStack(spacing: 14) { ForEach(model.paragraphs) { Bubble(paragraph: $0) } }
         }
         // Follows the newest words while the meeting goes on.
         .defaultScrollAnchor(isRecording ? .bottom : .top, for: .initialOffset)
         .defaultScrollAnchor(isRecording ? .bottom : .top, for: .sizeChanges)
-        .navigationTitle(meeting.title)
-        .toolbar { buttons }
         .confirmationDialog("Delete this meeting?", isPresented: $model.isConfirmingDelete) {
             Button("Delete", role: .destructive) { model.deleteOpen() }
         } message: {
@@ -33,44 +43,26 @@ struct MeetingView: View {
     }
 
     private var isRecording: Bool { model.recordingID == meeting.id }
-
-    private var heading: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            TextField("Title", text: Binding(get: { meeting.title }, set: model.rename))
-                .textFieldStyle(.plain)
-                .font(.title2.bold())
-            Text("\(meeting.start.formatted(date: .long, time: .shortened)) · \(meeting.language.name)")
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    @ToolbarContentBuilder private var buttons: some ToolbarContent {
-        ToolbarItem(placement: .navigation) {
-            Button("All Meetings", systemImage: "chevron.left") { model.open = nil }
-        }
-        ToolbarItemGroup {
-            if isRecording { Button("Stop Recording", systemImage: "stop.fill") { model.startOrStop() }.tint(.red) }
-            Button("Copy", systemImage: "doc.on.doc") { model.copyOpen() }.disabled(model.paragraphs.isEmpty)
-            Button("Save as File…", systemImage: "square.and.arrow.down") { model.saveOpenAsFile() }
-                .disabled(model.paragraphs.isEmpty)
-            Button("Delete…", systemImage: "trash") { model.isConfirmingDelete = true }.disabled(isRecording)
-        }
-    }
 }
 
-private struct ParagraphRow: View {
+private struct Bubble: View {
     let paragraph: MeetingParagraph
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(paragraph.speaker.name)
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(paragraph.speaker == .you ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                Text(paragraph.time).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        VStack(alignment: isYou ? .trailing : .leading, spacing: 6) {
+            HStack(spacing: 7) {
+                Text(paragraph.speaker.name).font(Theme.sans(12, .medium)).foregroundStyle(isYou ? Theme.accentText : Theme.muted)
+                Text(paragraph.time).font(Theme.mono(11)).foregroundStyle(Theme.muted)
             }
-            .frame(width: 58, alignment: .leading)
-            Text(paragraph.text).textSelection(.enabled).lineSpacing(2)
+            Text(paragraph.text)
+                .font(Theme.sans(14.5)).foregroundStyle(Theme.text).lineSpacing(4).textSelection(.enabled)
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .background(isYou ? Theme.accentSoft : Theme.card, in: .rect(cornerRadius: 16))
+                .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(isYou ? Theme.accent.opacity(0.35) : Theme.border) }
         }
+        .frame(maxWidth: 540, alignment: isYou ? .trailing : .leading)
+        .frame(maxWidth: .infinity, alignment: isYou ? .trailing : .leading)
     }
+
+    private var isYou: Bool { paragraph.speaker == .you }
 }

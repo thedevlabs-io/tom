@@ -12,13 +12,13 @@ You need a Mac with Apple silicon (M1 or later) and macOS 15 or later.
 3. Open System Settings > Privacy & Security, scroll down to Security, and click Open Anyway next to TOM.
    Only do this if you got TOM from someone you trust.
 
-4. Open TOM again. Its window opens, and a microphone icon appears at the top right of your screen.
+4. Open TOM again. Its window shows the first steps: download a language and allow the microphone.
 
 
 To dictate
 
-Hold Control + Shift + Space and speak English, or Control + Shift + T for Tanglish. Let go, then press
-Command + V where you want the text. macOS asks once whether TOM may use the microphone.
+Hold the Option key on the right of your keyboard and speak English, or the right Command key for Tanglish.
+Let go, then press Command + V where you want the text. You can choose other keys in TOM.
 
 To record a meeting
 
@@ -26,7 +26,7 @@ Open TOM, choose Meetings and click Record Meeting when your call begins. macOS 
 system audio, which is how it hears the others. Tell them that you're recording.
 
 
-Everything stays on your Mac. TOM never goes online, and it keeps the text, not the sound.
+TOM only goes online to download a language. What you say stays on your Mac, and TOM keeps the text, not the sound.
 
-To remove TOM, quit it from its icon and drag it from Applications to the Bin. Your dictations and meetings are in
-the folder Library/Application Support/TOM in your home folder.
+To remove TOM, quit it from its icon and drag it from Applications to the Bin. Your dictations, meetings and
+languages are in the folder Library/Application Support/TOM in your home folder.

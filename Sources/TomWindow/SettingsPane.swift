@@ -3,60 +3,66 @@ import TomCore
 
 struct SettingsPane: View {
     @ObservedObject var model: OptionsModel
+    @ObservedObject var languages: LanguagesModel
 
     var body: some View {
-        Form {
-            Section("Microphone") {
-                Picker("Record with", selection: $model.microphone) {
-                    Text("The one macOS uses").tag(String?.none)
-                    ForEach(model.microphones) { Text($0.name).tag(Optional($0.id)) }
-                    if let missing = missingMicrophone { Text("Not connected").tag(Optional(missing)) }
-                }
+        Page {
+            PageHeader(title: "Settings") {}
+            Text("Languages").font(Theme.sans(13, .medium)).foregroundStyle(Theme.muted).padding(.bottom, 10)
+            SettingGroup { ForEach(Language.allCases, id: \.self) { LanguageRow(model: languages, language: $0) } }
+            SectionTitle(text: "Dictation")
+            SettingGroup {
+                SettingRow(title: "Microphone", detail: nil) { Dropdown(selection: $model.microphone, options: microphones) }
                 if model.microphoneAccess != .granted { microphoneAccess }
-            }
-            Section("Dictations") {
-                Picker("Keep dictations", selection: $model.historyLength) {
-                    ForEach(HistoryLength.allCases, id: \.self) { Text($0.name) }
-                }
                 pasting
+                SettingRow(title: "Keep dictations", detail: "Only the text, never the sound.", problem: model.historyProblem) {
+                    Dropdown(selection: $model.historyLength, options: HistoryLength.allCases.map { ($0, $0.name) })
+                }
             }
-            Section {
-                Toggle("Open TOM at login", isOn: $model.opensAtLogin)
-                if let problem = model.loginProblem { ProblemLabel(text: problem) }
-            } footer: {
-                Text("Everything stays on this Mac, in \(Storage.folder.path.replacing(NSHomeDirectory(), with: "~")). TOM \(version).")
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
+            SectionTitle(text: "General")
+            SettingGroup {
+                SettingRow(title: "Open TOM at login", problem: model.loginProblem) {
+                    Toggle("Open TOM at login", isOn: $model.opensAtLogin).labelsHidden().toggleStyle(.switch)
+                }
             }
+            Text("TOM \(version). Everything stays on this Mac, in \(Storage.folder.path.replacing(NSHomeDirectory(), with: "~")). TOM only goes online to download a language.")
+                .font(Theme.sans(12.5)).foregroundStyle(Theme.muted).lineSpacing(3).textSelection(.enabled)
+                .padding(.top, 18).padding(.horizontal, 4)
         }
-        .formStyle(.grouped)
-        .navigationTitle("Settings")
+        .confirmationDialog(
+            "Delete \(model.pendingHistory?.count ?? 0) older dictations?",
+            isPresented: Binding(get: { model.pendingHistory != nil }, set: { if !$0 { model.pendingHistory = nil } })
+        ) {
+            Button("Delete", role: .destructive) { model.confirmPendingHistory() }
+        } message: {
+            Text("They are older than you want to keep. You can’t get them back.")
+        }
     }
 
-    private var missingMicrophone: String? {
-        model.microphone.flatMap { chosen in model.microphones.contains { $0.id == chosen } ? nil : chosen }
+    private var microphones: [(value: String?, name: String)] {
+        let connected = model.microphones.map { (value: Optional($0.id), name: $0.name) }
+        let isMissing = model.microphone != nil && !connected.contains { $0.value == model.microphone }
+        return [(nil, "The one macOS uses")] + connected + (isMissing ? [(model.microphone, "Not connected")] : [])
     }
 
-    @ViewBuilder private var microphoneAccess: some View {
-        if model.microphoneAccess == .undetermined {
-            Button("Allow the Microphone…") { model.askForMicrophone() }
-        } else {
-            LabeledContent("TOM isn’t allowed to use the microphone.") {
-                Button("Open Settings…") { PrivacySettings.open(.microphone) }
+    private var microphoneAccess: some View {
+        SettingRow(title: "Microphone access", detail: "TOM can’t hear you yet.") {
+            if model.microphoneAccess == .undetermined {
+                Button("Allow") { model.askForMicrophone() }.buttonStyle(FilledButton())
+            } else {
+                Button("Open System Settings") { PrivacySettings.open(.microphone) }.buttonStyle(QuietButton())
             }
         }
     }
 
     @ViewBuilder private var pasting: some View {
         if model.canPaste {
-            LabeledContent("Pasting", value: "TOM pastes for you")
+            SettingRow(title: "Paste for me", detail: "TOM puts the text where your cursor is.") {
+                Label("On", systemImage: "checkmark").font(Theme.sans(13, .medium)).foregroundStyle(Theme.accentText)
+            }
         } else {
-            VStack(alignment: .leading, spacing: 4) {
-                LabeledContent("Pasting", value: "You press ⌘V")
-                Text("TOM can press ⌘V for you. macOS then lets it control your whole Mac, so only turn this on if you’re comfortable with that.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Button("Let TOM Paste for You…") { model.askToPaste() }
+            SettingRow(title: "Paste for me", detail: "Now you press ⌘V. If TOM does it, macOS lets it control your whole Mac, so only turn this on if you’re comfortable with that.") {
+                Button("Turn On") { model.askToPaste() }.buttonStyle(QuietButton())
             }
         }
     }

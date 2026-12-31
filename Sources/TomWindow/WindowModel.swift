@@ -1,5 +1,4 @@
 import AppKit
-import Combine
 import TomCore
 
 enum Pane: String, CaseIterable, Identifiable {
@@ -12,31 +11,50 @@ enum Pane: String, CaseIterable, Identifiable {
 
     var icon: String {
         switch self {
-        case .dictations: "text.quote"
-        case .meetings: "person.2.wave.2"
-        case .shortcuts: "keyboard"
-        case .settings: "gearshape"
+        case .dictations: "waveform"
+        case .meetings: "person.2"
+        case .shortcuts: "command"
+        case .settings: "slider.horizontal.3"
         }
     }
 }
 
 final class WindowModel: ObservableObject {
-    @Published var pane: Pane? = .dictations
+    static let shared = WindowModel(
+        dictations: DictationsModel(), meetings: MeetingsModel(), options: OptionsModel(), languages: LanguagesModel()
+    )
+
+    @Published var pane = Pane.dictations
+    /// Shown for a moment at the bottom of the window.
+    @Published private(set) var notice: String?
     let dictations: DictationsModel
     let meetings: MeetingsModel
     let options: OptionsModel
+    let languages: LanguagesModel
 
-    init(dictations: DictationsModel, meetings: MeetingsModel, options: OptionsModel) {
+    init(dictations: DictationsModel, meetings: MeetingsModel, options: OptionsModel, languages: LanguagesModel) {
         self.dictations = dictations
         self.meetings = meetings
         self.options = options
+        self.languages = languages
         signal(SIGPIPE, SIG_IGN)
-        MenuBarLink.onUpdate { update in
+        MenuBarLink.onUpdate { [weak self] update in
             switch update {
             case .dictationsChanged: dictations.load()
             case .meetingsChanged: meetings.load()
             case .comeToFront: NSApp.activate()
+            case .showLanguages:
+                self?.pane = .settings
+                NSApp.activate()
+            case .notice(let text): self?.show(text)
             }
+        }
+    }
+
+    private func show(_ text: String) {
+        notice = text
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+            if self?.notice == text { self?.notice = nil }
         }
     }
 }
@@ -45,5 +63,13 @@ enum Clipboard {
     static func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
+enum DayName {
+    static func of(_ day: Date) -> String {
+        if Calendar.current.isDateInToday(day) { return "Today" }
+        if Calendar.current.isDateInYesterday(day) { return "Yesterday" }
+        return day.formatted(date: .long, time: .omitted)
     }
 }

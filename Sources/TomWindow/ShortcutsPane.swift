@@ -5,36 +5,37 @@ struct ShortcutsPane: View {
     @ObservedObject var model: OptionsModel
 
     var body: some View {
-        Form {
-            Section {
-                ForEach(ShortcutAction.allCases, id: \.self, content: row)
-            } footer: {
-                Text("They work in every app. Click one, then press the new keys. Press Escape to keep the old ones.")
-                    .foregroundStyle(.secondary)
+        Page {
+            PageHeader(title: "Shortcuts") {
+                if !model.usesDefaultShortcuts { Button("Use Defaults") { model.useDefaultShortcuts() }.buttonStyle(QuietButton()) }
             }
-            Section {
-                Picker("Dictation shortcuts", selection: $model.holdsToTalk) {
-                    Text("Hold while you speak").tag(true)
-                    Text("Press to start, press again to stop").tag(false)
-                }
-                .pickerStyle(.inline)
-            }
-            Button("Use Default Shortcuts") { model.useDefaultShortcuts() }.disabled(model.usesDefaultShortcuts)
+            SettingGroup { ForEach(ShortcutAction.allCases, id: \.self, content: row) }
+            Text("They work in every app. Click a key to change it. One key is enough, such as Right ⌥, fn or F5.")
+                .font(Theme.sans(12.5)).foregroundStyle(Theme.muted).padding(.top, 12).padding(.horizontal, 4)
+            SectionTitle(text: "When you dictate")
+            Choice(selection: $model.holdsToTalk, options: [(true, "Hold while you speak"), (false, "Press to start and to stop")])
         }
-        .formStyle(.grouped)
-        .navigationTitle("Shortcuts")
         .onDisappear { model.stopPicking() }
     }
 
     private func row(_ action: ShortcutAction) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            LabeledContent(action.name) {
-                Button { model.picking == action ? model.stopPicking() : model.pickShortcut(for: action) } label: {
-                    Text(model.picking == action ? "Press the keys…" : model.shortcut(for: action).name)
-                        .frame(minWidth: 110)
-                }
+        let isPicking = model.picking == action
+        return SettingRow(
+            title: action.name, detail: detail(of: action), problem: model.shortcutProblem?.action == action ? model.shortcutProblem?.text : nil
+        ) {
+            Button { isPicking ? model.stopPicking() : model.pickShortcut(for: action) } label: {
+                Keycap(name: isPicking ? "Press a key…" : model.shortcut(for: action)?.name ?? "Set a key", isActive: isPicking)
             }
-            if let problem = model.shortcutProblem, problem.action == action { ProblemLabel(text: problem.text) }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Change the key for “\(action.name)”")
+        }
+    }
+
+    private func detail(of action: ShortcutAction) -> String {
+        switch action {
+        case .dictateEnglish: "TOM writes what you say in English."
+        case .dictateTanglish: "TOM writes Tamil and English in English letters."
+        case .recordMeeting: "Starts recording, and stops when you press it again."
         }
     }
 }

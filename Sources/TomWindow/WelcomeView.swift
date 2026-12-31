@@ -1,0 +1,64 @@
+import SwiftUI
+import TomCore
+
+/// The first steps: get a language, allow the microphone, and try it.
+struct WelcomeView: View {
+    @ObservedObject var options: OptionsModel
+    @ObservedObject var languages: LanguagesModel
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                Logo(size: 72)
+                Text("Say it, and TOM types it").font(Theme.sans(32, .semibold)).kerning(-1.1).foregroundStyle(Theme.text).padding(.top, 22)
+                Text("It works in every app. What you say never leaves this Mac.")
+                    .font(Theme.sans(15)).foregroundStyle(Theme.muted).padding(.top, 8).padding(.bottom, 30)
+                VStack(alignment: .leading, spacing: 0) {
+                    step("Choose your languages", isDone: languages.hasLanguage) {
+                        SettingGroup { ForEach(Language.allCases, id: \.self) { LanguageRow(model: languages, language: $0) } }
+                    }
+                    step("Let TOM hear you", isDone: options.microphoneAccess == .granted) { microphone }
+                }
+                .frame(maxWidth: 560)
+                Button("Start Using TOM") { options.isSetUp = true }
+                    .buttonStyle(FilledButton())
+                    .disabled(!isReady)
+                    .opacity(isReady ? 1 : 0.4)
+                    .padding(.top, 30)
+                Text(hint).font(Theme.sans(12.5)).foregroundStyle(Theme.muted).padding(.top, 12)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 52)
+        }
+        .scrollIndicators(.never)
+    }
+
+    private var isReady: Bool { languages.hasLanguage && options.microphoneAccess == .granted }
+
+    private var hint: String {
+        let english = options.shortcut(for: .dictateEnglish)?.name ?? "", tanglish = options.shortcut(for: .dictateTanglish)?.name ?? ""
+        return "Then hold \(english) and speak English, or \(tanglish) for Tanglish. You can change the keys later."
+    }
+
+    private var microphone: some View {
+        SettingRow(title: "Microphone", detail: "TOM only listens while you hold a key or record a meeting.") {
+            switch options.microphoneAccess {
+            case .granted: Label("Allowed", systemImage: "checkmark").font(Theme.sans(13, .medium)).foregroundStyle(Theme.accentText)
+            case .undetermined: Button("Allow") { options.askForMicrophone() }.buttonStyle(FilledButton())
+            default: Button("Open System Settings") { PrivacySettings.open(.microphone) }.buttonStyle(QuietButton())
+            }
+        }
+        .card(padding: 0)
+    }
+
+    private func step(_ title: String, isDone: Bool, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: isDone ? "checkmark.circle.fill" : "circle").foregroundStyle(isDone ? Theme.accent : Theme.muted)
+                Text(title).font(Theme.sans(14, .medium)).foregroundStyle(Theme.text)
+            }
+            content()
+        }
+        .padding(.top, 18)
+    }
+}

@@ -7,6 +7,8 @@ final class MeetingsModel: ObservableObject {
     @Published private(set) var recordingID: Meeting.ID?
     @Published private(set) var paragraphs: [MeetingParagraph] = []
     @Published private(set) var problem: String?
+    /// Folders with a meeting that TOM can't open.
+    @Published private(set) var unreadable: [URL] = []
     @Published var open: Meeting? { didSet { if open?.id != oldValue?.id { loadParagraphs() } } }
     @Published var isConfirmingDelete = false
     @Published var language: Language { didSet { settings.meetingLanguage = language } }
@@ -25,7 +27,9 @@ final class MeetingsModel: ObservableObject {
 
     func load() {
         attempt {
-            meetings = try store.all()
+            let found = try store.all()
+            meetings = found.meetings
+            unreadable = found.unreadable
             recordingID = meetings.first { store.isRecording($0.id) }?.id
             if let id = open?.id, !meetings.contains(where: { $0.id == id }) { open = nil }
         }
@@ -43,13 +47,12 @@ final class MeetingsModel: ObservableObject {
         open = meeting
         attempt {
             try store.save(meeting)
-            meetings = try store.all()
+            meetings = try store.all().meetings
         }
     }
 
     func deleteOpen() {
-        guard let id = open?.id else { return }
-        attempt { try store.delete(id) }
+        guard let id = open?.id, attempt({ try store.delete(id) }) else { return }
         open = nil
         load()
     }
@@ -72,12 +75,14 @@ final class MeetingsModel: ObservableObject {
         attempt { paragraphs = MeetingText.paragraphs(from: try store.lines(of: open.id), in: open.language) }
     }
 
-    private func attempt(_ work: () throws -> Void) {
+    @discardableResult private func attempt(_ work: () throws -> Void) -> Bool {
         do {
             try work()
             problem = nil
+            return true
         } catch {
             problem = error.localizedDescription
+            return false
         }
     }
 }

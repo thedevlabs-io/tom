@@ -8,78 +8,95 @@ struct MeetingsPane: View {
         if let meeting = model.open {
             MeetingView(model: model, meeting: meeting)
         } else {
-            VStack(spacing: 0) {
-                RecordBar(model: model)
-                Divider()
-                if let problem = model.problem { ProblemLabel(text: problem).padding() }
-                list
-            }
-            .navigationTitle("Meetings")
-        }
-    }
-
-    @ViewBuilder private var list: some View {
-        if model.meetings.isEmpty {
-            ContentUnavailableView(
-                "No meetings yet", systemImage: "person.2.wave.2",
-                description: Text("Start recording when your call begins. It works with Teams, Google Meet, Zoom and any other app.")
-            )
-        } else {
-            List(model.meetings) { meeting in
-                Button { model.open = meeting } label: {
-                    MeetingRow(meeting: meeting, isRecording: meeting.id == model.recordingID)
+            Page {
+                PageHeader(title: "Meetings") {}
+                RecordCard(model: model)
+                if let problem = model.problem { ProblemLabel(text: problem).padding(.top, 14) }
+                if !model.unreadable.isEmpty {
+                    HStack {
+                        ProblemLabel(text: "\(model.unreadable.count) damaged. TOM can’t open it, but didn’t delete it.")
+                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(model.unreadable) }.buttonStyle(QuietButton())
+                    }
+                    .padding(.top, 14)
                 }
-                .buttonStyle(.plain)
+                if model.meetings.isEmpty {
+                    EmptyNote(icon: "person.2", title: "No meetings yet", text: "Start recording when your call begins. It works with Teams, Google Meet, Zoom and any other app.") {}
+                } else {
+                    SectionTitle(text: "Recorded")
+                    LazyVStack(spacing: 8) {
+                        ForEach(model.meetings) { meeting in
+                            MeetingCard(meeting: meeting, isRecording: meeting.id == model.recordingID) { model.open = meeting }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
-private struct RecordBar: View {
+private struct RecordCard: View {
     @ObservedObject var model: MeetingsModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Button(model.isRecording ? "Stop Recording" : "Record Meeting", systemImage: model.isRecording ? "stop.fill" : "record.circle") {
-                    model.startOrStop()
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 14) {
+                Button(action: model.startOrStop) {
+                    HStack(spacing: 9) {
+                        if model.isRecording {
+                            RoundedRectangle(cornerRadius: 2.5).frame(width: 10, height: 10)
+                        } else {
+                            Circle().frame(width: 10, height: 10)
+                        }
+                        Text(model.isRecording ? "Stop Recording" : "Record Meeting")
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(model.isRecording ? .red : .accentColor)
-                Picker("Language", selection: $model.language) {
-                    ForEach(Language.allCases, id: \.self) { Text($0.name) }
+                .buttonStyle(FilledButton(color: model.isRecording ? Theme.text : Theme.accent, ink: model.isRecording ? Theme.background : Theme.onAccent))
+                if model.isRecording {
+                    Text("Recording. The text appears as people speak.").font(Theme.sans(13.5)).foregroundStyle(Theme.accentText)
+                } else {
+                    Choice(selection: $model.language, options: Language.allCases.map { ($0, $0.name) })
                 }
-                .labelsHidden()
-                .fixedSize()
-                .disabled(model.isRecording)
                 Spacer()
             }
             Text("TOM writes down your microphone and everything your Mac plays. It keeps the text, not the sound. Tell the others that you’re recording: in some places the law requires it.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(Theme.sans(12.5)).foregroundStyle(Theme.muted).lineSpacing(3)
         }
-        .padding()
+        .card(padding: 20)
     }
 }
 
-private struct MeetingRow: View {
+private struct MeetingCard: View {
     let meeting: Meeting
     let isRecording: Bool
+    let open: () -> Void
+    @StateObject private var isHovered = Local(false)
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(meeting.title)
-                Text("\(DayName.of(meeting.start)), \(meeting.start.formatted(date: .omitted, time: .shortened)) · \(meeting.language.name)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        Button(action: open) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(meeting.title).font(Theme.sans(14.5, .medium)).foregroundStyle(Theme.text)
+                    HStack(spacing: 9) {
+                        Text("\(DayName.of(meeting.start)), \(meeting.start.formatted(date: .omitted, time: .shortened))")
+                            .font(Theme.mono(11.5)).foregroundStyle(Theme.muted)
+                        Tag(text: meeting.language.name)
+                    }
+                }
+                Spacer()
+                if isRecording {
+                    HStack(spacing: 7) {
+                        Circle().fill(Theme.accent).frame(width: 7, height: 7)
+                        Text("Recording").font(Theme.sans(12.5, .medium)).foregroundStyle(Theme.accentText)
+                    }
+                }
+                Image(systemName: "arrow.right").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted)
+                    .offset(x: isHovered.value ? 2 : 0)
             }
-            Spacer()
-            if isRecording { Label("Recording", systemImage: "record.circle").foregroundStyle(.red) }
-            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+            .contentShape(.rect)
+            .card()
         }
-        .padding(.vertical, 5)
-        .contentShape(.rect)
-        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+        .buttonStyle(.plain)
+        .onHover { isHovered.value = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovered.value)
     }
 }

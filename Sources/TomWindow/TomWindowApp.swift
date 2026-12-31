@@ -3,21 +3,21 @@ import TomCore
 
 /// Runs the window until the user closes it.
 public func runWindow() {
+    Theme.registerFonts()
     TomWindowApp.main()
 }
 
 struct TomWindowApp: App {
     @NSApplicationDelegateAdaptor(WindowDelegate.self) private var delegate
-    @StateObject private var window = WindowModel(
-        dictations: DictationsModel(), meetings: MeetingsModel(), options: OptionsModel()
-    )
+    @StateObject private var window = WindowModel.shared
 
     var body: some Scene {
         Window("TOM", id: "main") {
-            RootView(window: window, dictations: window.dictations, meetings: window.meetings, options: window.options)
-                .frame(minWidth: 640, minHeight: 420)
+            RootView(window: window, meetings: window.meetings, options: window.options, languages: window.languages)
+                .frame(minWidth: 780, minHeight: 540)
         }
-        .defaultSize(width: 820, height: 560)
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 960, height: 660)
     }
 }
 
@@ -30,4 +30,14 @@ final class WindowDelegate: NSObject, NSApplicationDelegate {
 
     /// Closing the window ends the process, which gives all its memory back.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard WindowModel.shared.languages.isBusy else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "A language is still downloading"
+        alert.informativeText = "If you close TOM’s window now, the download stops."
+        alert.addButton(withTitle: "Keep Downloading")
+        alert.addButton(withTitle: "Stop and Close")
+        return alert.runModal() == .alertFirstButtonReturn ? .terminateCancel : .terminateNow
+    }
 }

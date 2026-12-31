@@ -10,12 +10,16 @@ final class OptionsModel: ObservableObject {
     @Published private(set) var picking: ShortcutAction?
     @Published private(set) var shortcutProblem: (action: ShortcutAction, text: String)?
     @Published private(set) var loginProblem: String?
+    @Published private(set) var historyProblem: String?
     @Published private(set) var microphoneAccess = AVAudioApplication.shared.recordPermission
     let microphones = InputDevice.all
     let canPaste = CGPreflightPostEventAccess()
 
     private let settings: Settings
+    private let history = DictationHistory.standard
     private var keyMonitor: Any?
+    /// A modifier key that is down, and may turn out to be the whole shortcut.
+    private var modifierKey: UInt16?
 
     init(settings: Settings = Settings()) {
         self.settings = settings
@@ -27,15 +31,23 @@ final class OptionsModel: ObservableObject {
 
     // MARK: - Shortcuts
 
-    func shortcut(for action: ShortcutAction) -> Shortcut { settings.shortcut(for: action) }
+    func shortcut(for action: ShortcutAction) -> Shortcut? { settings.shortcut(for: action) }
 
     func pickShortcut(for action: ShortcutAction) {
         stopPicking()
         picking = action
         shortcutProblem = nil
         MenuBarLink.send(.pauseShortcuts)
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [unowned self] event in
-            pick(Shortcut(event), for: action)
+        modifierKey = nil
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [unowned self] event in
+            if event.type == .keyDown {
+                modifierKey = nil
+                pick(Shortcut(event), for: action)
+            } else if modifierKey == event.keyCode {
+                pick(Shortcut(key: UInt32(event.keyCode), modifiers: 0), for: action)
+            } else {
+                modifierKey = event.keyCode
+            }
             return nil
         }
     }
@@ -63,7 +75,7 @@ final class OptionsModel: ObservableObject {
         if isCancel {
             shortcutProblem = nil
         } else if !shortcut.isUsable {
-            shortcutProblem = (action, "Add Control, Option or Command.")
+            shortcutProblem = (action, "You need \(shortcut.name) for typing. Try a key like Right ⌥, or add ⌃, ⌥ or ⌘.")
             return
         } else if let otherUse {
             shortcutProblem = (action, "\(shortcut.name) is already used for “\(otherUse.name)”.")
@@ -80,14 +92,32 @@ final class OptionsModel: ObservableObject {
 
     // MARK: - Settings
 
+    var isSetUp: Bool {
+        get { settings.isSetUp }
+        set { change { settings.isSetUp = newValue } }
+    }
+
     var holdsToTalk: Bool {
         get { settings.holdsToTalk }
         set { change { settings.holdsToTalk = newValue } }
     }
 
+    /// A shorter history that would delete dictations, until the user agrees.
+    @Published var pendingHistory: (length: HistoryLength, count: Int)?
+
     var historyLength: HistoryLength {
         get { settings.historyLength }
-        set { change { settings.historyLength = newValue } }
+        set {
+            let count = (try? history.countOld(keeping: newValue)) ?? 0
+            if count > 0 { pendingHistory = (newValue, count) } else { change { settings.historyLength = newValue } }
+        }
+    }
+
+    func confirmPendingHistory() {
+        guard let length = pendingHistory?.length else { return }
+        change { settings.historyLength = length }
+        do { try history.deleteOld(keeping: length) } catch { historyProblem = error.localizedDescription }
+        WindowModel.shared.dictations.load()
     }
 
     var microphone: String? {

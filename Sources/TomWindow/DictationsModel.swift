@@ -20,6 +20,7 @@ final class DictationsModel: ObservableObject {
     }
 
     var isEmpty: Bool { dictations.isEmpty }
+    var fileSetAside: URL? { history.fileSetAside }
 
     /// Newest first.
     var days: [Day] {
