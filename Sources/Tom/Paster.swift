@@ -19,7 +19,7 @@ enum Paster {
         }
         guard mayPaste else { return [.copied(text)] }
         guard isReleased else {
-            return [.copied(text), .problem("A key stayed down, so Tom didn’t paste the last text. It’s under Dictations.")]
+            return [.copied(text), .problem("A key stayed down, so Tom didn’t paste. The text is in Tom’s menu.")]
         }
         guard NSWorkspace.shared.frontmostApplication == app else {
             return [.copied(text), .problem("You went to another app, so Tom didn’t paste. The text is on the clipboard.")]

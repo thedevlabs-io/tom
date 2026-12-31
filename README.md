@@ -56,9 +56,9 @@ Point at a dictation or at something said in a meeting, and click the pencil to 
 misheard a name, or had written a word that doesn't exist, it often offers to write it your way from then on.
 
 The same words are under **Vocabulary** in the window, where you can add your own. In English, every
-model but Cohere also listens for them, TinyASR for the 32 newest. In a test with five of the Mac's voices, that raised the
-names and words that TinyASR wrote correctly from 50 to 99 of 125. Whisper was the best at it, with 117. The two Cohere
-models got 87 and 92 right without it.
+model but Cohere also listens for them: TinyASR for the 32 newest, Whisper for about the 60 newest. In a test with five of
+the Mac's voices, that raised the names and words that TinyASR wrote correctly from 50 to 99 of 125. Whisper was the best at
+it, with 117. The two Cohere models got 87 and 92 right without it.
 
 ## Choose a model
 
@@ -78,8 +78,12 @@ The words come from 104 dictations of about 45 seconds, joined from recordings o
 been tried on an M4 Pro with macOS 27.3. None of them understands Tamil words in an English sentence. For Tanglish, TinyASR
 is the only one: Whisper got three of four Tamil words wrong.
 
+If a bigger model gets stuck, Tom writes "[…]" in that place. Now and then, a model leaves out a sentence without any mark. In
+75 more dictations, that happened four times with Whisper, twice with Parakeet v3, and once each with Parakeet Unified,
+Cohere Nano and TinyASR.
+
 Parakeet v3 knows 25 languages and can take a short answer for another one: it wrote 2 of 100 short English sentences in
-Russian letters. If a bigger model gets stuck, Tom writes "[…]" in that place.
+Russian letters.
 
 ## The window
 

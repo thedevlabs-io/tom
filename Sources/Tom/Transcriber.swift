@@ -44,7 +44,7 @@ final class Transcriber {
         }
         recognition.async { [self] in handOver(failure) }
         DispatchQueue.global().asyncAfter(deadline: .now() + seconds) {
-            handOver(Failure("The model took too long, so the end of the text is missing."))
+            handOver(Failure("The model took too long, so Tom couldn’t write everything."))
         }
     }
 

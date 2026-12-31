@@ -29,7 +29,7 @@ struct VocabularyPane: View {
                     .buttonStyle(FilledButton()).disabled(!model.canSubmit).opacity(model.canSubmit ? 1 : 0.4)
                 if model.changing != nil { Button("Cancel", action: model.clearForm).buttonStyle(QuietButton()) }
             }
-            Text("Tom writes the word in place of its mistakes. Separate several mistakes with commas. For English, every model but Cohere also listens for your words, so you can leave the mistakes empty. TinyASR listens for the 32 newest.")
+            Text("Tom writes the word in place of its mistakes. Separate several mistakes with commas. For English, every model but Cohere also listens for your words, so you can leave the mistakes empty. TinyASR listens for the 32 newest, Whisper for about the 60 newest.")
                 .font(Theme.sans(12.5)).foregroundStyle(Theme.muted).lineSpacing(3)
         }
         .onSubmit(model.submit)
