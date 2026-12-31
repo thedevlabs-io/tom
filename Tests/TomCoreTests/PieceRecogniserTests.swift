@@ -12,6 +12,8 @@ struct PieceRecogniserTests {
         #expect(joined(&joiner, ["One", "specimen."], nextWord: nil, then: ["People", "wait."]) == "One specimen. People wait.")
         #expect(joined(&joiner, ["We", "sell..."], nextWord: nil, then: ["USB", "sticks."]) == "We sell USB sticks.")
         #expect(joined(&joiner, [], nextWord: nil, then: ["Hello."]) == "Hello.")
+        #expect(joined(&joiner, ["it", "works."], isInsideSentence: false, nextWord: nil, then: ["the", "end."]) == "It works. The end.")
+        #expect(joined(&joiner, ["iPhone", "calls."], isInsideSentence: false, nextWord: nil, then: ["[…]"]) == "iPhone calls. […]")
     }
 
     @Test(arguments: [
@@ -19,7 +21,7 @@ struct PieceRecogniserTests {
     ])
     func tidiesAnAbruptEnding(word: String, expected: String) {
         var joiner = SentenceJoiner()
-        #expect(joiner.tidy([RecognisedWord(word)]).map(\.text) == [expected])
+        #expect(joiner.tidy([RecognisedWord("One"), RecognisedWord(word)]).map(\.text) == ["One", expected])
     }
 
     @Test func keepsAQuietEndingThatWasHeardBefore() throws {

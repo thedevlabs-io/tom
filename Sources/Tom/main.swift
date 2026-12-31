@@ -17,6 +17,8 @@ case ("--meeting", let language?):
     MeetingRecording.run(language)
 case ("--window", _):
     runWindow()
+case ("--engine", _):
+    Engine.run()
 case ("--permissions", _):
     Permissions.answer()
 case ("--file", let language?) where arguments.count == 3:

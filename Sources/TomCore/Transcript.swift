@@ -38,7 +38,7 @@ struct SentenceJoiner {
         guard !piece.isEmpty else { return [] }
         var words = piece
         for index in words.indices { words[index].text = Self.withoutAbruptEnding(words[index].text) }
-        if isInsideSentence { words[0].text = continuingSentence(words[0].text) }
+        words[0].text = isInsideSentence ? continuingSentence(words[0].text) : Self.startingSentence(words[0].text)
         // With no word after the cut, the pause was still going on, and a long pause makes the first hearing unsure.
         let endedInPause = cut?.nextWord == nil && piece[piece.count - 1].endsSentence
         isInsideSentence = cut?.isInsideSentence == true && !endedInPause
@@ -53,6 +53,12 @@ struct SentenceJoiner {
         let isAbbreviation = word.dropFirst().contains(where: \.isUppercase)
         guard !hadCapital, !isAbbreviation, word != "I", !word.hasPrefix("I'") else { return word }
         return word.prefix(1).lowercased() + word.dropFirst()
+    }
+
+    /// Whisper sometimes starts a piece with a small letter.
+    private static func startingSentence(_ word: String) -> String {
+        guard word == word.lowercased() else { return word }
+        return word.prefix(1).uppercased() + word.dropFirst()
     }
 
     /// When a piece stops right after its last word, tinyasr ends it with "..." in English and ".'" or "?'" in Tamil.

@@ -37,7 +37,10 @@ public struct PieceRecogniser {
         let cutTime = Double(cut.length) / Double(PieceCutter.sampleRate)
         wordsAfterCut = heard.filter { $0.start >= cutTime }
             .map { RecognisedWord($0.text, start: $0.start - cutTime, end: $0.end - cutTime, join: $0.join) }
-        let words = timed(joiner.tidy(try hear(Array(piece.prefix(cut.length))), endingAt: cut))
+        let before = try hear(Array(piece.prefix(cut.length)))
+        // Some models only guess their times. With as many words before the cut as in the whole piece, none came after it.
+        if before.count >= heard.count { wordsAfterCut = [] }
+        let words = timed(joiner.tidy(before, endingAt: cut))
         waitingSound.removeFirst(cut.length)
         finishedLength += cut.length
         return words

@@ -10,12 +10,7 @@ let package = Package(
         .target(name: "TomCore"),
         .executableTarget(
             name: "Tom",
-            dependencies: ["CTinyASR", "TomCore", "TomWindow"],
-            linkerSettings: [.unsafeFlags(["-L\(Context.packageDirectory)/Vendor"])]
-        ),
-        .executableTarget(
-            name: "TomEngine",
-            dependencies: ["CTranscribe", "TomCore"],
+            dependencies: ["CTinyASR", "CTranscribe", "TomCore", "TomWindow"],
             linkerSettings: [.unsafeFlags(["-L\(Context.packageDirectory)/Vendor"])]
         ),
         .target(name: "TomWindow", dependencies: ["TomCore"]),
