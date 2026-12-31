@@ -23,8 +23,15 @@ struct ModelRow: View {
 
     @ViewBuilder private var control: some View {
         switch state {
-        case .missing, .failed:
+        case .missing:
             Button("Download \(size)") { models.download(model) }.buttonStyle(QuietButton())
+        case .paused(let progress):
+            HStack(spacing: 6) {
+                Button("Continue at \(progress.formatted(.percent.precision(.fractionLength(0))))") { models.download(model) }.buttonStyle(QuietButton())
+                IconButton(name: "Delete the download", icon: "xmark") { models.cancel(model) }
+            }
+        case .failed:
+            Button("Try Again") { models.download(model) }.buttonStyle(QuietButton())
         case .downloading(let progress):
             HStack(spacing: 10) {
                 Bar(progress: progress)

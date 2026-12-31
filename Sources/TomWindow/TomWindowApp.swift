@@ -36,12 +36,12 @@ final class WindowDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        for edit in [WindowModel.shared.dictations.edit, WindowModel.shared.meetings.edit] { edit.finish() }
+        WindowModel.shared.saveDrafts()
         guard WindowModel.shared.models.isBusy else { return .terminateNow }
         let alert = NSAlert()
-        alert.messageText = "A model is still downloading"
-        alert.informativeText = "If you close Tom’s window now, the download stops."
-        alert.addButton(withTitle: "Keep Downloading")
+        alert.messageText = "A model isn’t ready yet"
+        alert.informativeText = "If you close Tom’s window now, the download stops. You can continue it later."
+        alert.addButton(withTitle: "Keep the Window Open")
         alert.addButton(withTitle: "Stop and Close")
         return alert.runModal() == .alertFirstButtonReturn ? .terminateCancel : .terminateNow
     }

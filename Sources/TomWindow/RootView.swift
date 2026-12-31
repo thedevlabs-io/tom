@@ -26,11 +26,11 @@ struct RootView: View {
         .environment(\.accent, accent)
         .environmentObject(window.vocabulary)
         .ignoresSafeArea()
-        .dismissalConfirmationDialog("A model is still downloading", shouldPresent: models.isBusy) {
-            Button("Stop and Close", role: .destructive) { models.cancelAll() }
-            Button("Keep Downloading", role: .cancel) {}
+        .dismissalConfirmationDialog("A model isn’t ready yet", shouldPresent: models.isBusy) {
+            Button("Stop and Close", role: .destructive) { models.stopForClosing() }
+            Button("Keep the Window Open", role: .cancel) {}
         } message: {
-            Text("If you close Tom’s window now, the download stops.")
+            Text("If you close Tom’s window now, the download stops. You can continue it later.")
         }
     }
 

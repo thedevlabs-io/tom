@@ -5,7 +5,7 @@ import Foundation
 public struct SpeechModel: Identifiable, Equatable, Sendable {
     public enum Engine: Sendable {
         case tinyasr
-        /// Bigger models, which run in a program of their own (`TomEngine`).
+        /// Bigger models, which run in a process of their own (`EngineProcess`).
         case transcribe
     }
 
@@ -69,7 +69,7 @@ public struct SpeechModel: Identifiable, Equatable, Sendable {
         ),
         SpeechModel(
             id: "tinyasr-ta", name: "TinyASR", language: .tanglish, engine: .tinyasr, downloadSize: 38_749_394,
-            suggestion: "Most accurate", mistakes: 26, memory: 0.1,
+            suggestion: nil, mistakes: 26, memory: 0.1,
             address: tinyasr + "ta-te-kn-ml.tzf.gz", checksum: "f00f25e36f8c93b2fa5dc013551082da6084efc23154eab9f60aaf35500659e4"
         ),
     ]
@@ -78,22 +78,42 @@ public struct SpeechModel: Identifiable, Equatable, Sendable {
 
     public var source: URL { URL(string: "https://huggingface.co/" + address)! }
 
+    /// What has arrived of a download that isn't complete yet.
+    public var part: URL { Self.folder.appending(path: source.lastPathComponent + ".part") }
+
+    /// From 0 to 1, or nil without a download to continue.
+    public var partProgress: Double? {
+        guard let size = try? FileManager.default.attributesOfItem(atPath: part.path)[.size] as? Int, size > 0 else { return nil }
+        return min(1, Double(size) / Double(downloadSize))
+    }
+
     private var isCompressed: Bool { source.pathExtension == "gz" }
     public var file: URL { Self.folder.appending(path: (isCompressed ? source.deletingPathExtension() : source).lastPathComponent) }
     public var isInstalled: Bool { FileManager.default.fileExists(atPath: file.path) }
 
     private static let folder = Storage.folder.appending(path: "Models")
 
-    /// Puts the download in place, once it is certain that every byte is right. The download is gone afterwards.
-    public func install(from download: URL) throws {
-        try Storage.createFolder(at: Self.folder)
+    public static func createFolder() throws {
+        try Storage.createFolder(at: folder)
+    }
+
+    /// Puts the complete download in place, once it is certain that every byte is right. Until then the download stays where
+    /// it is, so that it isn't lost if Tom is closed meanwhile.
+    public func install() throws {
         let workplace = try FileManager.default.url(
             for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: file, create: true)
         defer { try? FileManager.default.removeItem(at: workplace) }
-        let ready = workplace.appending(path: file.lastPathComponent)
-        if isCompressed { try unpack(download, to: ready) } else { try FileManager.default.moveItem(at: download, to: ready) }
-        guard try Self.checksum(of: ready) == checksum else { throw Failure("The download was damaged. Please try again.") }
+        let ready = isCompressed ? workplace.appending(path: file.lastPathComponent) : part
+        do {
+            if isCompressed { try unpack(part, to: ready) }
+            guard try Self.checksum(of: ready) == checksum else { throw Failure("The download was damaged. Please try again.") }
+        } catch {
+            // Continuing with a damaged file would never help.
+            try? FileManager.default.removeItem(at: part)
+            throw error
+        }
         _ = try FileManager.default.replaceItemAt(file, withItemAt: ready)
+        try? FileManager.default.removeItem(at: part)
     }
 
     public func remove() throws {

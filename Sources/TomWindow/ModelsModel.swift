@@ -2,9 +2,11 @@ import Foundation
 import TomCore
 
 /// Downloads, chooses and removes the models that understand speech.
-final class ModelsModel: NSObject, ObservableObject, URLSessionDownloadDelegate {
+final class ModelsModel: ObservableObject {
     enum State: Equatable {
         case missing
+        /// A download stopped, and can go on from there.
+        case paused(Double)
         case downloading(Double)
         case checking
         /// The model is used for the first time.
@@ -15,15 +17,20 @@ final class ModelsModel: NSObject, ObservableObject, URLSessionDownloadDelegate 
 
     @Published private(set) var states: [SpeechModel.ID: State]
     private let settings: Settings
-    private var tasks: [SpeechModel.ID: URLSessionDownloadTask] = [:]
-    private lazy var session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: .main)
+    private var downloads: [SpeechModel.ID: FileDownload] = [:]
+    private var isClosing = false
 
     init(settings: Settings = Settings()) {
         self.settings = settings
-        states = Dictionary(uniqueKeysWithValues: SpeechModel.all.map { ($0.id, $0.isInstalled ? .ready : .missing) })
+        states = Dictionary(uniqueKeysWithValues: SpeechModel.all.map { ($0.id, Self.state(of: $0)) })
     }
 
-    var isBusy: Bool { !tasks.isEmpty || states.values.contains { $0 == .checking || $0 == .preparing } }
+    private static func state(of model: SpeechModel) -> State {
+        model.isInstalled ? .ready : model.partProgress.map(State.paused) ?? .missing
+    }
+
+    /// Whether closing the window would stop something. Not any more once the user has said that it may.
+    var isBusy: Bool { !isClosing && (!downloads.isEmpty || states.values.contains { $0 == .checking || $0 == .preparing }) }
     var hasModel: Bool { states.values.contains(.ready) }
 
     func hasModel(for language: Language) -> Bool { settings.usableModel(for: language) != nil }
@@ -35,23 +42,9 @@ final class ModelsModel: NSObject, ObservableObject, URLSessionDownloadDelegate 
         settings.synchronise()
     }
 
-    func download(_ model: SpeechModel) {
-        guard tasks[model.id] == nil else { return }
-        let task = session.downloadTask(with: model.source)
-        task.taskDescription = model.id
-        tasks[model.id] = task
-        states[model.id] = .downloading(0)
-        task.resume()
-    }
-
-    func cancel(_ model: SpeechModel) {
-        tasks[model.id]?.cancel()
-        tasks[model.id] = nil
-        states[model.id] = .missing
-    }
-
-    func cancelAll() {
-        SpeechModel.all.filter { tasks[$0.id] != nil }.forEach(cancel)
+    /// Lets the window close. The next start continues the downloads from where they are.
+    func stopForClosing() {
+        isClosing = true
     }
 
     func remove(_ model: SpeechModel) {
@@ -66,32 +59,47 @@ final class ModelsModel: NSObject, ObservableObject, URLSessionDownloadDelegate 
 
     // MARK: - Download
 
-    func urlSession(
-        _ session: URLSession, downloadTask task: URLSessionDownloadTask, didWriteData: Int64, totalBytesWritten written: Int64,
-        totalBytesExpectedToWrite: Int64
-    ) {
-        guard let model = model(of: task) else { return }
-        // Every percent is enough. A big file reports many thousand times.
-        let progress = (Double(written) / Double(model.downloadSize) * 100).rounded(.down) / 100
-        if states[model.id] != .downloading(progress) { states[model.id] = .downloading(min(1, progress)) }
+    func download(_ model: SpeechModel) {
+        guard downloads[model.id] == nil else { return }
+        let download = FileDownload(of: model.source, size: model.downloadSize, to: model.part) { [weak self] in
+            self?.show(progress: $0, of: model)
+        } onEnd: { [weak self] in self?.end(model, $0) }
+        downloads[model.id] = download
+        states[model.id] = .downloading(model.partProgress ?? 0)
+        do {
+            try SpeechModel.createFolder()
+            try download.start()
+        } catch {
+            fail(model, error)
+        }
     }
 
-    func urlSession(_ session: URLSession, downloadTask task: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        guard let model = model(of: task) else { return }
-        guard (task.response as? HTTPURLResponse)?.statusCode == 200 else {
-            return fail(model, "The server didn’t send the file. Please try again later.")
+    /// Also deletes what has arrived so far.
+    func cancel(_ model: SpeechModel) {
+        if let download = downloads.removeValue(forKey: model.id) {
+            download.discard()
+        } else {
+            try? FileManager.default.removeItem(at: model.part)
         }
-        // macOS deletes the download when this returns.
-        let kept = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-        do { try FileManager.default.moveItem(at: location, to: kept) } catch { return fail(model, error.localizedDescription) }
-        tasks[model.id] = nil
+        states[model.id] = .missing
+    }
+
+    private func show(progress: Double, of model: SpeechModel) {
+        // Every percent is enough. A big file reports many thousand times.
+        let progress = (progress * 100).rounded(.down) / 100
+        guard downloads[model.id] != nil, states[model.id] != .downloading(progress) else { return }
+        states[model.id] = .downloading(progress)
+    }
+
+    private func end(_ model: SpeechModel, _ failure: Error?) {
+        guard downloads.removeValue(forKey: model.id) != nil else { return }
+        if let failure { return fail(model, failure) }
         states[model.id] = .checking
         DispatchQueue.global(qos: .userInitiated).async {
             let result = Result {
-                try model.install(from: kept)
+                try model.install()
                 if model.engine == .transcribe { try self.prepare(model) }
             }
-            try? FileManager.default.removeItem(at: kept)
             DispatchQueue.main.async { self.finish(model, result) }
         }
     }
@@ -106,11 +114,6 @@ final class ModelsModel: NSObject, ObservableObject, URLSessionDownloadDelegate 
         }
     }
 
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard let error, let model = model(of: task) else { return }
-        fail(model, error.localizedDescription)
-    }
-
     /// Whoever downloads a model wants to use it.
     private func finish(_ model: SpeechModel, _ result: Result<Void, Error>) {
         switch result {
@@ -119,18 +122,12 @@ final class ModelsModel: NSObject, ObservableObject, URLSessionDownloadDelegate 
             use(model)
             MenuBarLink.send(.useNewShortcuts)
         case .failure(let error):
-            fail(model, error.localizedDescription)
+            fail(model, error)
         }
     }
 
-    private func fail(_ model: SpeechModel, _ message: String) {
-        tasks[model.id] = nil
-        states[model.id] = .failed(message)
-    }
-
-    /// Nothing for a task that was cancelled.
-    private func model(of task: URLSessionTask) -> SpeechModel? {
-        guard let id = task.taskDescription, tasks[id] == task else { return nil }
-        return SpeechModel.with(id: id)
+    private func fail(_ model: SpeechModel, _ error: Error) {
+        downloads[model.id] = nil
+        states[model.id] = .failed(error.localizedDescription)
     }
 }
