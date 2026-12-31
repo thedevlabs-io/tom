@@ -4,14 +4,14 @@ import TomCore
 /// The voice from Tom's logo, moving with the sound.
 final class VoiceBars {
     private static let spacing = 8.0
-    private static let interval = 0.08
 
-    let bars: [CALayer]
+    private let bars: [CALayer]
     private var levels: [Double]
     private var loudest = 0.0
     private var timer: Timer?
 
-    init(count: Int, startingAt x: Double, in view: NSView) {
+    /// `interval` is the time between two movements, in seconds.
+    init(count: Int, startingAt x: Double, interval: Double, in view: NSView) {
         levels = [Double](repeating: 0, count: count)
         bars = (0..<count).map { index in
             let bar = CALayer()
@@ -22,7 +22,7 @@ final class VoiceBars {
             return bar
         }
         useChosenColor()
-        timer = .scheduledTimer(withTimeInterval: Self.interval, repeats: true) { [weak self] _ in self?.move() }
+        timer = .scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in self?.move() }
     }
 
     func useChosenColor() {
@@ -39,11 +39,33 @@ final class VoiceBars {
         timer?.invalidate()
     }
 
+    /// The voice becomes two lines of text in the middle of the badge, as in the logo.
+    func becomeText(inWidth width: Double) {
+        stop()
+        let lines = [(y: 24.0, width: 52.0), (y: 16.0, width: 34.0)], left = (width - 52) / 2
+        for (index, bar) in bars.enumerated() {
+            guard index < lines.count else { bar.opacity = 0; continue }
+            bar.backgroundColor = NSColor(red: 0.957, green: 0.953, blue: 0.945, alpha: 1).cgColor
+            bar.bounds.size = CGSize(width: lines[index].width, height: 4)
+            bar.position = CGPoint(x: left + lines[index].width / 2, y: lines[index].y)
+        }
+    }
+
     /// Adds the newest sound on the right, and moves the rest along.
     private func move() {
         levels.removeFirst()
         levels.append(loudest)
         loudest = 0
-        for (bar, level) in zip(bars, levels) { bar.bounds.size.height = 4 + 18 * level }
+        withoutAnimation {
+            for (bar, level) in zip(bars, levels) { bar.bounds.size.height = 4 + 18 * level }
+        }
     }
+}
+
+/// An animation makes macOS redraw the screen without a pause. For a whole meeting, that took a quarter of a processor core.
+func withoutAnimation(_ change: () -> Void) {
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    change()
+    CATransaction.commit()
 }

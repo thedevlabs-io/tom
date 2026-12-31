@@ -48,6 +48,17 @@ public struct Settings {
         nonmutating set { defaults.set(newValue.rawValue, forKey: "badgePosition") }
     }
 
+    /// Whether the badge of a meeting shows how long it has been recorded.
+    public var badgeShowsTime: Bool {
+        get { defaults.bool(forKey: "badgeShowsTime") }
+        nonmutating set { defaults.set(newValue, forKey: "badgeShowsTime") }
+    }
+
+    public var badgeShowsStopButton: Bool {
+        get { defaults.bool(forKey: "badgeShowsStopButton") }
+        nonmutating set { defaults.set(newValue, forKey: "badgeShowsStopButton") }
+    }
+
     public var accentColor: AccentColor {
         get { defaults.string(forKey: "accentColor").flatMap(AccentColor.init) ?? .orange }
         nonmutating set { defaults.set(newValue.rawValue, forKey: "accentColor") }
@@ -71,8 +82,8 @@ public struct Settings {
 
     /// Calls back when the user changes how a recording looks, for as long as the result is kept. The window that changes
     /// it is another process.
-    public func whenLookChanges(_ react: @escaping () -> Void) -> [NSKeyValueObservation] {
-        [\UserDefaults.accentColor, \.badgePosition].map { defaults.observe($0) { _, _ in react() } }
+    public func whenLookChanges(_ react: @escaping () -> Void) -> AnyObject {
+        SettingsObserver(defaults, keys: ["accentColor", "badgePosition", "badgeShowsTime", "badgeShowsStopButton"], react)
     }
 
     /// Hands changes to, or picks them up from, the other Tom processes right away.
@@ -90,8 +101,26 @@ public enum Appearance: String, CaseIterable, Sendable {
     public var name: String { rawValue.capitalized }
 }
 
-/// Only for noticing changes, which needs properties with the names of the settings.
-private extension UserDefaults {
-    @objc dynamic var accentColor: String? { string(forKey: "accentColor") }
-    @objc dynamic var badgePosition: String? { string(forKey: "badgePosition") }
+private final class SettingsObserver: NSObject {
+    private let defaults: UserDefaults
+    private let keys: [String]
+    private let react: () -> Void
+
+    init(_ defaults: UserDefaults, keys: [String], _ react: @escaping () -> Void) {
+        self.defaults = defaults
+        self.keys = keys
+        self.react = react
+        super.init()
+        for key in keys { defaults.addObserver(self, forKeyPath: key, context: nil) }
+    }
+
+    deinit {
+        for key in keys { defaults.removeObserver(self, forKeyPath: key) }
+    }
+
+    override func observeValue(
+        forKeyPath key: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?
+    ) {
+        react()
+    }
 }

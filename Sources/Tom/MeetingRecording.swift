@@ -4,7 +4,7 @@ import TomCore
 import TomWindow
 
 /// One meeting: the microphone and everything the Mac plays, written down while it goes on. The sound isn't kept.
-final class MeetingRecording {
+final class MeetingRecording: NSObject, NSApplicationDelegate {
     private static let checkInterval = 5.0
     private static let longestWaitForOthers = 20.0
     private static let longestSilence = 600.0
@@ -32,12 +32,14 @@ final class MeetingRecording {
     private init(_ language: Language) {
         self.language = language
         meeting = Meeting(title: CallActivity.callAppName.map { "\($0) call" } ?? "Meeting", language: language)
+        super.init()
     }
 
     static func run(_ language: Language) {
         Helper.runWithMicrophone(startsAfterAsking: true) {
             let recording = MeetingRecording(language)
             do { try recording.begin() } catch { Helper.end(.problem(error.localizedDescription)) }
+            NSApplication.shared.delegate = recording
             return recording
         }
         // The badge needs an app around it, but no Dock icon.
@@ -64,6 +66,12 @@ final class MeetingRecording {
         Helper.whenAskedToStop { self.finish(endingWith: .meetingSaved) }
         badge.show()
         Helper.report(.listening)
+    }
+
+    /// When the user logs out, macOS waits until the last words are saved.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        finish(endingWith: .meetingSaved)
+        return .terminateLater
     }
 
     private func add(_ sound: [Float], from speaker: Speaker) {

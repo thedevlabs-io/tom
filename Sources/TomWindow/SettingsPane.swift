@@ -21,8 +21,14 @@ struct SettingsPane: View {
             }
             SectionTitle(text: "While Tom records")
             SettingGroup {
-                SettingRow(title: "Recording badge", detail: "It floats above your windows while you dictate or record a meeting. In a meeting it also shows the time and a stop button. Click where you want it.") {
+                SettingRow(title: "Recording badge", detail: "It floats above your windows while you dictate or record a meeting. Click where you want it.") {
                     PositionPicker(selection: $model.badgePosition)
+                }
+                SettingRow(title: "Show the time", detail: "How long a meeting has been recorded.") {
+                    Toggle("Show the time", isOn: $model.badgeShowsTime).labelsHidden().toggleStyle(.switch)
+                }
+                SettingRow(title: "Show a stop button", detail: "To stop a meeting from the badge.") {
+                    Toggle("Show a stop button", isOn: $model.badgeShowsStopButton).labelsHidden().toggleStyle(.switch)
                 }
             }
             SectionTitle(text: "General")

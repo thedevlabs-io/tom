@@ -17,7 +17,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
     var canPaste = CGPreflightPostEventAccess()
 
     private let settings: Settings
-    private var lookChanges: [NSKeyValueObservation] = []
+    private var settingsObserver: AnyObject?
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 
     init(settings: Settings) {
@@ -27,7 +27,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
         menu.delegate = self
         item.menu = menu
         showIcon()
-        lookChanges = settings.whenLookChanges { [unowned self] in showIcon() }
+        settingsObserver = settings.whenLookChanges { [unowned self] in showIcon() }
     }
 
     private func showIcon() {

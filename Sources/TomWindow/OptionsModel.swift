@@ -18,7 +18,7 @@ final class OptionsModel: ObservableObject {
     private let settings: Settings
     private let history = DictationHistory.standard
     private var keyMonitor: Any?
-    private var badgePreview: DictationBadge?
+    private var badgePreview: MeetingBadge?
     /// A modifier key that is down, and may turn out to be the whole shortcut.
     private var modifierKey: UInt16?
 
@@ -158,17 +158,33 @@ final class OptionsModel: ObservableObject {
         }
     }
 
-    /// Shows for a moment where the badge will be. During a meeting there is a real one, which moves there by itself.
+    var badgeShowsTime: Bool {
+        get { settings.badgeShowsTime }
+        set {
+            change { settings.badgeShowsTime = newValue }
+            previewBadge()
+        }
+    }
+
+    var badgeShowsStopButton: Bool {
+        get { settings.badgeShowsStopButton }
+        set {
+            change { settings.badgeShowsStopButton = newValue }
+            previewBadge()
+        }
+    }
+
+    /// Shows the badge of a meeting for a moment. While one is recorded there is a real badge, which changes by itself.
     private func previewBadge() {
         badgePreview?.close()
         guard !WindowModel.shared.meetings.isRecording else { return }
-        let badge = DictationBadge()
+        let badge = MeetingBadge {}
         badgePreview = badge
-        badge.show(at: badgePosition, isBesideMeeting: false)
-        for step in 0..<20 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + Double(step) * 0.08) { badge.hear([.random(in: 0.02...0.1)]) }
+        badge.show()
+        for step in 0..<15 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(step) * 0.2) { badge.hear([.random(in: 0.02...0.1)]) }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { badge.close() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { badge.close() }
     }
 
     var microphone: String? {

@@ -5,6 +5,7 @@ import TomCore
 final class BadgePanel {
     let view: NSView
     private let panel: NSPanel
+    private var position = BadgePosition.topRight
 
     init(width: Double) {
         let frame = NSRect(x: 0, y: 0, width: width, height: BadgePosition.height)
@@ -29,13 +30,24 @@ final class BadgePanel {
 
     /// Appears on the screen with the pointer. `row` 1 leaves room for another badge at the edge.
     func show(at position: BadgePosition, row: Int = 0) {
+        self.position = position
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         guard let area = screen?.visibleFrame else { return }
         panel.setFrameOrigin(position.origin(width: view.frame.width, in: area, row: row))
         panel.orderFrontRegardless()
     }
 
-    /// The screen it was on may have been unplugged.
+    /// Changes away from the edge of the screen that the badge is at.
+    var width: Double {
+        get { panel.frame.width }
+        set {
+            var frame = panel.frame
+            frame.origin.x += position.alignment * (frame.width - newValue)
+            frame.size.width = newValue
+            panel.setFrame(frame, display: true)
+        }
+    }
+
     var isOffScreen: Bool { panel.screen == nil }
 
     func close() {

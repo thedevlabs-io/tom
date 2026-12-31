@@ -1,38 +1,44 @@
 import AppKit
 import TomCore
 
-/// Floats on the screen for as long as a meeting is recorded: a blinking dot, the voices, the time and a stop button.
+/// Floats on the screen for as long as a meeting is recorded: a blinking dot and the voices. The time and a stop button
+/// are there if the user wants them.
 public final class MeetingBadge: NSObject {
-    private let panel = BadgePanel(width: 214)
-    private lazy var voice = VoiceBars(count: 7, startingAt: 44, in: panel.view)
+    private static let width = 112.0
+    private static let endOfVoice = 94.0
+
+    private let panel = BadgePanel(width: width)
+    private lazy var voice = VoiceBars(count: 7, startingAt: 44, interval: 0.2, in: panel.view)
+    private let dot = CALayer()
     private let time = NSTextField(labelWithString: "0:00")
     private let button = StopButton()
-    private let dot = CALayer()
+    private let settings = Settings()
     private let start = Date.now
     private let onStop: () -> Void
+    private var position: BadgePosition
     private var timer: Timer?
-    private var position = Settings().badgePosition
-    private var lookChanges: [NSKeyValueObservation] = []
+    private var settingsObserver: AnyObject?
 
     public init(onStop: @escaping () -> Void) {
         self.onStop = onStop
+        position = settings.badgePosition
         super.init()
-        addDot()
+        dot.frame = CGRect(x: 17, y: 15.5, width: 9, height: 9)
+        dot.cornerRadius = 4.5
+        panel.view.layer?.addSublayer(dot)
         time.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
         time.textColor = .white
-        time.alignment = .right
-        time.frame = NSRect(x: 100, y: 11, width: 64, height: 17)
         panel.view.addSubview(time)
-        button.frame = NSRect(x: 174, y: 6, width: 28, height: 28)
         button.target = self
         button.action = #selector(stop)
         panel.view.addSubview(button)
     }
 
     public func show() {
+        followSettings()
         panel.show(at: position)
         timer = .scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.showTime() }
-        lookChanges = Settings().whenLookChanges { [weak self] in self?.followSettings() }
+        settingsObserver = settings.whenLookChanges { [weak self] in self?.followSettings() }
         NotificationCenter.default.addObserver(
             self, selector: #selector(stayOnScreen), name: NSApplication.didChangeScreenParametersNotification, object: nil)
     }
@@ -42,42 +48,55 @@ public final class MeetingBadge: NSObject {
     }
 
     public func showSaving() {
+        stopUpdating()
+        for part in [time, button] { part.isHidden = true }
+        dot.isHidden = true
+        panel.width = Self.width
+        voice.becomeText(inWidth: Self.width)
+    }
+
+    func close() {
+        stopUpdating()
+        panel.close()
+    }
+
+    private func stopUpdating() {
         timer?.invalidate()
         voice.stop()
-        time.stringValue = "Saving…"
-        button.isHidden = true
+        settingsObserver = nil
     }
 
     private func showTime() {
-        let seconds = Date.now.timeIntervalSince(start)
+        let seconds = Date.now.timeIntervalSince(start), digits = time.stringValue.count
+        withoutAnimation { dot.opacity = Int(seconds) % 2 == 0 ? 1 : 0.35 }
         time.stringValue = Duration.seconds(seconds).formatted(.time(pattern: seconds < 3600 ? .minuteSecond : .hourMinuteSecond))
+        if time.stringValue.count != digits { arrange() }
     }
 
     private func followSettings() {
-        dot.backgroundColor = NSColor(Settings().accentColor.color).cgColor
+        dot.backgroundColor = NSColor(settings.accentColor.color).cgColor
         voice.useChosenColor()
-        // Stays where the user dragged it if only the colour changed.
-        guard Settings().badgePosition != position else { return }
-        position = Settings().badgePosition
+        time.isHidden = !settings.badgeShowsTime
+        button.isHidden = !settings.badgeShowsStopButton
+        arrange()
+        // It stays where the user dragged it, unless they chose another place.
+        guard settings.badgePosition != position else { return }
+        position = settings.badgePosition
         panel.show(at: position)
     }
 
-    private func addDot() {
-        dot.frame = CGRect(x: 17, y: 15.5, width: 9, height: 9)
-        dot.cornerRadius = 4.5
-        dot.backgroundColor = NSColor(Settings().accentColor.color).cgColor
-        let blink = CABasicAnimation(keyPath: "opacity")
-        blink.fromValue = 1
-        blink.toValue = 0.3
-        blink.duration = 0.9
-        blink.autoreverses = true
-        blink.repeatCount = .infinity
-        dot.add(blink, forKey: nil)
-        panel.view.layer?.addSublayer(dot)
+    /// Puts the visible parts beside the voices, and makes the badge wide enough for them.
+    private func arrange() {
+        time.sizeToFit()
+        time.setFrameOrigin(NSPoint(x: Self.endOfVoice + 12, y: 12))
+        let end = time.isHidden ? Self.endOfVoice : time.frame.maxX
+        button.frame = NSRect(x: end + 12, y: 6, width: 28, height: 28)
+        panel.width = button.isHidden ? end + 18 : button.frame.maxX + 6
     }
 
     @objc private func stop() { onStop() }
 
+    /// The screen that it was on may have been unplugged.
     @objc private func stayOnScreen() {
         if panel.isOffScreen { panel.show(at: position) }
     }
