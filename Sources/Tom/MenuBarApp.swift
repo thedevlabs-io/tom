@@ -145,7 +145,6 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
             tellWindow(.notice("The text is on the clipboard. Press ⌘V to paste it."))
         case .kept(let text):
             status.remember(text, isOnClipboard: false)
-            notify("You copied something else, so Tom didn’t paste. The text is in this menu.")
         case .nothingHeard: notify("Tom didn’t hear any words.")
         default: handleMicrophoneAndProblems(event)
         }

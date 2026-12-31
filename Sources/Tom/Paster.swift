@@ -8,16 +8,21 @@ enum Paster {
     /// The user may already hold the key for the next dictation. The menu bar app gives a dictation 15 s to finish.
     private static let longestWaitForRelease = 10.0
 
-    static func paste(_ text: String) -> HelperEvent {
-        let app = NSWorkspace.shared.frontmostApplication
+    /// `app` is where the user finished speaking. Returns what happened, and what the user should know about it.
+    static func paste(_ text: String, into app: NSRunningApplication?) -> [HelperEvent] {
         Clipboard.copy(text)
         let version = NSPasteboard.general.changeCount
         let isReleased = CGPreflightPostEventAccess() && shortcutIsReleased()
         // The user may have copied something or gone to another app while Tom waited.
-        guard NSPasteboard.general.changeCount == version else { return .kept(text) }
-        guard isReleased, NSWorkspace.shared.frontmostApplication == app else { return .copied(text) }
+        guard NSPasteboard.general.changeCount == version else {
+            return [.kept(text), .problem("You copied something else, so Tom didn’t paste. The text is in Tom’s menu.")]
+        }
+        guard isReleased else { return [.copied(text)] }
+        guard NSWorkspace.shared.frontmostApplication == app else {
+            return [.copied(text), .problem("You went to another app, so Tom didn’t paste. The text is on the clipboard.")]
+        }
         pressCommandV()
-        return .pasted(text)
+        return [.pasted(text)]
     }
 
     /// The keys of the shortcut may still be down when the text is ready, and would turn ⌘V into another shortcut.

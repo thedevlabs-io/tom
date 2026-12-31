@@ -14,7 +14,11 @@ final class Dictation: NSObject, NSApplicationDelegate {
     private let language: Language
     private let settings = Settings()
     private let microphone: Microphone
-    private let transcriber: Transcriber
+    /// Loads its model as soon as the dictation starts.
+    private lazy var transcriber = Transcriber(language, model: settings.usableModel(for: language)) { [unowned self] _ in
+        // Speaking on would be for nothing. What was recognised until now gets written, with the reason.
+        DispatchQueue.main.async { self.finish() }
+    }
     // Made when the first sound arrives, so that it doesn't delay the microphone.
     private lazy var badge = DictationBadge()
     private let isBesideMeeting: Bool
@@ -25,7 +29,6 @@ final class Dictation: NSObject, NSApplicationDelegate {
         self.language = language
         self.isBesideMeeting = isBesideMeeting
         microphone = Microphone(preferring: settings.microphone)
-        transcriber = Transcriber(language, model: settings.usableModel(for: language)) { Helper.end(.problem($0.localizedDescription)) }
         super.init()
     }
 
@@ -42,6 +45,7 @@ final class Dictation: NSObject, NSApplicationDelegate {
     }
 
     private func start() {
+        _ = transcriber
         microphone.onSound = { [unowned self] in hear($0) }
         microphone.onDisconnect = { [unowned self] in
             finish(endingWith: .problem("The microphone was disconnected, so the text may be cut short."))
@@ -76,15 +80,17 @@ final class Dictation: NSObject, NSApplicationDelegate {
     private func finish(endingWith notice: HelperEvent? = nil) {
         guard !isFinishing else { return }
         isFinishing = true
+        let app = NSWorkspace.shared.frontmostApplication
         microphone.stop()
         badge.showWriting()
         // Sound that arrived just before the stop is still queued ahead of this.
         DispatchQueue.main.async {
-            self.transcriber.finish { text in
+            self.transcriber.finish { text, failure in
+                let notice = failure.map { .problem($0.localizedDescription) } ?? notice
                 guard !text.isEmpty else { Helper.end(notice ?? .nothingHeard) }
-                let failure = self.save(text)
-                Helper.report(Paster.paste(text + " "))
-                if let notice = notice ?? failure { Helper.report(notice) }
+                let notSaved = self.save(text)
+                Paster.paste(text + " ", into: app).forEach(Helper.report)
+                if let problem = notice ?? notSaved { Helper.report(problem) }
                 _exit(0)
             }
         }
