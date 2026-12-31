@@ -5,6 +5,22 @@ All notable changes to Tom are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-31
+
+### Added
+
+- **A list of models.** Next to TinyASR, you can download Cohere Transcribe 2, Cohere Transcribe
+  2 Nano, Parakeet Unified, Parakeet v3 and Whisper Large v3 Turbo for English. The list shows
+  how many mistakes each one made in our test, and how much memory it needs.
+  - **Why:** the bigger models hear better. Cohere Transcribe 2 gets 5 of 100 words wrong,
+    TinyASR 9.
+  - **Impact:** nothing changes until you download one. Tom itself stays as light as before,
+    because a bigger model only runs while you speak.
+
+### Changed
+
+- **Languages are on the new page Models** instead of in the settings.
+
 ## [0.5.0] - 2026-12-31
 
 The first public version.

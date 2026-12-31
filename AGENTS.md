@@ -2,7 +2,8 @@
 
 ## What this is
 
-Tom is a menu bar app for macOS that turns speech into text with [tinyasr](https://github.com/dkaraush/tinyasr). It takes
+Tom is a menu bar app for macOS that turns speech into text, with [tinyasr](https://github.com/dkaraush/tinyasr) or a bigger
+model that the user chooses. It takes
 dictations and writes down meetings, in English and Tanglish, with the Tamil in English letters. **Low memory use is the
 point of the app**, so measure before and after a change with `scripts/measure.sh`.
 
@@ -33,8 +34,14 @@ from 85 MB to 115 MB over ten dictations.
 can't simply use the microphone through Tom's permission. It won't stop a program that is written to get around it. The
 hardened runtime and `Resources/Tom.entitlements` are there for the same reason.
 
+`Recogniser.swift` uses the model that the user chose for the language (`Settings.usableModel`). tinyasr runs inside the
+dictation or meeting process (`TinyASR.swift`). The bigger models need [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp)
+and the frameworks for the graphics processor, so they run in a second program, `Sources/TomEngine`. `EngineProcess.swift`
+starts it and sends it the sound. They write invented sentences when nobody speaks, so `Engine.swift` asks a voice detector
+first.
+
 `--file recording.wav en|ta` transcribes a 16 kHz mono recording and prints the text. It runs the same code as a live
-dictation, so use it to test without a microphone.
+dictation, so use it to test without a microphone. With the id of a model, such as `cohere-2-nano`, it uses that one.
 
 `Sources/TomCore` has everything that can be tested without a microphone or a window:
 
@@ -54,8 +61,9 @@ dictation, so use it to test without a microphone.
 - `DictationHistory.swift` and `MeetingStore.swift` keep the text in `~/Library/Application Support/Tom`. The lines of a
   meeting are never changed. What the user corrected is in a file beside them, because the recording may still be adding
   lines.
-- `SpeechModel.swift` knows where each language comes from and checks it. The window downloads it (`LanguagesModel.swift`).
-  Only the small voice detector comes with the app.
+- `SpeechModel.swift` lists the models, each with a fixed version and a checksum. The window downloads them
+  (`ModelsModel.swift`). Only the voice detectors come with the app. Before you add one, run it through the pipeline with
+  `--file`, also with quiet speech and noise, and write down its mistakes and memory.
 
 ## Look
 
@@ -74,6 +82,8 @@ The window has the look of The Dev Labs, like the VS Code extensions: the colour
   `ModifierKeys.swift` counts other key presses to notice that ⌘ was part of ⌘C. All other shortcuts are Carbon hot keys.
 - Don't animate the badge. Any animation makes macOS redraw the screen without a pause, and during a meeting that took a
   quarter of a processor core. It changes in steps instead (`withoutAnimation`).
+- The first use of a bigger model on a Mac takes about 5 seconds, because macOS prepares the code for the graphics
+  processor. `EngineProcess.prepare` does that right after the download.
 - tinyasr takes one language per recording, which is why each language has its own shortcut.
 - tinyasr sometimes finds no words in clear speech, mostly Tamil. `Recogniser.swift` then tries a simpler search.
 - The dictated text stays on the clipboard. Putting the old contents back lost text when a paste failed, and copying a
@@ -94,8 +104,8 @@ The window has the look of The Dev Labs, like the VS Code extensions: the colour
 ## Commands
 
 ```bash
-scripts/build-engine.sh    # tinyasr, needs Rust. The header it copies is in Git.
-scripts/fetch-models.sh    # the voice detector, 2 MB
+scripts/build-engine.sh    # tinyasr and transcribe.cpp, needs Rust and CMake. The headers it copies are in Git.
+scripts/fetch-models.sh    # the voice detectors, 3 MB
 scripts/build-app.sh       # build/Tom.app
 scripts/package.sh         # both: the app and dist/Tom-<version>.dmg
 scripts/smoke-test.sh dist/Tom-<version>.dmg

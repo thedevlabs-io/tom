@@ -15,7 +15,7 @@ struct ModelsPane: View {
                 SectionTitle(text: language.name)
                 SettingGroup {
                     ForEach(SpeechModel.of(language)) {
-                        ModelRow(models: models, model: $0, title: $0.name, detail: detail(of: $0), suggestion: $0.suggestion)
+                        ModelRow(models: models, model: $0, title: $0.name, detail: detail(of: $0), suggestion: $0.suggestion, isChoice: true)
                     }
                 }
             }

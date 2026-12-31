@@ -17,7 +17,10 @@ do {
         model: start.model, voiceDetector: start.voiceDetector, language: start.language, vocabulary: start.vocabulary)
     if start.warmsUp { try engine.listen(to: [Float](repeating: 0, count: 16_000)) }
     answer(.ready)
-    while let samples = try EngineSound.read(from: .standardInput) { answer(.words(try engine.words(in: samples))) }
+    while let samples = try EngineSound.read(from: .standardInput) {
+        // Without a pool, the objects of the graphics processor stay in memory: 100 MB for ten minutes of a meeting.
+        try autoreleasepool { answer(.words(try engine.words(in: samples))) }
+    }
     // The frameworks sometimes crash while they are taken down, and nobody needs that.
     _exit(0)
 } catch {

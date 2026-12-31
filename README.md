@@ -5,7 +5,7 @@
 Tom types what you say on your Mac, and writes down your meetings. It works in English and Tanglish, with the Tamil in
 English letters: "Naalaikku client call irukku."
 
-What you say stays on your Mac. Tom keeps the text, not the sound, and only goes online to download a language.
+What you say stays on your Mac. Tom keeps the text, not the sound, and only goes online to download a model.
 
 Tom is built by [The Dev Labs](https://www.thedevlabs.io). Its speech recognition is
 [tinyasr](https://github.com/dkaraush/tinyasr).
@@ -18,11 +18,11 @@ but the shortcuts, the microphone and meetings have only been tried on macOS 27.
 1. Download the newest `.dmg` from the [releases](https://github.com/thedevlabs-io/tom/releases/latest).
 2. Open it and follow "How to open Tom.txt" inside. Tom isn't registered with Apple, so macOS blocks it until you click
    **Open Anyway** in System Settings.
-3. When Tom opens for the first time, choose your languages. Tom downloads them from their
+3. When Tom opens for the first time, choose your languages. Tom downloads a small model for each from its
    [publisher](https://huggingface.co/TelegramMessenger/TinyASR): English is 33 MB, Tanglish 39 MB.
 
 GitHub builds every release from the code in this repository. You can check that with the
-[GitHub CLI](https://cli.github.com): `gh attestation verify Tom-0.5.0.dmg -R thedevlabs-io/tom`
+[GitHub CLI](https://cli.github.com): `gh attestation verify Tom-0.6.0.dmg -R thedevlabs-io/tom`
 
 ## Dictate
 
@@ -59,6 +59,23 @@ The same words are under **Vocabulary** in the window, where you can add your ow
 a test with 25 names and words, read by five of the Mac's voices, that raised the ones it wrote correctly from 50 to 86 of
 125.
 
+## Choose a model
+
+A model turns your voice into text. Tom starts with TinyASR, which is small and quick. For English, the page **Models** offers
+bigger ones, which make fewer mistakes but need more memory while you speak:
+
+| Model | Download | Words wrong | Memory |
+|---|---|---|---|
+| TinyASR, the lightest | 33 MB | 8.8% | 0.1 GB |
+| Cohere Transcribe 2 Nano, the best balance | 386 MB | 5.9% | 0.6 GB |
+| Cohere Transcribe 2, the most accurate | 1.4 GB | 5.0% | 1.7 GB |
+| Parakeet Unified | 477 MB | 7.1% | 0.7 GB |
+| Parakeet v3 | 485 MB | 7.4% | 0.8 GB |
+| Whisper Large v3 Turbo | 620 MB | 7.4% | 0.9 GB |
+
+The words come from 104 dictations of about 45 seconds, joined from recordings of real speakers. For Tanglish, TinyASR is the
+only one: Whisper got three of four Tamil words wrong.
+
 ## The window
 
 Click **Open Tom** in the menu to:
@@ -66,7 +83,7 @@ Click **Open Tom** in the menu to:
 - find your dictations and meetings. Tom keeps dictations for 30 days unless you change that, and meetings until you
   delete them.
 - change the shortcuts. One key is enough, such as the right ⌥ or fn.
-- download or remove languages, and choose a microphone.
+- download, choose or remove models, and choose a microphone.
 - choose where the badge appears, a light or dark theme, and a colour.
 
 ## Memory
@@ -81,6 +98,9 @@ that memory back when they end.
 | A dictation of 1 minute, at its peak | 122 to 135 MB more |
 | A meeting | 140 to 187 MB more |
 | The open window | about 30 MB more |
+
+These are the figures with TinyASR. A bigger model runs in a program of its own, for as long as you speak or the meeting
+lasts, and needs what the table above says.
 
 Measured on an M4 Pro with macOS 27.3. The badge was on the screen, but the speech came from recordings, so the microphone's
 share is missing.
@@ -99,7 +119,7 @@ Some words sound the same in both languages. Tom picks the one that is likelier 
 
 ## Build it
 
-You need Apple's Command Line Tools or Xcode, and [Rust](https://rustup.rs).
+You need Apple's Command Line Tools or Xcode, [Rust](https://rustup.rs) and [CMake](https://cmake.org).
 
 ```bash
 scripts/build-engine.sh
@@ -123,5 +143,5 @@ security problems through the contact page, not as an issue.
 
 ## Licence
 
-Tom is under the [MIT licence](LICENSE). It includes tinyasr, under Apache 2.0, and other software listed in
+Tom is under the [MIT licence](LICENSE). It includes tinyasr, transcribe.cpp and other software listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

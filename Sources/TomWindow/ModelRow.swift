@@ -8,6 +8,8 @@ struct ModelRow: View {
     let title: String
     let detail: String
     var suggestion: String?
+    /// Whether the user can choose between several models here.
+    var isChoice = false
 
     var body: some View {
         SettingRow(title: title, tag: suggestion, detail: detail, problem: problem) { control }
@@ -36,8 +38,8 @@ struct ModelRow: View {
             Text("Preparing…").font(Theme.mono(12)).foregroundStyle(Theme.muted)
         case .ready:
             HStack(spacing: 6) {
-                if models.isInUse(model) {
-                    Label("In use", systemImage: "checkmark").font(Theme.sans(13, .medium)).foregroundStyle(Theme.text)
+                if !isChoice || models.isInUse(model) {
+                    Label(isChoice ? "In use" : "Ready", systemImage: "checkmark").font(Theme.sans(13, .medium)).foregroundStyle(Theme.text)
                 } else {
                     Button("Use") { models.use(model) }.buttonStyle(QuietButton())
                 }
