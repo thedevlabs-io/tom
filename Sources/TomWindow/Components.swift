@@ -205,7 +205,8 @@ struct Dropdown<Value: Hashable>: View {
             Picker("", selection: $selection) { ForEach(options, id: \.value) { Text($0.name) } }.pickerStyle(.inline).labelsHidden()
         } label: {
             HStack(spacing: 8) {
-                Text(options.first { $0.value == selection }?.name ?? "").font(Theme.sans(13, .medium)).lineLimit(1)
+                Text(options.first { $0.value == selection }?.name ?? "").font(Theme.sans(13, .medium)).lineLimit(1).truncationMode(.middle)
+                    .frame(maxWidth: 240)
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.muted)
             }
             .foregroundStyle(Theme.text)

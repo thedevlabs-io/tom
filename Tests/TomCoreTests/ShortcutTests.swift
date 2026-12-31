@@ -3,14 +3,16 @@ import Foundation
 import TomCore
 import Testing
 
-struct ShortcutTests {
+final class ShortcutTests {
     /// In a temporary folder, so that nothing stays in the Library.
+    private let file = FileManager.default.temporaryDirectory.appending(path: "TomTests-\(UUID().uuidString)")
     private let settings: Settings
 
     init() throws {
-        let file = FileManager.default.temporaryDirectory.appending(path: "TomTests-\(UUID().uuidString)")
         settings = Settings(try #require(UserDefaults(suiteName: file.path)))
     }
+
+    deinit { try? FileManager.default.removeItem(at: file.appendingPathExtension("plist")) }
 
     @Test(arguments: [
         (kVK_Space, controlKey | shiftKey, "⌃⇧Space"), (kVK_F5, 0, "F5"), (kVK_LeftArrow, optionKey | cmdKey, "⌥⌘←"),

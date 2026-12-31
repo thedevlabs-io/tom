@@ -13,7 +13,7 @@ enum MenuBarLink {
             let data = input.availableData
             if data.isEmpty { input.readabilityHandler = nil }
             DispatchQueue.main.async {
-                if data.isEmpty { return NSApp.terminate(nil) }
+                if data.isEmpty { exit(0) }
                 String(decoding: data, as: UTF8.self).split(separator: "\n")
                     .compactMap { WindowUpdate(line: String($0)) }
                     .forEach(handle)

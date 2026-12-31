@@ -7,6 +7,7 @@ scripts/build-app.sh
 version=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
 image=dist/Tom-$version.dmg
 folder=$(mktemp -d build/image.XXXXXX)
+trap 'rm -r "$folder"' EXIT
 
 cp -Rc build/Tom.app "$folder/"
 ln -s /Applications "$folder/Applications"

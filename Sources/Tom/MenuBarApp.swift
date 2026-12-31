@@ -32,6 +32,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        quitOtherCopies()
         status.onOpenWindow = { [unowned self] in openWindow() }
         status.onStartOrStopMeeting = { [unowned self] in startOrStopMeeting() }
         status.onAskToPaste = { [unowned self] in askToPaste() }
@@ -41,6 +42,12 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
         shortcuts.onCancel = { [unowned self] in cancelDictation($0) }
         registerShortcuts()
         if !wasOpenedAtLogin { openWindow() }
+    }
+
+    /// Two copies would both answer the same keys, such as an old one and the one on a disk image. The newest stays.
+    private func quitOtherCopies() {
+        let copies = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+        for copy in copies where copy != .current { copy.terminate() }
     }
 
     private var wasOpenedAtLogin: Bool {

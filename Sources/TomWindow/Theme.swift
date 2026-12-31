@@ -47,7 +47,7 @@ struct Accent {
     let soft: Color
 
     init(_ color: AccentColor) {
-        fill = Color(nsColor: NSColor(color.color))
+        fill = Theme.color(dark: color.mark(on: RGB(0x1A1A1D)), light: color.mark(on: RGB(0xEBE9E4)))
         text = Theme.color(dark: color.text(on: RGB(0x1A1A1D)), light: color.text(on: RGB(0xEBE9E4)))
         soft = Theme.color(dark: color.tint(on: RGB(0x1A1A1D)), light: color.tint(on: RGB(0xFFFDFA)))
     }

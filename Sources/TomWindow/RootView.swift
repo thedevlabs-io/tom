@@ -25,6 +25,12 @@ struct RootView: View {
         .tint(accent.fill)
         .environment(\.accent, accent)
         .ignoresSafeArea()
+        .dismissalConfirmationDialog("A language is still downloading", shouldPresent: languages.isBusy) {
+            Button("Stop and Close", role: .destructive) { languages.cancelAll() }
+            Button("Keep Downloading", role: .cancel) {}
+        } message: {
+            Text("If you close Tom’s window now, the download stops.")
+        }
     }
 
     private var accent: Accent { Accent(options.accentColor) }

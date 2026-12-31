@@ -10,7 +10,7 @@ struct ShortcutsPane: View {
                 if !model.usesDefaultShortcuts { Button("Use Defaults") { model.useDefaultShortcuts() }.buttonStyle(QuietButton()) }
             }
             SettingGroup { ForEach(ShortcutAction.allCases, id: \.self, content: row) }
-            Text("They work in every app. Click a key to change it. One key is enough, such as Right ⌥, fn or F5.")
+            Text("They work in every app. Click a key to change it. One key is enough, such as Right ⌥ or fn.")
                 .font(Theme.sans(12.5)).foregroundStyle(Theme.muted).padding(.top, 12).padding(.horizontal, 4)
             SectionTitle(text: "When you dictate")
             Choice(selection: $model.holdsToTalk, options: [(true, "Hold while you speak"), (false, "Press to start and to stop")])
@@ -28,11 +28,15 @@ struct ShortcutsPane: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Change the key for “\(action.name)”")
+            .accessibilityValue(model.shortcut(for: action)?.name ?? "No key")
         }
     }
 
     private func detail(of action: ShortcutAction) -> String {
-        switch action {
+        if let language = action.language, !SpeechModel.of(language).isInstalled {
+            return "Download \(language.name) in the settings first."
+        }
+        return switch action {
         case .dictateEnglish: "Tom writes what you say in English."
         case .dictateTanglish: "Tom writes Tamil and English in English letters."
         case .recordMeeting: "Starts recording, and stops when you press it again."

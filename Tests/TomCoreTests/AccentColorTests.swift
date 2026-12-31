@@ -7,12 +7,13 @@ struct AccentColorTests {
 
     @Test(arguments: AccentColor.allCases)
     func isReadableAsTextEverywhere(accent: AccentColor) {
-        for surface in surfaces { #expect(accent.text(on: surface).contrast(with: surface) >= AccentColor.readable) }
+        for surface in surfaces { #expect(accent.text(on: surface).contrast(with: surface) >= AccentColor.readableText) }
     }
 
     @Test(arguments: AccentColor.allCases)
-    func canBeSeenOnTheDarkBadgeAndBothWindows(accent: AccentColor) {
-        for surface in [RGB(0x0E0E10)] + surfaces { #expect(accent.color.contrast(with: surface) >= 2) }
+    func canBeSeenEverywhere(accent: AccentColor) {
+        #expect(accent.color.contrast(with: RGB(0x0E0E10)) >= AccentColor.visibleMark)
+        for surface in surfaces { #expect(accent.mark(on: surface).contrast(with: surface) >= AccentColor.visibleMark) }
     }
 
     @Test func measuresContrastLikeTheGuidelines() {

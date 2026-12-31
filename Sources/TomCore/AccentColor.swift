@@ -45,8 +45,9 @@ public struct RGB: Equatable, Sendable {
 public enum AccentColor: String, CaseIterable, Sendable {
     case orange, red, pink, violet, blue, teal, green, graphite
 
-    /// Text below this is hard to read.
-    static let readable = 4.5
+    /// What the accessibility guidelines ask for.
+    static let readableText = 4.5
+    static let visibleMark = 3.0
 
     public var name: String { rawValue.capitalized }
 
@@ -63,11 +64,16 @@ public enum AccentColor: String, CaseIterable, Sendable {
         }
     }
 
-    /// The colour for text on this surface: moved towards black or white until it is readable.
-    public func text(on surface: RGB) -> RGB {
+    public func text(on surface: RGB) -> RGB { color(on: surface, contrast: Self.readableText) }
+
+    /// The colour for icons and dots.
+    public func mark(on surface: RGB) -> RGB { color(on: surface, contrast: Self.visibleMark) }
+
+    /// Moves the colour towards black or white until it stands out enough.
+    private func color(on surface: RGB, contrast: Double) -> RGB {
         let target: RGB = surface.contrast(with: .white) > surface.contrast(with: .black) ? .white : .black
         let steps = stride(from: 0.0, through: 1, by: 0.05).map { color.mixed(with: target, $0) }
-        return steps.first { $0.contrast(with: surface) >= Self.readable } ?? target
+        return steps.first { $0.contrast(with: surface) >= contrast } ?? target
     }
 
     /// A quiet version for backgrounds.

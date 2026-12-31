@@ -2,8 +2,10 @@ import Foundation
 import TomCore
 import Testing
 
-struct StorageTests {
+final class StorageTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: "TomTests-\(UUID().uuidString)")
+
+    deinit { try? FileManager.default.removeItem(at: folder) }
 
     @Test func keepsDictationsNewestFirst() throws {
         let history = DictationHistory(folder: folder)

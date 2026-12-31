@@ -2,14 +2,6 @@ import CTinyASR
 import Foundation
 import TomCore
 
-struct Failure: LocalizedError {
-    let errorDescription: String?
-
-    init(_ description: String) {
-        errorDescription = description
-    }
-}
-
 /// tinyasr with the model for one language loaded. It runs on one thread. Four would write a short dictation up to
 /// 0.06 s sooner, but would use 30 MB more for a long one.
 final class Recogniser {

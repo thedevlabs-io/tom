@@ -39,10 +39,15 @@ final class LanguagesModel: NSObject, ObservableObject, URLSessionDownloadDelega
         states[language] = .missing
     }
 
+    func cancelAll() {
+        tasks.keys.forEach(cancel)
+    }
+
     func remove(_ language: Language) {
         do {
             try SpeechModel.of(language).remove()
             states[language] = .missing
+            MenuBarLink.send(.useNewShortcuts)
         } catch {
             states[language] = .failed("Tom couldn’t remove it: \(error.localizedDescription)")
         }
@@ -82,8 +87,11 @@ final class LanguagesModel: NSObject, ObservableObject, URLSessionDownloadDelega
 
     private func finish(_ language: Language, _ result: Result<Void, Error>) {
         switch result {
-        case .success: states[language] = .ready
-        case .failure(let error): fail(language, "The download was damaged: \(error.localizedDescription)")
+        case .success:
+            states[language] = .ready
+            MenuBarLink.send(.useNewShortcuts)
+        case .failure(let error):
+            fail(language, error.localizedDescription)
         }
     }
 

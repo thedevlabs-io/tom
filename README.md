@@ -29,7 +29,7 @@ A small badge at the top right of the screen moves with your voice while Tom is 
 replaces what is on the clipboard, and you press ⌘V to paste it. A dictation can be up to five minutes long.
 
 Tom can press ⌘V for you. Turn that on in its settings, then allow Tom under System & App Protection Override, which is
-called Accessibility before macOS 27. [Apple warns](https://support.apple.com/en-us/149699) that an app with this
+called Accessibility before macOS 27.3. [Apple warns](https://support.apple.com/en-us/149699) that an app with this
 permission can control your Mac. Tom uses it only to press ⌘V, and works without it.
 
 ## Record a meeting
@@ -52,7 +52,7 @@ Click **Open Tom** in the menu to:
 
 - find your dictations and meetings. Tom keeps dictations for 30 days unless you change that, and meetings until you delete
   them.
-- change the shortcuts. One key is enough, such as the right ⌥, fn or F5.
+- change the shortcuts. One key is enough, such as the right ⌥ or fn.
 - download or remove languages, and choose a microphone.
 - choose where the badge appears, a light or dark theme, and a colour.
 

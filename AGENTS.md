@@ -29,9 +29,9 @@ any app could then make Tom record.
 Recording has its own process because tinyasr keeps most of its memory after `tinyasr_free`. In a test, one process grew
 from 85 MB to 115 MB over ten dictations.
 
-`--dictate` and `--meeting` refuse to run unless Tom started them (`Helper.requireStartedByTom`). Otherwise any program could
-use the microphone through Tom's permission. The hardened runtime and `Resources/Tom.entitlements` are there for the same
-reason.
+`--dictate` and `--meeting` refuse to run unless Tom started them (`Helper.requireStartedByTom`), so that other programs
+can't simply use the microphone through Tom's permission. It won't stop a program that is written to get around it. The
+hardened runtime and `Resources/Tom.entitlements` are there for the same reason.
 
 `--file recording.wav en|ta` transcribes a 16 kHz mono recording and prints the text. It runs the same code as a live
 dictation, so use it to test without a microphone.

@@ -37,12 +37,12 @@ public struct SpeechModel: Sendable {
     /// Unpacks the download and puts it in place, once it is certain that every byte is right.
     public func install(from download: URL) throws {
         try Storage.createFolder(at: Self.folder)
-        let unpacked = file.appendingPathExtension("part")
+        let workplace = try FileManager.default.url(
+            for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: file, create: true)
+        defer { try? FileManager.default.removeItem(at: workplace) }
+        let unpacked = workplace.appending(path: name)
         try unpack(download, to: unpacked)
-        guard try Self.checksum(of: unpacked) == checksum else {
-            try FileManager.default.removeItem(at: unpacked)
-            throw CocoaError(.fileReadCorruptFile)
-        }
+        guard try Self.checksum(of: unpacked) == checksum else { throw Failure("The download was damaged. Please try again.") }
         _ = try FileManager.default.replaceItemAt(file, withItemAt: unpacked)
     }
 
@@ -58,6 +58,9 @@ public struct SpeechModel: Sendable {
         gunzip.standardOutput = try FileHandle(forWritingTo: destination)
         try gunzip.run()
         gunzip.waitUntilExit()
+        guard gunzip.terminationStatus == 0 else {
+            throw Failure("Tom couldn’t unpack the download. Check that this Mac has some free space, and try again.")
+        }
     }
 
     private static func checksum(of file: URL) throws -> String {
