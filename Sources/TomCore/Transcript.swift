@@ -13,6 +13,9 @@ public struct RecognisedWord: Codable, Equatable, Sendable {
         self.join = join
     }
 
+    /// Without capitals and punctuation, to compare it with others.
+    var letters: String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+
     var endsSentence: Bool {
         let ending = text.hasSuffix("'") ? text.dropLast() : text[...]
         return !ending.hasSuffix("...") && ".?!".contains { ending.last == $0 }
@@ -20,10 +23,11 @@ public struct RecognisedWord: Codable, Equatable, Sendable {
 }
 
 public enum Transcript {
-    /// Whether one text says clearly more than another. A digit takes as long to say as a word.
+    /// Whether one text says clearly more than another. A digit takes as long to say as a word. Every word counts once,
+    /// because a model that is stuck writes the same ones again and again.
     public static func saysMore(_ first: [RecognisedWord], than second: [RecognisedWord]) -> Bool {
         func amount(_ words: [RecognisedWord]) -> Int {
-            words.reduce(0) { $0 + $1.text.reduce(0) { $0 + ($1.isNumber ? 5 : $1.isLetter ? 1 : 0) } }
+            Set(words.map(\.letters)).reduce(0) { $0 + $1.reduce(0) { $0 + ($1.isNumber ? 5 : 1) } }
         }
         return 4 * amount(first) > 5 * amount(second)
     }

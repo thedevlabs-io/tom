@@ -46,6 +46,17 @@ struct PieceRecogniserTests {
         #expect(Transcript.text(of: first).hasPrefix("The tests are done."))
     }
 
+    /// Whisper guesses the times, and had put words before the cut that came after it.
+    @Test func writesNothingTwiceAfterAMissedSentence() throws {
+        func words(_ text: String) -> [RecognisedWord] {
+            text.split(separator: " ").enumerated().map { RecognisedWord(String($0.element), start: Double($0.offset) * 0.6, end: Double($0.offset) * 0.6 + 0.5) }
+        }
+        var hearings = [words("It works provided that the base"), words("It works"), words("provided that the base station has dual radios.")]
+        var pieces = PieceRecogniser { _ in hearings.removeFirst() }
+        let whole = try pieces.add([Float](repeating: 0.1, count: PieceCutter.longestPiece + 1)) + pieces.finish()
+        #expect(Transcript.text(of: whole) == "It works provided that the base station has dual radios.")
+    }
+
     @Test func timesEveryWordFromTheFirstSoundAndHearsAllOfIt() throws {
         var heard = 0
         var pieces = PieceRecogniser { sound in

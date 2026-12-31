@@ -41,6 +41,8 @@ struct EngineTests {
         }
         #expect(says("In the yard. Their defence was good.", moreThan: "In the yard."))
         #expect(!says("Six thousand of the three hundred thousand people", moreThan: "6,000 of the 300,000 people"))
+        let sentence = "Soon after the outbreak of hostilities, Britain initiated a naval blockade of Germany"
+        #expect(!says(sentence + ", and the case of the case, and the case of the case, and the case.", moreThan: sentence))
         #expect(!says("We can not go.", moreThan: "We cannot go.") && says("Yes.", moreThan: "") && !says("", moreThan: ""))
     }
 
