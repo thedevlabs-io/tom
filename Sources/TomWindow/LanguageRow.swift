@@ -31,7 +31,7 @@ struct LanguageRow: View {
             Text("Checking…").font(Theme.mono(12)).foregroundStyle(Theme.muted)
         case .ready:
             HStack(spacing: 6) {
-                Label("Ready", systemImage: "checkmark").font(Theme.sans(13, .medium)).foregroundStyle(Theme.accentText)
+                Label("Ready", systemImage: "checkmark").font(Theme.sans(13, .medium)).foregroundStyle(Theme.muted)
                 IconButton(name: "Remove \(language.name) from this Mac", icon: "trash") { model.remove(language) }
             }
         }
@@ -41,10 +41,11 @@ struct LanguageRow: View {
 
     private struct Bar: View {
         let progress: Double
+        @Environment(\.accent) private var accent
 
         var body: some View {
             Capsule().fill(Theme.raised).frame(width: 130, height: 6)
-                .overlay(alignment: .leading) { Capsule().fill(Theme.accent).frame(width: max(6, 130 * progress)) }
+                .overlay(alignment: .leading) { Capsule().fill(accent.fill).frame(width: max(6, 130 * progress)) }
                 .animation(.easeOut(duration: 0.2), value: progress)
         }
     }

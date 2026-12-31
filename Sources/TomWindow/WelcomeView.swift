@@ -9,7 +9,7 @@ struct WelcomeView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                Logo(size: 72)
+                Logo(size: 72, color: options.accentColor)
                 Text("Say it, and TOM types it").font(Theme.sans(32, .semibold)).kerning(-1.1).foregroundStyle(Theme.text).padding(.top, 22)
                 Text("It works in every app. What you say never leaves this Mac.")
                     .font(Theme.sans(15)).foregroundStyle(Theme.muted).padding(.top, 8).padding(.bottom, 30)
@@ -43,7 +43,7 @@ struct WelcomeView: View {
     private var microphone: some View {
         SettingRow(title: "Microphone", detail: "TOM only listens while you hold a key or record a meeting.") {
             switch options.microphoneAccess {
-            case .granted: Label("Allowed", systemImage: "checkmark").font(Theme.sans(13, .medium)).foregroundStyle(Theme.accentText)
+            case .granted: Label("Allowed", systemImage: "checkmark").font(Theme.sans(13, .medium)).foregroundStyle(Theme.muted)
             case .undetermined: Button("Allow") { options.askForMicrophone() }.buttonStyle(FilledButton())
             default: Button("Open System Settings") { PrivacySettings.open(.microphone) }.buttonStyle(QuietButton())
             }
@@ -54,7 +54,7 @@ struct WelcomeView: View {
     private func step(_ title: String, isDone: Bool, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: isDone ? "checkmark.circle.fill" : "circle").foregroundStyle(isDone ? Theme.accent : Theme.muted)
+                Image(systemName: isDone ? "checkmark.circle.fill" : "circle").foregroundStyle(isDone ? Theme.text : Theme.muted)
                 Text(title).font(Theme.sans(14, .medium)).foregroundStyle(Theme.text)
             }
             content()

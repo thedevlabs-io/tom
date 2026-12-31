@@ -4,6 +4,14 @@ import TomCore
 import Testing
 
 struct ShortcutTests {
+    /// In a temporary folder, so that nothing stays in the Library.
+    private let settings: Settings
+
+    init() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "TomTests-\(UUID().uuidString)")
+        settings = Settings(try #require(UserDefaults(suiteName: file.path)))
+    }
+
     @Test(arguments: [
         (kVK_Space, controlKey | shiftKey, "⌃⇧Space"), (kVK_F5, 0, "F5"), (kVK_LeftArrow, optionKey | cmdKey, "⌥⌘←"),
         (kVK_RightOption, 0, "Right ⌥"), (kVK_Function, 0, "fn"),
@@ -18,11 +26,7 @@ struct ShortcutTests {
         #expect(!Shortcut(key: UInt32(kVK_ANSI_T), modifiers: UInt32(shiftKey)).isUsable)
     }
 
-    @Test func remembersNewShortcutsUntilTheyAreReset() throws {
-        let name = "TomTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-        let settings = Settings(defaults)
+    @Test func remembersNewShortcutsUntilTheyAreReset() {
         let shortcut = Shortcut(key: UInt32(kVK_F5), modifiers: 0)
         settings.setShortcut(shortcut, for: .dictateEnglish)
         #expect(settings.shortcut(for: .dictateEnglish) == shortcut)
@@ -31,8 +35,7 @@ struct ShortcutTests {
         #expect(settings.shortcut(for: .dictateEnglish) == ShortcutAction.dictateEnglish.defaultShortcut)
     }
 
-    @Test func startsWithSensibleSettings() throws {
-        let settings = Settings(try #require(UserDefaults(suiteName: "TomTests-\(UUID().uuidString)")))
+    @Test func startsWithSensibleSettings() {
         #expect(settings.holdsToTalk && settings.historyLength == .month && settings.microphone == nil)
         #expect(settings.shortcut(for: .dictateEnglish)?.isSingleModifier == true)
         #expect(settings.shortcut(for: .dictateTanglish)?.isSingleModifier == true)

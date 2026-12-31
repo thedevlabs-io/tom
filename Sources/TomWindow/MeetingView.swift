@@ -51,14 +51,14 @@ private struct Bubble: View {
     var body: some View {
         VStack(alignment: isYou ? .trailing : .leading, spacing: 6) {
             HStack(spacing: 7) {
-                Text(paragraph.speaker.name).font(Theme.sans(12, .medium)).foregroundStyle(isYou ? Theme.accentText : Theme.muted)
+                Text(paragraph.speaker.name).font(Theme.sans(12, .medium)).foregroundStyle(isYou ? Theme.text : Theme.muted)
                 Text(paragraph.time).font(Theme.mono(11)).foregroundStyle(Theme.muted)
             }
             Text(paragraph.text)
                 .font(Theme.sans(14.5)).foregroundStyle(Theme.text).lineSpacing(4).textSelection(.enabled)
                 .padding(.horizontal, 16).padding(.vertical, 12)
-                .background(isYou ? Theme.accentSoft : Theme.card, in: .rect(cornerRadius: 16))
-                .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(isYou ? Theme.accent.opacity(0.35) : Theme.border) }
+                .background(isYou ? Theme.raised : Theme.card, in: .rect(cornerRadius: 16))
+                .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.border) }
         }
         .frame(maxWidth: 540, alignment: isYou ? .trailing : .leading)
         .frame(maxWidth: .infinity, alignment: isYou ? .trailing : .leading)

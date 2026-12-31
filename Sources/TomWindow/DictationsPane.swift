@@ -58,6 +58,7 @@ struct DictationsPane: View {
 private struct DictationCard: View {
     let dictation: SavedDictation
     let delete: (SavedDictation) -> Void
+    @Environment(\.accent) private var accent
     @StateObject private var isHovered = Local(false)
     @StateObject private var isCopied = Local(false)
 
@@ -69,7 +70,7 @@ private struct DictationCard: View {
                 Tag(text: dictation.language.name)
                 Spacer()
                 IconButton(name: "Delete", icon: "trash") { delete(dictation) }.opacity(isHovered.value ? 1 : 0)
-                IconButton(name: "Copy", icon: isCopied.value ? "checkmark" : "doc.on.doc", color: isCopied.value ? Theme.accentText : Theme.muted, action: copy)
+                IconButton(name: "Copy", icon: isCopied.value ? "checkmark" : "doc.on.doc", color: isCopied.value ? accent.text : Theme.muted, action: copy)
             }
             .frame(height: 22)
             .padding(.trailing, -7)

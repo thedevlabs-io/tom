@@ -84,7 +84,8 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
         guard dictation == nil, let language = action.language, hasModel(for: language) else { return }
         status.notice = nil
         do {
-            let process = try run(["--dictate", language.rawValue]) { [unowned self] in handleDictation($0, from: $1) }
+            let place = meeting == nil ? [] : ["--beside-meeting"]
+            let process = try run(["--dictate"] + place + [language.rawValue]) { [unowned self] in handleDictation($0, from: $1) }
             dictation = (process, action, .now)
         } catch {
             notify("TOM couldn’t start a dictation: \(error.localizedDescription)")

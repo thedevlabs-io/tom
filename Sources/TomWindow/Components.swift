@@ -1,13 +1,19 @@
 import SwiftUI
 import TomCore
 
+/// TOM's logo, with the voice in the colour that the user chose.
 struct Logo: View {
     let size: Double
+    let color: AccentColor
 
     var body: some View {
-        if let logo = Bundle.main.url(forResource: "logo", withExtension: "svg").flatMap(NSImage.init(contentsOf:)) {
-            Image(nsImage: logo).resizable().frame(width: size, height: size).accessibilityHidden(true)
-        }
+        if let image { Image(nsImage: image).resizable().frame(width: size, height: size).accessibilityHidden(true) }
+    }
+
+    private var image: NSImage? {
+        guard let file = Bundle.main.url(forResource: "logo", withExtension: "svg"),
+              let drawing = try? String(contentsOf: file, encoding: .utf8) else { return nil }
+        return NSImage(data: Data(drawing.replacing(AccentColor.orange.color.hex, with: color.color.hex).utf8))
     }
 }
 
@@ -76,33 +82,31 @@ struct Tag: View {
 struct Keycap: View {
     let name: String
     var isActive = false
+    @Environment(\.accent) private var accent
 
     var body: some View {
         Text(name)
             .font(Theme.sans(13, .medium))
-            .foregroundStyle(isActive ? Theme.accentText : Theme.text)
+            .foregroundStyle(isActive ? accent.text : Theme.text)
             .padding(.horizontal, 11)
             .frame(minWidth: 34, minHeight: 30)
             .background {
                 RoundedRectangle(cornerRadius: 8)
-                    .fill(isActive ? Theme.accentSoft : Theme.raised)
+                    .fill(isActive ? accent.soft : Theme.raised)
                     .shadow(color: .black.opacity(0.2), radius: 0, y: isActive ? 0 : 1.5)
             }
-            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(isActive ? Theme.accent : Theme.border) }
+            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(isActive ? accent.fill : Theme.border) }
     }
 }
 
 struct FilledButton: ButtonStyle {
-    var color = Theme.accent
-    var ink = Theme.onAccent
-
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Theme.sans(13, .semibold))
-            .foregroundStyle(ink)
+            .foregroundStyle(Theme.background)
             .padding(.horizontal, 16)
-            .frame(height: 36)
-            .background(color, in: .capsule)
+            .frame(height: 34)
+            .background(Theme.text, in: .capsule)
             .opacity(configuration.isPressed ? 0.8 : 1)
             .contentShape(.capsule)
     }
@@ -267,7 +271,7 @@ struct EmptyNote<Extra: View>: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 26, weight: .medium)).foregroundStyle(Theme.accent)
+            Image(systemName: icon).font(.system(size: 26, weight: .medium)).foregroundStyle(Theme.muted)
             Text(title).font(Theme.sans(17, .semibold)).foregroundStyle(Theme.text)
             Text(text).font(Theme.sans(13.5)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).lineSpacing(3)
                 .frame(maxWidth: 380)

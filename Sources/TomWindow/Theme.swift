@@ -1,7 +1,8 @@
 import CoreText
 import SwiftUI
+import TomCore
 
-/// The Dev Labs look: near-black surfaces, one orange accent, and the Geist typeface.
+/// The Dev Labs look: near-black surfaces, the Geist typeface, and one accent colour that the user can choose.
 enum Theme {
     static let background = color(dark: 0x0E0E10, light: 0xF4F3F1)
     static let sidebar = color(dark: 0x131316, light: 0xEBE9E4)
@@ -12,11 +13,6 @@ enum Theme {
     static let text = color(dark: 0xF4F3F1, light: 0x0E0E10)
     static let muted = color(dark: 0xA3A09A, light: 0x5A5960)
     static let border = color(dark: 0x2B2B31, light: 0xDCDAD5)
-    static let accent = color(dark: 0xF47C20, light: 0xF47C20)
-    /// Orange that is readable as text.
-    static let accentText = color(dark: 0xFF9140, light: 0xAB4F08)
-    static let accentSoft = color(dark: 0x35220F, light: 0xFDEBDC)
-    static let onAccent = color(dark: 0x0E0E10, light: 0x0E0E10)
     static let danger = color(dark: 0xFF8A80, light: 0xB3261E)
 
     static func sans(_ size: Double, _ weight: Font.Weight = .regular) -> Font { .custom("Geist", size: size).weight(weight) }
@@ -28,14 +24,42 @@ enum Theme {
         CTFontManagerRegisterFontURLs(fonts as CFArray, .process, true, nil)
     }
 
-    private static func color(dark: Int, light: Int) -> Color {
-        Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? rgb(dark) : rgb(light) })
-    }
+    private static func color(dark: Int, light: Int) -> Color { color(dark: RGB(dark), light: RGB(light)) }
 
-    private static func rgb(_ hex: Int) -> NSColor {
-        NSColor(
-            srgbRed: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255, alpha: 1
-        )
+    static func color(dark: RGB, light: RGB) -> Color {
+        Color(nsColor: NSColor(name: nil) { NSColor($0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light) })
+    }
+}
+
+/// The colour that the user chose. It marks what is active, such as a recording; buttons and text stay neutral. Views take
+/// it from their environment, so that they change with it.
+struct Accent {
+    let fill: Color
+    let text: Color
+    /// A quiet version for backgrounds.
+    let soft: Color
+
+    init(_ color: AccentColor) {
+        fill = Color(nsColor: NSColor(color.color))
+        text = Theme.color(dark: color.text(on: RGB(0x1A1A1D)), light: color.text(on: RGB(0xEBE9E4)))
+        soft = Theme.color(dark: color.tint(on: RGB(0x1A1A1D)), light: color.tint(on: RGB(0xFFFDFA)))
+    }
+}
+
+extension EnvironmentValues {
+    var accent: Accent {
+        get { self[AccentKey.self] }
+        set { self[AccentKey.self] = newValue }
+    }
+}
+
+private struct AccentKey: EnvironmentKey {
+    static let defaultValue = Accent(.orange)
+}
+
+public extension NSColor {
+    convenience init(_ color: RGB) {
+        self.init(srgbRed: color.red, green: color.green, blue: color.blue, alpha: 1)
     }
 }
 

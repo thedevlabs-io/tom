@@ -12,7 +12,7 @@ struct RootView: View {
             if options.isSetUp {
                 HStack(spacing: 0) {
                     Sidebar(window: window, meetings: meetings, options: options)
-                    Rectangle().fill(Theme.border).frame(width: 1)
+                    SidebarEdge(options: options)
                     page.frame(maxWidth: .infinity, maxHeight: .infinity).overlay(alignment: .bottom) { notice }
                 }
             } else {
@@ -21,9 +21,12 @@ struct RootView: View {
         }
         .animation(.snappy(duration: 0.25), value: window.notice)
         .background(Theme.background)
-        .tint(Theme.accent)
+        .tint(accent.fill)
+        .environment(\.accent, accent)
         .ignoresSafeArea()
     }
+
+    private var accent: Accent { Accent(options.accentColor) }
 
     @ViewBuilder private var notice: some View {
         if let text = window.notice {
@@ -54,7 +57,7 @@ private struct Sidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
-                Logo(size: 30)
+                Logo(size: 30, color: options.accentColor)
                 Text("TOM").font(Theme.sans(17, .semibold)).kerning(-0.3).foregroundStyle(Theme.text)
             }
             .padding(.leading, 8)
@@ -70,7 +73,7 @@ private struct Sidebar: View {
         .padding(.horizontal, 12)
         .padding(.top, 58)
         .padding(.bottom, 16)
-        .frame(width: 212)
+        .frame(width: options.sidebarWidth)
         .background(Theme.sidebar)
     }
 
@@ -80,12 +83,37 @@ private struct Sidebar: View {
             ForEach(ShortcutAction.allCases.filter { $0.language != nil }, id: \.self) { action in
                 HStack {
                     Text(action.language?.name ?? "").font(Theme.sans(13)).foregroundStyle(Theme.text)
-                    Spacer()
-                    Text(options.shortcut(for: action)?.name ?? "").font(Theme.sans(12, .medium)).foregroundStyle(Theme.accentText)
+                    Spacer(minLength: 4)
+                    Text(options.shortcut(for: action)?.name ?? "").font(Theme.sans(12, .medium)).foregroundStyle(Theme.muted)
                 }
             }
         }
         .card(padding: 14)
+    }
+}
+
+/// The line beside the sidebar. Dragging it changes the width, and a double click brings back the usual one.
+private struct SidebarEdge: View {
+    @ObservedObject var options: OptionsModel
+    @StateObject private var widthBefore = Local<Double?>(nil)
+
+    var body: some View {
+        Rectangle().fill(Theme.border).frame(width: 1)
+            .overlay { Color.clear.frame(width: 11).contentShape(.rect).gesture(drag).onTapGesture(count: 2) { options.sidebarWidth = 212 } }
+            .pointerStyle(.columnResize)
+            .accessibilityHidden(true)
+            // The pages would otherwise cover half of the area to grab.
+            .zIndex(1)
+    }
+
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 1, coordinateSpace: .global)
+            .onChanged { change in
+                let before = widthBefore.value ?? options.sidebarWidth
+                widthBefore.value = before
+                options.sidebarWidth = before + change.translation.width
+            }
+            .onEnded { _ in widthBefore.value = nil }
     }
 }
 
@@ -94,6 +122,7 @@ private struct SidebarItem: View {
     let isSelected: Bool
     let isRecording: Bool
     let select: () -> Void
+    @Environment(\.accent) private var accent
     @StateObject private var isHovered = Local(false)
 
     var body: some View {
@@ -101,11 +130,11 @@ private struct SidebarItem: View {
             HStack(spacing: 11) {
                 Image(systemName: pane.icon)
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(isSelected ? Theme.accent : Theme.muted)
+                    .foregroundStyle(isSelected ? accent.fill : Theme.muted)
                     .frame(width: 18)
                 Text(pane.rawValue).font(Theme.sans(13.5, .medium)).foregroundStyle(isSelected ? Theme.text : Theme.muted)
                 Spacer()
-                if isRecording { Circle().fill(Theme.accent).frame(width: 7, height: 7).accessibilityLabel("Recording") }
+                if isRecording { Circle().fill(accent.fill).frame(width: 7, height: 7).accessibilityLabel("Recording") }
             }
             .padding(.horizontal, 10)
             .frame(height: 36)

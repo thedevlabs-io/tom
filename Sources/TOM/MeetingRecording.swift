@@ -1,6 +1,7 @@
+import AppKit
 import CoreAudio
-import Foundation
 import TomCore
+import TomWindow
 
 /// One meeting: the microphone and everything the Mac plays, written down while it goes on. The sound isn't kept.
 final class MeetingRecording {
@@ -13,6 +14,7 @@ final class MeetingRecording {
     private let meeting: Meeting
     private let microphone = Microphone(preferring: Settings().microphone)
     private var systemSound = SystemSound()
+    private lazy var badge = MeetingBadge { [unowned self] in finish(endingWith: .meetingSaved) }
     private let start = ContinuousClock.now
     private var callWatcher = CallWatcher()
     private var hasHeardMicrophone = false
@@ -38,7 +40,9 @@ final class MeetingRecording {
             do { try recording.begin() } catch { Helper.end(.problem(error.localizedDescription)) }
             return recording
         }
-        RunLoop.main.run()
+        // The badge needs an app around it, but no Dock icon.
+        NSApplication.shared.setActivationPolicy(.accessory)
+        NSApplication.shared.run()
     }
 
     private func begin() throws {
@@ -58,10 +62,12 @@ final class MeetingRecording {
         watchOutputDevice()
         Timer.scheduledTimer(withTimeInterval: Self.checkInterval, repeats: true) { [unowned self] _ in check() }
         Helper.whenAskedToStop { self.finish(endingWith: .meetingSaved) }
+        badge.show()
         Helper.report(.listening)
     }
 
     private func add(_ sound: [Float], from speaker: Speaker) {
+        badge.hear(sound)
         let time = secondsSinceStart - Double(sound.count) / Double(PieceCutter.sampleRate)
         attempt { [self] in try save(try tracks[speaker]?.add(sound, at: time) ?? []) }
     }
@@ -71,6 +77,7 @@ final class MeetingRecording {
         isFinishing = true
         microphone.stop()
         systemSound.stop()
+        badge.showSaving()
         // Sound that arrived just before the stop is still queued ahead of this.
         DispatchQueue.main.async { [self] in
             attempt { [self] in

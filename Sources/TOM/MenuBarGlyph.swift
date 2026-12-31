@@ -1,23 +1,24 @@
 import AppKit
 
-/// The logo in the menu bar: a voice above, the text it becomes below. The part that is at work is orange.
+/// The logo in the menu bar: a voice above, the text it becomes below. The part that is at work has the accent colour.
 struct MenuBarGlyph {
     enum Dictation { case none, listening, writing }
     enum Mark { case none, recording, notice }
 
     let dictation: Dictation
     let mark: Mark
+    let accent: NSColor
 
     var image: NSImage {
         // macOS colours a template to suit the menu bar. It has to be black for that.
         let isPlain = dictation == .none && mark == .none
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
             let ink = isPlain ? NSColor.black : .labelColor, quiet = ink.withAlphaComponent(0.45)
-            Self.drawVoice(dictation == .listening ? Self.orange : dictation == .writing ? quiet : ink)
-            Self.drawText(dictation == .writing ? Self.orange : dictation == .listening ? quiet : ink)
+            Self.drawVoice(dictation == .listening ? accent : dictation == .writing ? quiet : ink)
+            Self.drawText(dictation == .writing ? accent : dictation == .listening ? quiet : ink)
             switch mark {
             case .none: break
-            case .recording: Self.drawDot(Self.orange)
+            case .recording: Self.drawDot(accent)
             case .notice: Self.drawDot(.systemRed)
             }
             return true
@@ -25,8 +26,6 @@ struct MenuBarGlyph {
         image.isTemplate = isPlain
         return image
     }
-
-    private static let orange = NSColor(red: 0.957, green: 0.486, blue: 0.125, alpha: 1)
 
     private static func drawVoice(_ color: NSColor) {
         color.setFill()

@@ -1,5 +1,6 @@
 import AppKit
 import TomCore
+import TomWindow
 
 /// One dictation, from the microphone to the pasted text. It runs in a process of its own, because tinyasr keeps
 /// most of its memory after its models are freed and only exiting gives that back.
@@ -14,23 +15,26 @@ final class Dictation {
     private let settings = Settings()
     private let microphone: Microphone
     private let transcriber: Transcriber
-    private let pill = ListeningPill()
+    // Made when the first sound arrives, so that it doesn't delay the microphone.
+    private lazy var badge = DictationBadge()
+    private let isBesideMeeting: Bool
     private var isListening = false
     private var isFinishing = false
 
-    private init(_ language: Language) {
+    private init(_ language: Language, isBesideMeeting: Bool) {
         self.language = language
+        self.isBesideMeeting = isBesideMeeting
         microphone = Microphone(preferring: settings.microphone)
         transcriber = Transcriber(language) { Helper.end(.problem($0.localizedDescription)) }
     }
 
-    static func run(_ language: Language) {
+    static func run(_ language: Language, isBesideMeeting: Bool) {
         Helper.runWithMicrophone(startsAfterAsking: false) {
-            let dictation = Dictation(language)
+            let dictation = Dictation(language, isBesideMeeting: isBesideMeeting)
             dictation.start()
             return dictation
         }
-        // The pill needs an app around it, but no Dock icon.
+        // The badge needs an app around it, but no Dock icon.
         NSApplication.shared.setActivationPolicy(.accessory)
         NSApplication.shared.run()
     }
@@ -55,9 +59,9 @@ final class Dictation {
         if !isListening {
             isListening = true
             Helper.report(.listening)
-            pill.show()
+            badge.show(at: settings.badgePosition, isBesideMeeting: isBesideMeeting)
         }
-        pill.hear(sound)
+        badge.hear(sound)
         transcriber.add(sound)
     }
 
@@ -65,7 +69,7 @@ final class Dictation {
         guard !isFinishing else { return }
         isFinishing = true
         microphone.stop()
-        pill.showWriting()
+        badge.showWriting()
         // Sound that arrived just before the stop is still queued ahead of this.
         DispatchQueue.main.async {
             self.transcriber.finish { text in

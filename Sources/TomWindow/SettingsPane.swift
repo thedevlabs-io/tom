@@ -19,8 +19,17 @@ struct SettingsPane: View {
                     Dropdown(selection: $model.historyLength, options: HistoryLength.allCases.map { ($0, $0.name) })
                 }
             }
+            SectionTitle(text: "While TOM records")
+            SettingGroup {
+                SettingRow(title: "Recording badge", detail: "It floats above your windows while you dictate or record a meeting. In a meeting it also shows the time and a stop button. Click where you want it.") {
+                    PositionPicker(selection: $model.badgePosition)
+                }
+            }
             SectionTitle(text: "General")
             SettingGroup {
+                SettingRow(title: "Colour", detail: "For recordings, your choices, and TOM’s icon while it listens.") {
+                    ColorChoice(selection: $model.accentColor)
+                }
                 SettingRow(title: "Open TOM at login", problem: model.loginProblem) {
                     Toggle("Open TOM at login", isOn: $model.opensAtLogin).labelsHidden().toggleStyle(.switch)
                 }
@@ -58,7 +67,7 @@ struct SettingsPane: View {
     @ViewBuilder private var pasting: some View {
         if model.canPaste {
             SettingRow(title: "Paste for me", detail: "TOM puts the text where your cursor is.") {
-                Label("On", systemImage: "checkmark").font(Theme.sans(13, .medium)).foregroundStyle(Theme.accentText)
+                Label("On", systemImage: "checkmark").font(Theme.sans(13, .medium)).foregroundStyle(Theme.muted)
             }
         } else {
             SettingRow(title: "Paste for me", detail: "Now you press ⌘V. If TOM does it, macOS lets it control your whole Mac, so only turn this on if you’re comfortable with that.") {

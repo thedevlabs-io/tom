@@ -1,0 +1,35 @@
+import CoreGraphics
+
+/// Where the badge floats while TOM records.
+public enum BadgePosition: String, CaseIterable, Sendable {
+    case topLeft, top, topRight, bottomLeft, bottom, bottomRight
+
+    public static let height = 40.0
+    private static let margin = 16.0
+    private static let gap = 8.0
+
+    public var name: String {
+        switch self {
+        case .topLeft: "Top left"
+        case .top: "Top"
+        case .topRight: "Top right"
+        case .bottomLeft: "Bottom left"
+        case .bottom: "Bottom"
+        case .bottomRight: "Bottom right"
+        }
+    }
+
+    public var isAtTop: Bool { [.topLeft, .top, .topRight].contains(self) }
+
+    /// The lower left corner of a badge, on a screen without its menu bar and Dock. A second badge goes in row 1, further
+    /// from the edge.
+    public func origin(width: Double, in area: CGRect, row: Int) -> CGPoint {
+        let x = switch self {
+        case .topLeft, .bottomLeft: area.minX + Self.margin
+        case .top, .bottom: area.midX - width / 2
+        case .topRight, .bottomRight: area.maxX - Self.margin - width
+        }
+        let distance = Self.margin + Double(row) * (Self.height + Self.gap)
+        return CGPoint(x: x, y: isAtTop ? area.maxY - distance - Self.height : area.minY + distance)
+    }
+}

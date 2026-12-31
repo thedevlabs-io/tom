@@ -38,6 +38,21 @@ public struct Settings {
         nonmutating set { defaults.set(newValue, forKey: "isSetUp") }
     }
 
+    public var badgePosition: BadgePosition {
+        get { defaults.string(forKey: "badgePosition").flatMap(BadgePosition.init) ?? .topRight }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: "badgePosition") }
+    }
+
+    public var accentColor: AccentColor {
+        get { defaults.string(forKey: "accentColor").flatMap(AccentColor.init) ?? .orange }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: "accentColor") }
+    }
+
+    public var sidebarWidth: Double {
+        get { defaults.object(forKey: "sidebarWidth") as? Double ?? 212 }
+        nonmutating set { defaults.set(newValue, forKey: "sidebarWidth") }
+    }
+
     /// The chosen microphone's Core Audio identifier, or nil for the one that macOS uses.
     public var microphone: String? {
         get { defaults.string(forKey: "microphone") }
@@ -49,10 +64,22 @@ public struct Settings {
         nonmutating set { defaults.set(newValue.rawValue, forKey: "meetingLanguage") }
     }
 
+    /// Calls back when the user changes how a recording looks, for as long as the result is kept. The window that changes
+    /// it is another process.
+    public func whenLookChanges(_ react: @escaping () -> Void) -> [NSKeyValueObservation] {
+        [\UserDefaults.accentColor, \.badgePosition].map { defaults.observe($0) { _, _ in react() } }
+    }
+
     /// Hands changes to, or picks them up from, the other TOM processes right away.
     public func synchronise() {
         defaults.synchronize()
     }
 
     private func key(for action: ShortcutAction) -> String { "shortcut." + action.rawValue }
+}
+
+/// Only for noticing changes, which needs properties with the names of the settings.
+private extension UserDefaults {
+    @objc dynamic var accentColor: String? { string(forKey: "accentColor") }
+    @objc dynamic var badgePosition: String? { string(forKey: "badgePosition") }
 }

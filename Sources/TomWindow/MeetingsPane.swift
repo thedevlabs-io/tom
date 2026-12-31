@@ -36,6 +36,7 @@ struct MeetingsPane: View {
 
 private struct RecordCard: View {
     @ObservedObject var model: MeetingsModel
+    @Environment(\.accent) private var accent
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -45,14 +46,14 @@ private struct RecordCard: View {
                         if model.isRecording {
                             RoundedRectangle(cornerRadius: 2.5).frame(width: 10, height: 10)
                         } else {
-                            Circle().frame(width: 10, height: 10)
+                            Circle().fill(accent.fill).frame(width: 10, height: 10)
                         }
                         Text(model.isRecording ? "Stop Recording" : "Record Meeting")
                     }
                 }
-                .buttonStyle(FilledButton(color: model.isRecording ? Theme.text : Theme.accent, ink: model.isRecording ? Theme.background : Theme.onAccent))
+                .buttonStyle(FilledButton())
                 if model.isRecording {
-                    Text("Recording. The text appears as people speak.").font(Theme.sans(13.5)).foregroundStyle(Theme.accentText)
+                    Text("Recording. The text appears as people speak.").font(Theme.sans(13.5)).foregroundStyle(accent.text)
                 } else {
                     Choice(selection: $model.language, options: Language.allCases.map { ($0, $0.name) })
                 }
@@ -69,6 +70,7 @@ private struct MeetingCard: View {
     let meeting: Meeting
     let isRecording: Bool
     let open: () -> Void
+    @Environment(\.accent) private var accent
     @StateObject private var isHovered = Local(false)
 
     var body: some View {
@@ -85,8 +87,8 @@ private struct MeetingCard: View {
                 Spacer()
                 if isRecording {
                     HStack(spacing: 7) {
-                        Circle().fill(Theme.accent).frame(width: 7, height: 7)
-                        Text("Recording").font(Theme.sans(12.5, .medium)).foregroundStyle(Theme.accentText)
+                        Circle().fill(accent.fill).frame(width: 7, height: 7)
+                        Text("Recording").font(Theme.sans(12.5, .medium)).foregroundStyle(accent.text)
                     }
                 }
                 Image(systemName: "arrow.right").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted)

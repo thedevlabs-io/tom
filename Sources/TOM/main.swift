@@ -11,7 +11,7 @@ let language = arguments.last.flatMap(Language.init)
 switch (arguments.first, language) {
 case ("--dictate", let language?):
     Helper.requireStartedByTOM()
-    Dictation.run(language)
+    Dictation.run(language, isBesideMeeting: arguments.contains("--beside-meeting"))
 case ("--meeting", let language?):
     Helper.requireStartedByTOM()
     MeetingRecording.run(language)

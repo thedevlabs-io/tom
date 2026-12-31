@@ -1,5 +1,6 @@
 import AppKit
 import TomCore
+import TomWindow
 
 /// TOM's logo in the menu bar, and its menu.
 final class StatusItem: NSObject, NSMenuDelegate {
@@ -16,6 +17,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
     var canPaste = CGPreflightPostEventAccess()
 
     private let settings: Settings
+    private var lookChanges: [NSKeyValueObservation] = []
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 
     init(settings: Settings) {
@@ -25,12 +27,13 @@ final class StatusItem: NSObject, NSMenuDelegate {
         menu.delegate = self
         item.menu = menu
         showIcon()
+        lookChanges = settings.whenLookChanges { [unowned self] in showIcon() }
     }
 
     private func showIcon() {
         // Nobody should overlook that a meeting is being recorded, so that mark wins over a notice.
         let mark: MenuBarGlyph.Mark = isRecordingMeeting ? .recording : notice != nil ? .notice : .none
-        item.button?.image = MenuBarGlyph(dictation: dictation, mark: mark).image
+        item.button?.image = MenuBarGlyph(dictation: dictation, mark: mark, accent: NSColor(settings.accentColor.color)).image
         item.button?.setAccessibilityLabel(isRecordingMeeting ? "TOM, recording a meeting" : "TOM")
     }
 
