@@ -67,7 +67,7 @@ that memory back when they end.
 | A dictation of 4 seconds, at its peak | 82 to 94 MB more |
 | A dictation of 1 minute, at its peak | 122 to 135 MB more |
 | A meeting | 140 to 187 MB more |
-| The open window | 28 MB more |
+| The open window | about 30 MB more |
 
 Measured on an M4 Pro with macOS 27.3. The badge was on the screen, but the speech came from recordings, so the microphone's
 share is missing.

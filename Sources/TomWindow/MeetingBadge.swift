@@ -57,6 +57,7 @@ public final class MeetingBadge: NSObject {
 
     func close() {
         stopUpdating()
+        NotificationCenter.default.removeObserver(self)
         panel.close()
     }
 
