@@ -1,19 +1,40 @@
 import SwiftUI
 import TomCore
 
-/// Tom's logo, with the voice in the colour that the user chose.
-struct Logo: View {
+/// A drawing that comes with the app. Its orange can become the colour that the user chose.
+struct Drawing: View {
+    let name: String
     let size: Double
-    let color: AccentColor
+    var color = AccentColor.orange
 
     var body: some View {
         if let image { Image(nsImage: image).resizable().frame(width: size, height: size).accessibilityHidden(true) }
     }
 
     private var image: NSImage? {
-        guard let file = Bundle.main.url(forResource: "logo", withExtension: "svg"),
+        guard let file = Bundle.main.url(forResource: name, withExtension: "svg"),
               let drawing = try? String(contentsOf: file, encoding: .utf8) else { return nil }
         return NSImage(data: Data(drawing.replacing(AccentColor.orange.color.hex, with: color.color.hex).utf8))
+    }
+}
+
+/// Says who made Tom, and leads to their website.
+struct BuiltBy: View {
+    var body: some View {
+        Link(destination: URL(string: "https://www.thedevlabs.io")!) {
+            HStack(spacing: 10) {
+                Drawing(name: "thedevlabs", size: 30)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Built by").font(Theme.sans(11.5)).foregroundStyle(Theme.muted)
+                    Text("The Dev Labs").font(Theme.sans(13, .medium)).foregroundStyle(Theme.text)
+                }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .pointerStyle(.link)
+        .help("www.thedevlabs.io")
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -23,7 +44,7 @@ struct PageHeader<Controls: View>: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text(title).font(Theme.sans(26, .semibold)).kerning(-0.8).foregroundStyle(Theme.text)
+            Text(title).font(Theme.sans(26, .semibold)).kerning(-0.8).foregroundStyle(Theme.text).fixedSize()
             Spacer(minLength: 16)
             controls
         }
@@ -52,8 +73,8 @@ struct Page<Content: View>: View {
 extension View {
     func card(padding: Double = 16) -> some View {
         self.padding(padding)
-            .background(Theme.card, in: .rect(cornerRadius: 14))
-            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.border) }
+            .background(Theme.card, in: .rect(cornerRadius: Corner.card))
+            .overlay { RoundedRectangle(cornerRadius: Corner.card).strokeBorder(Theme.border) }
     }
 }
 
@@ -74,7 +95,7 @@ struct Tag: View {
             .foregroundStyle(Theme.muted)
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
-            .background(Theme.raised, in: .capsule)
+            .background(Theme.raised, in: .rect(cornerRadius: Corner.mark))
     }
 }
 
@@ -91,11 +112,11 @@ struct Keycap: View {
             .padding(.horizontal, 11)
             .frame(minWidth: 34, minHeight: 30)
             .background {
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: Corner.control)
                     .fill(isActive ? accent.soft : Theme.raised)
                     .shadow(color: .black.opacity(0.2), radius: 0, y: isActive ? 0 : 1.5)
             }
-            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(isActive ? accent.fill : Theme.border) }
+            .overlay { RoundedRectangle(cornerRadius: Corner.control).strokeBorder(isActive ? accent.fill : Theme.border) }
     }
 }
 
@@ -104,11 +125,12 @@ struct FilledButton: ButtonStyle {
         configuration.label
             .font(Theme.sans(13, .semibold))
             .foregroundStyle(Theme.background)
+            .fixedSize()
             .padding(.horizontal, 16)
             .frame(height: 34)
-            .background(Theme.text, in: .capsule)
+            .background(Theme.text, in: .rect(cornerRadius: Corner.control))
             .opacity(configuration.isPressed ? 0.8 : 1)
-            .contentShape(.capsule)
+            .contentShape(.rect)
     }
 }
 
@@ -117,11 +139,12 @@ struct QuietButton: ButtonStyle {
         configuration.label
             .font(Theme.sans(13, .medium))
             .foregroundStyle(Theme.text)
+            .fixedSize()
             .padding(.horizontal, 14)
             .frame(height: 32)
-            .background(configuration.isPressed ? Theme.raised : .clear, in: .capsule)
-            .overlay { Capsule().strokeBorder(Theme.border) }
-            .contentShape(.capsule)
+            .background(configuration.isPressed ? Theme.raised : .clear, in: .rect(cornerRadius: Corner.control))
+            .overlay { RoundedRectangle(cornerRadius: Corner.control).strokeBorder(Theme.border) }
+            .contentShape(.rect)
     }
 }
 
@@ -159,16 +182,16 @@ struct Choice<Value: Hashable>: View {
                         .foregroundStyle(option.value == selection ? Theme.text : Theme.muted)
                         .padding(.horizontal, 13)
                         .frame(height: 28)
-                        .background(option.value == selection ? Theme.raised : .clear, in: .capsule)
-                        .contentShape(.capsule)
+                        .background(option.value == selection ? Theme.raised : .clear, in: .rect(cornerRadius: Corner.mark))
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(option.value == selection ? .isSelected : [])
             }
         }
         .padding(3)
-        .background(Theme.card, in: .capsule)
-        .overlay { Capsule().strokeBorder(Theme.border) }
+        .background(Theme.card, in: .rect(cornerRadius: Corner.control))
+        .overlay { RoundedRectangle(cornerRadius: Corner.control).strokeBorder(Theme.border) }
     }
 }
 
@@ -188,8 +211,8 @@ struct Dropdown<Value: Hashable>: View {
             .foregroundStyle(Theme.text)
             .padding(.horizontal, 14)
             .frame(height: 32)
-            .overlay { Capsule().strokeBorder(Theme.border) }
-            .contentShape(.capsule)
+            .overlay { RoundedRectangle(cornerRadius: Corner.control).strokeBorder(Theme.border) }
+            .contentShape(.rect)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -210,9 +233,10 @@ struct SearchField: View {
                 .foregroundStyle(Theme.text)
         }
         .padding(.horizontal, 13)
-        .frame(width: 220, height: 34)
-        .background(Theme.card, in: .capsule)
-        .overlay { Capsule().strokeBorder(Theme.border) }
+        .frame(maxWidth: 220)
+        .frame(height: 34)
+        .background(Theme.card, in: .rect(cornerRadius: Corner.control))
+        .overlay { RoundedRectangle(cornerRadius: Corner.control).strokeBorder(Theme.border) }
     }
 }
 

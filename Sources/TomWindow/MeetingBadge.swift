@@ -94,7 +94,7 @@ private final class StopButton: NSButton {
         contentTintColor = .white
         wantsLayer = true
         layer?.backgroundColor = NSColor(white: 1, alpha: 0.14).cgColor
-        layer?.cornerRadius = 14
+        layer?.cornerRadius = Corner.control
         toolTip = "Stop recording and save the meeting"
         setAccessibilityLabel("Stop recording")
     }

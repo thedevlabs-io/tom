@@ -22,6 +22,8 @@
 	<string>15.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>© 2026 The Dev Labs</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Tom writes down what you say. Your voice stays on this Mac and isn’t saved.</string>
 	<key>NSAudioCaptureUsageDescription</key>

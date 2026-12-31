@@ -31,6 +31,13 @@ enum Theme {
     }
 }
 
+/// Small corners, as in the VS Code extensions of The Dev Labs.
+enum Corner {
+    static let card = 8.0
+    static let control = 6.0
+    static let mark = 4.0
+}
+
 /// The colour that the user chose. It marks what is active, such as a recording; buttons and text stay neutral. Views take
 /// it from their environment, so that they change with it.
 struct Accent {

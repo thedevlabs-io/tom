@@ -9,7 +9,7 @@ struct WelcomeView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
-                Logo(size: 72, color: options.accentColor)
+                Drawing(name: "logo", size: 72, color: options.accentColor)
                 Text("Say it, and Tom types it").font(Theme.sans(32, .semibold)).kerning(-1.1).foregroundStyle(Theme.text).padding(.top, 22)
                 Text("It works in every app. What you say never leaves this Mac.")
                     .font(Theme.sans(15)).foregroundStyle(Theme.muted).padding(.top, 8).padding(.bottom, 30)
@@ -26,6 +26,7 @@ struct WelcomeView: View {
                     .opacity(isReady ? 1 : 0.4)
                     .padding(.top, 30)
                 Text(hint).font(Theme.sans(12.5)).foregroundStyle(Theme.muted).padding(.top, 12)
+                BuiltBy().padding(.top, 34)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 52)

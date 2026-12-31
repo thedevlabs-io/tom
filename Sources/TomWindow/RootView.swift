@@ -33,7 +33,7 @@ struct RootView: View {
             Text(text)
                 .font(Theme.sans(13, .medium)).foregroundStyle(Theme.background)
                 .padding(.horizontal, 18).padding(.vertical, 11)
-                .background(Theme.text, in: .capsule)
+                .background(Theme.text, in: .rect(cornerRadius: Corner.card))
                 .padding(.horizontal, 24).padding(.bottom, 22)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
         }
@@ -57,7 +57,7 @@ private struct Sidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
-                Logo(size: 30, color: options.accentColor)
+                Drawing(name: "logo", size: 30, color: options.accentColor)
                 Text("Tom").font(Theme.sans(17, .semibold)).kerning(-0.3).foregroundStyle(Theme.text)
             }
             .padding(.leading, 8)
@@ -69,6 +69,7 @@ private struct Sidebar: View {
             }
             Spacer()
             hints
+            BuiltBy().padding(.top, 14).padding(.leading, 8)
         }
         .padding(.horizontal, 12)
         .padding(.top, 58)
@@ -138,7 +139,7 @@ private struct SidebarItem: View {
             }
             .padding(.horizontal, 10)
             .frame(height: 36)
-            .background(isSelected ? Theme.selected : isHovered.value ? Theme.raised.opacity(0.6) : .clear, in: .rect(cornerRadius: 9))
+            .background(isSelected ? Theme.selected : isHovered.value ? Theme.raised.opacity(0.6) : .clear, in: .rect(cornerRadius: Corner.control))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

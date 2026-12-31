@@ -44,8 +44,8 @@ struct LanguageRow: View {
         @Environment(\.accent) private var accent
 
         var body: some View {
-            Capsule().fill(Theme.raised).frame(width: 130, height: 6)
-                .overlay(alignment: .leading) { Capsule().fill(accent.fill).frame(width: max(6, 130 * progress)) }
+            RoundedRectangle(cornerRadius: 2).fill(Theme.raised).frame(width: 130, height: 6)
+                .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 2).fill(accent.fill).frame(width: max(6, 130 * progress)) }
                 .animation(.easeOut(duration: 0.2), value: progress)
         }
     }

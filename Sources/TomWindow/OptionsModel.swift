@@ -121,6 +121,22 @@ final class OptionsModel: ObservableObject {
         WindowModel.shared.dictations.load()
     }
 
+    var appearance: Appearance {
+        get { settings.appearance }
+        set {
+            change { settings.appearance = newValue }
+            useAppearance()
+        }
+    }
+
+    func useAppearance() {
+        NSApp.appearance = switch settings.appearance {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
+    }
+
     var accentColor: AccentColor {
         get { settings.accentColor }
         set { change { settings.accentColor = newValue } }
@@ -130,7 +146,7 @@ final class OptionsModel: ObservableObject {
         get { settings.sidebarWidth }
         set {
             objectWillChange.send()
-            settings.sidebarWidth = min(max(newValue, 176), 340)
+            settings.sidebarWidth = min(max(newValue, 176), 300)
         }
     }
 

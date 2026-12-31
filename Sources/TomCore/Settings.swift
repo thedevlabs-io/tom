@@ -38,6 +38,11 @@ public struct Settings {
         nonmutating set { defaults.set(newValue, forKey: "isSetUp") }
     }
 
+    public var appearance: Appearance {
+        get { defaults.string(forKey: "appearance").flatMap(Appearance.init) ?? .system }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: "appearance") }
+    }
+
     public var badgePosition: BadgePosition {
         get { defaults.string(forKey: "badgePosition").flatMap(BadgePosition.init) ?? .topRight }
         nonmutating set { defaults.set(newValue.rawValue, forKey: "badgePosition") }
@@ -76,6 +81,13 @@ public struct Settings {
     }
 
     private func key(for action: ShortcutAction) -> String { "shortcut." + action.rawValue }
+}
+
+/// Whether the window is light or dark.
+public enum Appearance: String, CaseIterable, Sendable {
+    case system, light, dark
+
+    public var name: String { rawValue.capitalized }
 }
 
 /// Only for noticing changes, which needs properties with the names of the settings.

@@ -22,6 +22,10 @@ struct TomWindowApp: App {
 }
 
 final class WindowDelegate: NSObject, NSApplicationDelegate {
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        WindowModel.shared.options.useAppearance()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // The menu bar app has no Dock icon. The window has one for as long as it is open.
         NSApp.setActivationPolicy(.regular)

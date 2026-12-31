@@ -27,7 +27,10 @@ struct SettingsPane: View {
             }
             SectionTitle(text: "General")
             SettingGroup {
-                SettingRow(title: "Colour", detail: "For recordings, your choices, and Tom’s icon while it listens.") {
+                SettingRow(title: "Theme") {
+                    Choice(selection: $model.appearance, options: Appearance.allCases.map { ($0, $0.name) })
+                }
+                SettingRow(title: "Colour", detail: "Marks whatever is active.") {
                     ColorChoice(selection: $model.accentColor)
                 }
                 SettingRow(title: "Open Tom at login", problem: model.loginProblem) {

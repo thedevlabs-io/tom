@@ -13,7 +13,7 @@ cp "$(swift build -c release --show-bin-path)/Tom" build/Tom.new
 strip -x build/Tom.new
 mv build/Tom.new "$app/Contents/MacOS/Tom"
 cp Resources/Info.plist "$app/Contents/Info.plist"
-cp Resources/Tom.icns Resources/logo.svg Resources/Fonts/*.ttf Models/silero_vad.onnx LICENSE THIRD_PARTY_NOTICES.md \
+cp Resources/Tom.icns Resources/*.svg Resources/Fonts/*.ttf Models/silero_vad.onnx LICENSE THIRD_PARTY_NOTICES.md \
   "$app/Contents/Resources/"
 
 # The hardened runtime keeps other programs from putting their code into Tom and using its permissions.

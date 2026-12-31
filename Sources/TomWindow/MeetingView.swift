@@ -57,8 +57,8 @@ private struct Bubble: View {
             Text(paragraph.text)
                 .font(Theme.sans(14.5)).foregroundStyle(Theme.text).lineSpacing(4).textSelection(.enabled)
                 .padding(.horizontal, 16).padding(.vertical, 12)
-                .background(isYou ? Theme.raised : Theme.card, in: .rect(cornerRadius: 16))
-                .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Theme.border) }
+                .background(isYou ? Theme.raised : Theme.card, in: .rect(cornerRadius: Corner.card))
+                .overlay { RoundedRectangle(cornerRadius: Corner.card).strokeBorder(Theme.border) }
         }
         .frame(maxWidth: 540, alignment: isYou ? .trailing : .leading)
         .frame(maxWidth: .infinity, alignment: isYou ? .trailing : .leading)

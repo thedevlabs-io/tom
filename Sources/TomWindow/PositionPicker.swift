@@ -9,12 +9,12 @@ struct ColorChoice: View {
         HStack(spacing: 6) {
             ForEach(AccentColor.allCases, id: \.self) { option in
                 Button { selection = option } label: {
-                    Circle()
+                    RoundedRectangle(cornerRadius: Corner.mark)
                         .fill(Color(nsColor: NSColor(option.color)))
                         .frame(width: 18, height: 18)
                         .padding(4)
-                        .overlay { Circle().strokeBorder(option == selection ? Theme.text : .clear, lineWidth: 1.5) }
-                        .contentShape(.circle)
+                        .overlay { RoundedRectangle(cornerRadius: Corner.control).strokeBorder(option == selection ? Theme.text : .clear, lineWidth: 1.5) }
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .help(option.name)
@@ -37,8 +37,8 @@ struct PositionPicker: View {
         }
         .padding(3)
         .frame(width: 156, height: 96)
-        .background(Theme.background, in: .rect(cornerRadius: 11))
-        .overlay { RoundedRectangle(cornerRadius: 11).strokeBorder(Theme.border) }
+        .background(Theme.background, in: .rect(cornerRadius: Corner.control))
+        .overlay { RoundedRectangle(cornerRadius: Corner.control).strokeBorder(Theme.border) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Place of the recording badge")
     }
@@ -46,8 +46,8 @@ struct PositionPicker: View {
     private func spot(_ position: BadgePosition) -> some View {
         let isSelected = position == selection
         return Button { selection = position } label: {
-            Capsule()
-                .fill(isSelected ? accent.fill : Theme.raised)
+            RoundedRectangle(cornerRadius: 3)
+                .fill(isSelected ? accent.fill : Theme.border)
                 .frame(width: isSelected ? 32 : 24, height: 10)
                 .padding(8)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: position.isAtTop ? .top : .bottom)
