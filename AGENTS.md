@@ -2,33 +2,42 @@
 
 ## What this is
 
-TOM is a menu bar app for macOS that turns speech into text with
-[tinyasr](https://github.com/dkaraush/tinyasr). It writes English and Tanglish, and it writes Tamil in English
-letters. **Low memory use is the point of the app**, so measure before and after a change with `scripts/measure.sh`.
+TOM is a menu bar app for macOS that turns speech into text with [tinyasr](https://github.com/dkaraush/tinyasr). It takes
+dictations and writes down meetings, in English and Tanglish, with the Tamil in English letters. **Low memory use is the
+point of the app**, so measure before and after a change with `scripts/measure.sh`.
 
 ## How it works
 
-The same executable runs in three ways. `Sources/TOM/main.swift` picks one:
+The same executable runs in several ways, each in its own process. `Sources/TOM/main.swift` picks one:
 
-- **No arguments:** the menu bar app (`MenuBarApp.swift`). It never loads a model, opens the microphone or shows a
-  window.
-- **`--dictate en|ta`:** one dictation (`Dictation.swift`). It records until its standard input closes, pastes the
-  text and exits. It reports back with one `DictationEvent` per line on standard output.
-- **`--welcome`:** the message on first launch (`Welcome.swift`).
+- **No arguments:** the menu bar app (`MenuBarApp.swift`, `StatusItem.swift`). It is always running, so it never loads a
+  model, opens the microphone or shows a window.
+- **`--dictate en|ta`:** one dictation (`Dictation.swift`). It pastes the text, saves it and exits.
+- **`--meeting en|ta`:** one meeting (`MeetingRecording.swift`). It records the microphone and, through a Core Audio tap
+  (`SystemSound.swift`), everything the Mac plays. It saves each sentence as soon as it is recognised.
+- **`--window`:** the window (`Sources/TomWindow`). Closing it ends the process.
 
-Dictations have their own process because tinyasr keeps most of its memory after `tinyasr_free`. In a test, one
-process grew from 85 MB to 115 MB over ten dictations.
+The menu bar app starts the others and talks to them through their standard input and output, one line per message
+(`HelperEvent.swift`). Dictations and meetings stop when their input closes. Don't use distributed notifications for this:
+any app could then make TOM record.
+
+Recording has its own process because tinyasr keeps most of its memory after `tinyasr_free`. In a test, one process grew
+from 85 MB to 115 MB over ten dictations.
 
 `--file recording.wav en|ta` transcribes a 16 kHz mono recording and prints the text. It runs the same code as a live
 dictation, so use it to test without a microphone.
 
-`Sources/TomCore` has the logic that needs no Mac frameworks, and the unit tests cover it:
+`Sources/TomCore` has everything that can be tested without a microphone or a window:
 
-- `PieceCutter.swift` cuts long speech into pieces, between sentences if it can. tinyasr's memory grows with the length
-  of the audio it gets: a 52 second clip peaked at 218 MB whole and at 131 MB in pieces.
-- `Transcript.swift` joins the pieces into text.
+- `PieceRecogniser.swift` hears long speech in pieces, and `PieceCutter.swift` cuts them, between sentences if it can.
+  tinyasr's memory grows with the length of the audio it gets: a 52 second clip peaked at 218 MB whole and at 131 MB in
+  pieces.
+- `MeetingTrack.swift` gives the sentences of one side their times. `MeetingText.swift` puts both sides in order and
+  leaves out what the microphone picked up from the speakers.
+- `CallWatcher.swift` notices when a call ends.
 - `Tanglish.swift` writes Tamil in English letters. `KnownWords.swift` lists words with a fixed spelling, mostly
   English words that tinyasr writes in Tamil letters. `TamilSpelling.swift` spells the rest by sound.
+- `DictationHistory.swift` and `MeetingStore.swift` keep the text in `~/Library/Application Support/TOM`.
 
 ## Things to know
 
@@ -40,6 +49,10 @@ dictation, so use it to test without a microphone.
 - macOS ties permissions to the app's signature. Without `TOM_SIGN_IDENTITY`, every build loses them.
 - Since macOS 27.3, pressing ⌘V for the user needs System & App Protection Override. `CGPreflightPostEventAccess`
   keeps its first answer for as long as a process lives, so the dictation process asks, not the menu bar app.
+- Without permission to record system audio, macOS delivers silence and no error. `MeetingRecording` warns when other
+  apps play sound and it hears none.
+- SwiftUI's `@State` needs Xcode since macOS 27's SDK. The window uses `ObservableObject` instead, so that Apple's
+  Command Line Tools are enough.
 
 ## Commands
 
@@ -47,5 +60,6 @@ dictation, so use it to test without a microphone.
 scripts/build-engine.sh    # tinyasr, needs Rust
 scripts/fetch-models.sh    # speech models, 84 MB
 scripts/build-app.sh       # build/TOM.app
+scripts/package.sh         # dist/TOM-<version>.dmg
 swift test
 ```
