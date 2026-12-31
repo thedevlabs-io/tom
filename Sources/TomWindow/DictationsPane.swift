@@ -91,7 +91,7 @@ private struct DictationCard: View {
     private var isEdited: Bool { model.editedID == dictation.id }
 
     private func copy() {
-        Clipboard.copy(dictation.text)
+        Clipboard.copy(isEdited ? model.edit.draft ?? dictation.text : dictation.text)
         isCopied.value = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { isCopied.value = false }
     }

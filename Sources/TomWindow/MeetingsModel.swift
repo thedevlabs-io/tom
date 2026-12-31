@@ -85,11 +85,11 @@ final class MeetingsModel: ObservableObject {
     }
 
     func copyOpen() {
-        if let open { Clipboard.copy(plainText(of: open)) }
+        if edit.leave(), let open { Clipboard.copy(plainText(of: open)) }
     }
 
     func saveOpenAsFile() {
-        guard let open else { return }
+        guard edit.leave(), let open else { return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.plainText]
         panel.nameFieldStringValue = open.title.replacing("/", with: "-") + ".txt"

@@ -5,6 +5,8 @@ import TomCore
 enum OrdinaryWords {
     /// Words like "he" are in every second sentence. Replacing them everywhere would spoil most texts.
     private static let shortest = 4
+    /// A name in place of one of these only makes a text clearer.
+    private static let pronouns: Set = ["they", "them", "their", "this", "that", "these", "those", "someone", "everyone"]
 
     static func contains(_ text: String) -> Bool {
         let checker = NSSpellChecker.shared
@@ -17,7 +19,10 @@ enum OrdinaryWords {
     /// spoil other texts. A name in place of ordinary words is something that Tom misheard.
     static func explain(_ correction: Correction) -> Bool {
         guard contains(correction.mistake) else { return false }
-        if correction.mistake.count < shortest { return true }
+        let mistake = correction.mistake.lowercased()
+        if mistake.count < shortest || pronouns.contains(mistake) { return true }
+        // "Will" in place of every "will" would spoil most texts too.
+        if !mistake.contains(" "), mistake == correction.correction.lowercased() { return true }
         return contains(correction.correction) && !isMisheardName(correction)
     }
 

@@ -60,6 +60,7 @@ struct VocabularyTests {
     @Test(arguments: [
         ("I realise it midweed.", "I realise it midweek.", ["midweed > midweek"]),
         ("Ask car thick about the post bugs.", "Ask Karthik about the Postbox.", ["car thick > Karthik", "post bugs > Postbox"]),
+        ("We use see sharp with dot net and “post bugs”.", "We use C# with .NET and “Postbox”.", ["see sharp > C#", "dot net > .NET", "post bugs > Postbox"]),
         ("We are ready", "We are nearly ready.", []), ("We are really ready.", "We are ready.", []), ("Same words.", "Same words!", []),
         ("It was all wrong from the start.", "Please call me back after lunch.", []),
     ])

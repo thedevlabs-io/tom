@@ -24,7 +24,14 @@ struct EditableText: View {
                 }
             }
             .onAppear { isFocused = true }
+            .onChange(of: isFocused) { if isFocused { DispatchQueue.main.async(execute: putCursorAtEnd) } }
         }
+    }
+
+    /// macOS selects the whole text, and the first key would replace it.
+    private func putCursorAtEnd() {
+        guard let field = NSApp.keyWindow?.firstResponder as? NSTextView else { return }
+        if field.selectedRange().length == field.string.utf16.count { field.moveToEndOfDocument(nil) }
     }
 
     static func plain(_ text: String) -> some View {
@@ -75,6 +82,7 @@ final class TextEdit: ObservableObject {
     }
 
     func finish() {
+        takeLastWord()
         guard let text = draft?.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
         guard text != original else { return cancel() }
         guard save(text) else { return }
@@ -86,19 +94,27 @@ final class TextEdit: ObservableObject {
     /// Saves what the user typed before something else takes its place. Returns whether nothing is open any more. An empty
     /// text would delete the original, and that takes a click on Save.
     func leave() -> Bool {
+        takeLastWord()
         if draft?.allSatisfy(\.isWhitespace) == true { cancel() } else { finish() }
         return draft == nil
     }
 
+    /// An input method may still be composing a word. It hands that over when the text field gives up the focus.
+    private func takeLastWord() {
+        if draft != nil { NSApp.keyWindow?.makeFirstResponder(nil) }
+    }
+
     /// The last offers stay, because the user may go straight on to the next text. If they corrected a correction, the offer
-    /// follows.
+    /// follows. For each mistake, the newest answer counts.
     private func updateOffers(with changes: [Correction]) {
-        let last = corrections.compactMap { offer in
-            guard !changes.contains(where: { $0.mistake == offer.mistake }) else { return nil as Correction? }
+        let last = corrections.map { offer in
             guard let change = changes.first(where: { $0.mistake == offer.correction }) else { return offer }
             return Correction(mistake: offer.mistake, correction: change.correction, startsSentence: change.startsSentence)
         }
-        let offers = (changes + last).filter { $0.mistake != $0.correction && !OrdinaryWords.explain($0) }
+        var mistakes: Set<String> = []
+        let offers = (changes + last).filter { offer in
+            mistakes.insert(offer.mistake.lowercased()).inserted && offer.mistake != offer.correction && !OrdinaryWords.explain(offer)
+        }
         corrections = Array(offers.prefix(Self.mostOffers))
     }
 

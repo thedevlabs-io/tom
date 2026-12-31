@@ -56,13 +56,16 @@ public struct Correction: Equatable, Sendable {
         return places
     }
 
-    /// Without the punctuation around them.
+    private static let quotesAndBrackets = "\"'“”‘’„«»()[]{}–—…", endings = quotesAndBrackets + ".,;:!?"
+
+    /// Without the punctuation around them. Other signs belong to the word, as in "C#" and ".NET".
     private static func words(in text: String) -> [(text: String, startsSentence: Bool)] {
         var startsSentence = true
         return text.split(whereSeparator: \.isWhitespace).compactMap { part in
             defer { startsSentence = part.contains { ".?!".contains($0) } && part.last?.isLetter == false }
-            let word = part.trimmingCharacters(in: .punctuationCharacters)
-            return word.isEmpty ? nil : (word, startsSentence)
+            var word = part.drop(while: quotesAndBrackets.contains)
+            while let last = word.last, endings.contains(last) { word.removeLast() }
+            return word.contains { $0.isLetter || $0.isNumber } ? (String(word), startsSentence) : nil
         }
     }
 }
