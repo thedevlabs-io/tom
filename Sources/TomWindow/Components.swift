@@ -109,7 +109,7 @@ struct QuietButton: ButtonStyle {
             .foregroundStyle(Theme.text)
             .fixedSize()
             .padding(.horizontal, 14)
-            .frame(height: 32)
+            .frame(height: 34)
             .background(configuration.isPressed ? Theme.raised : .clear, in: .rect(cornerRadius: Corner.control))
             .overlay { RoundedRectangle(cornerRadius: Corner.control).strokeBorder(Theme.border) }
             .contentShape(.rect)

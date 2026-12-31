@@ -12,7 +12,7 @@ struct EditableText: View {
             Text(text).font(Theme.sans(14.5)).foregroundStyle(Theme.text).lineSpacing(4).textSelection(.enabled)
         } else {
             VStack(alignment: .leading, spacing: 12) {
-                TextField("Text", text: Binding(get: { edit.draft ?? "" }, set: { edit.draft = $0 }), axis: .vertical)
+                TextField("Text", text: Binding(get: { edit.draft ?? "" }, set: edit.type), axis: .vertical)
                     .textFieldStyle(.plain).labelsHidden()
                     .font(Theme.sans(14.5)).foregroundStyle(Theme.text).lineSpacing(4)
                     .focused($isFocused)
@@ -60,6 +60,11 @@ final class TextEdit: ObservableObject {
         self.save = save
         corrections = []
         draft = text
+    }
+
+    /// The text field hands over its text once more while it closes, which must not open it again.
+    func type(_ text: String) {
+        if draft != nil { draft = text }
     }
 
     func finish() {

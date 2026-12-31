@@ -24,12 +24,12 @@ struct VocabularyPane: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .bottom, spacing: 10) {
                 field("Word or name", prompt: "OpenBoard", text: $model.text)
-                field("What Tom writes instead", prompt: "open board, open bored", text: $model.mistakes)
+                field("Mistakes", prompt: "open board, open bored", text: $model.mistakes)
                 Button(model.changing == nil ? "Add" : "Save", action: model.submit)
                     .buttonStyle(FilledButton()).disabled(!model.canSubmit).opacity(model.canSubmit ? 1 : 0.4)
                 if model.changing != nil { Button("Cancel", action: model.clearForm).buttonStyle(QuietButton()) }
             }
-            Text("Tom writes your word in place of its mistakes. Separate several mistakes with commas. In English, Tom also listens for the word, so you can leave the second field empty.")
+            Text("Tom writes the word in place of its mistakes. Separate several mistakes with commas. In English, Tom also listens for the word, so you can leave the mistakes empty.")
                 .font(Theme.sans(12.5)).foregroundStyle(Theme.muted).lineSpacing(3)
         }
         .onSubmit(model.submit)

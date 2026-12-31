@@ -33,7 +33,9 @@ struct Page<Header: View, Content: View>: View {
             if ends.value.isFarFromTop { jump("Scroll to the top", "arrow.up", .top) }
             if ends.value.isFarFromBottom { jump("Scroll to the bottom", "arrow.down", .bottom) }
         }
-        .padding(16)
+        // Inside the margin, so that they never cover the text.
+        .padding(.trailing, 3)
+        .padding(.bottom, 16)
         .animation(.easeOut(duration: 0.15), value: ends.value)
     }
 
