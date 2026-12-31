@@ -12,10 +12,15 @@ The same executable runs in several ways, each in its own process. `Sources/Tom/
 
 - **No arguments:** the menu bar app (`MenuBarApp.swift`, `StatusItem.swift`). It is always running, so it never loads a
   model, opens the microphone or shows a window.
-- **`--dictate en|ta`:** one dictation (`Dictation.swift`). It pastes the text, saves it and exits.
+- **`--dictate en|ta`:** one dictation (`Dictation.swift`). It pastes the text, saves it and exits. `--beside-meeting`
+  leaves room for the badge of the meeting.
 - **`--meeting en|ta`:** one meeting (`MeetingRecording.swift`). It records the microphone and, through a Core Audio tap
   (`SystemSound.swift`), everything the Mac plays. It saves each sentence as soon as it is recognised.
 - **`--window`:** the window (`Sources/TomWindow`). Closing it ends the process.
+
+Dictations and meetings show a small badge (`DictationBadge.swift`, `MeetingBadge.swift`), which needs a running
+`NSApplication`. The badge must never take the focus, or the text is pasted into nothing. The window changes the settings in
+its own process, so the badge and the menu bar icon watch for that (`Settings.whenLookChanges`).
 
 The menu bar app starts the others and talks to them through their standard input and output, one line per message
 (`HelperEvent.swift`). Dictations and meetings stop when their input closes. Don't use distributed notifications for this:
@@ -47,15 +52,21 @@ dictation, so use it to test without a microphone.
 
 ## Look
 
-The window has the look of The Dev Labs, like the VS Code extensions: the colours and the Geist typeface are in
-`Theme.swift`, the building blocks in `Components.swift`. Don't use standard forms and lists. The logo is
-`Resources/logo.svg`; `scripts/draw-icon.swift` makes the app icon from it, and `MenuBarGlyph.swift` draws it for the menu
-bar.
+The window has the look of The Dev Labs, like the VS Code extensions: the colours, the corners and the Geist typeface are in
+`Theme.swift`, the building blocks in `Components.swift`. Don't use standard forms and lists.
+
+- The user chooses the accent colour. It only marks what is active, so buttons and text stay neutral. Views take it from
+  their environment (`@Environment(\.accent)`).
+- The logo is `Resources/logo.svg`. `scripts/draw-icon.swift` makes the app icon from it, and `MenuBarGlyph.swift` draws it
+  for the menu bar. The window replaces its orange with the chosen colour.
+- `Resources/thedevlabs.svg` is the mark of The Dev Labs, a copy of `src/app/icon.svg` in their website. Its colour stays.
 
 ## Things to know
 
 - A shortcut can be one modifier key. macOS tells apps about those without a permission, but not about other keys, so
   `ModifierKeys.swift` counts other key presses to notice that ⌘ was part of ⌘C. All other shortcuts are Carbon hot keys.
+- Don't animate the badge. Any animation makes macOS redraw the screen without a pause, and during a meeting that took a
+  quarter of a processor core. It changes in steps instead (`withoutAnimation`).
 - tinyasr takes one language per recording, which is why each language has its own shortcut.
 - tinyasr sometimes finds no words in clear speech, mostly Tamil. `Recogniser.swift` then tries a simpler search.
 - The dictated text stays on the clipboard. Putting the old contents back lost text when a paste failed, and copying a

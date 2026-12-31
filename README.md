@@ -5,8 +5,10 @@
 Tom types what you say on your Mac, and writes down your meetings. It works in English and Tanglish, with the Tamil in
 English letters: "Naalaikku client call irukku."
 
-What you say stays on your Mac. Tom keeps the text, not the sound, and only goes online to download a language. The speech
-recognition is [tinyasr](https://github.com/dkaraush/tinyasr).
+What you say stays on your Mac. Tom keeps the text, not the sound, and only goes online to download a language.
+
+Tom is built by [The Dev Labs](https://www.thedevlabs.io). Its speech recognition is
+[tinyasr](https://github.com/dkaraush/tinyasr).
 
 ## Install it
 
@@ -23,8 +25,8 @@ When Tom opens for the first time, choose your languages. Tom downloads them fro
 - Hold the **right ⌥** and speak English.
 - Hold the **right ⌘** and speak Tanglish.
 
-A pill at the bottom of the screen moves with your voice while Tom is listening. When you let go, the text replaces what is on the clipboard,
-and you press ⌘V to paste it. A dictation can be up to five minutes long.
+A small badge at the top right of the screen moves with your voice while Tom is listening. When you let go, the text
+replaces what is on the clipboard, and you press ⌘V to paste it. A dictation can be up to five minutes long.
 
 Tom can press ⌘V for you. Turn that on in its settings, then allow Tom under System & App Protection Override, which is
 called Accessibility before macOS 27. [Apple warns](https://support.apple.com/en-us/149699) that an app with this
@@ -32,19 +34,27 @@ permission can control your Mac. Tom uses it only to press ⌘V, and works witho
 
 ## Record a meeting
 
-Click **Record Meeting** in the menu or the window. You can also give it a shortcut. Tom writes down your microphone as "You" and
-everything your Mac plays as "Others", so it works with Teams, Google Meet, Zoom and any other app. It can't tell the
-others apart.
+Click **Record Meeting** in the menu or the window. You can also give it a shortcut. Tom writes down your microphone as
+"You" and everything your Mac plays as "Others", so it works with Teams, Google Meet, Zoom and any other app. It can't tell
+the others apart.
 
-Click again to stop. Tom also stops by itself about 30 seconds after the call ends, and after 10 minutes without a word. While it records, it writes down
-other sounds that your Mac plays too, such as a video.
+The badge stays on the screen while Tom records. Drag it away if it covers something. The settings can add the time and a
+stop button to it.
+
+Click **Stop Recording** when you are done. Tom also stops by itself about 30 seconds after the call ends, and after
+10 minutes without a word. While it records, it writes down other sounds that your Mac plays too, such as a video.
 
 Tell the others that you're recording. In some places the law requires it.
 
 ## The window
 
-Click **Open Tom** in the menu to find your dictations and meetings, change the shortcuts, download or remove languages, and
-choose a microphone and how long dictations are kept. One key is enough for a shortcut, such as the right ⌥, fn or F5. They are kept for 30 days unless you change that. Meetings stay until you delete them.
+Click **Open Tom** in the menu to:
+
+- find your dictations and meetings. Tom keeps dictations for 30 days unless you change that, and meetings until you delete
+  them.
+- change the shortcuts. One key is enough, such as the right ⌥, fn or F5.
+- download or remove languages, and choose a microphone.
+- choose where the badge appears, a light or dark theme, and a colour.
 
 ## Memory
 
@@ -53,14 +63,14 @@ that memory back when they end.
 
 | | Memory |
 |---|---|
-| Waiting for a shortcut | 15 MB |
-| A 4 second dictation, at its peak | 82 MB more |
-| A 1 minute dictation, at its peak | 131 MB more |
-| A meeting | 119 to 171 MB more |
-| The open window | 34 MB more |
+| Waiting for a shortcut | 15 MB, or 25 MB once its menu has been open |
+| A dictation of 4 seconds, at its peak | 82 to 94 MB more |
+| A dictation of 1 minute, at its peak | 122 to 135 MB more |
+| A meeting | 140 to 187 MB more |
+| The open window | 28 MB more |
 
-Measured on an M4 Pro with macOS 27.3. The dictations and the meeting came from recordings, so the microphone's share is
-missing.
+Measured on an M4 Pro with macOS 27.3. The badge was on the screen, but the speech came from recordings, so the microphone's
+share is missing.
 
 ## Accuracy
 

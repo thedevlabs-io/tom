@@ -1,6 +1,7 @@
 How to open Tom
 
 Tom turns what you say into text on your Mac, in English and Tanglish. It can also write down your meetings.
+It is built by The Dev Labs: www.thedevlabs.io
 You need a Mac with Apple silicon (M1 or later) and macOS 15 or later.
 
 
@@ -18,6 +19,7 @@ You need a Mac with Apple silicon (M1 or later) and macOS 15 or later.
 To dictate
 
 Hold the Option key on the right of your keyboard and speak English, or the right Command key for Tanglish.
+A small badge at the top right of the screen shows that Tom is listening.
 Let go, then press Command + V where you want the text. You can choose other keys in Tom.
 
 To record a meeting
