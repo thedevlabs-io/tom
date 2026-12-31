@@ -1,0 +1,83 @@
+import AppKit
+import TomCore
+import UniformTypeIdentifiers
+
+final class MeetingsModel: ObservableObject {
+    @Published private(set) var meetings: [Meeting] = []
+    @Published private(set) var recordingID: Meeting.ID?
+    @Published private(set) var paragraphs: [MeetingParagraph] = []
+    @Published private(set) var problem: String?
+    @Published var open: Meeting? { didSet { if open?.id != oldValue?.id { loadParagraphs() } } }
+    @Published var isConfirmingDelete = false
+    @Published var language: Language { didSet { settings.meetingLanguage = language } }
+
+    private let store: MeetingStore
+    private let settings: Settings
+
+    init(store: MeetingStore = .standard, settings: Settings = Settings()) {
+        self.store = store
+        self.settings = settings
+        language = settings.meetingLanguage
+        load()
+    }
+
+    var isRecording: Bool { recordingID != nil }
+
+    func load() {
+        attempt {
+            meetings = try store.all()
+            recordingID = meetings.first { store.isRecording($0.id) }?.id
+            if let id = open?.id, !meetings.contains(where: { $0.id == id }) { open = nil }
+        }
+        loadParagraphs()
+    }
+
+    func startOrStop() {
+        settings.synchronise()
+        MenuBarLink.send(.startOrStopMeeting)
+    }
+
+    func rename(_ title: String) {
+        guard var meeting = open, !title.isEmpty, title != meeting.title else { return }
+        meeting.title = title
+        open = meeting
+        attempt {
+            try store.save(meeting)
+            meetings = try store.all()
+        }
+    }
+
+    func deleteOpen() {
+        guard let id = open?.id else { return }
+        attempt { try store.delete(id) }
+        open = nil
+        load()
+    }
+
+    func copyOpen() {
+        if let open { Clipboard.copy(MeetingText.plainText(of: open, paragraphs)) }
+    }
+
+    func saveOpenAsFile() {
+        guard let open else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.plainText]
+        panel.nameFieldStringValue = open.title.replacing("/", with: "-") + ".txt"
+        guard panel.runModal() == .OK, let file = panel.url else { return }
+        attempt { try Data(MeetingText.plainText(of: open, paragraphs).utf8).write(to: file) }
+    }
+
+    private func loadParagraphs() {
+        guard let open else { return paragraphs = [] }
+        attempt { paragraphs = MeetingText.paragraphs(from: try store.lines(of: open.id), in: open.language) }
+    }
+
+    private func attempt(_ work: () throws -> Void) {
+        do {
+            try work()
+            problem = nil
+        } catch {
+            problem = error.localizedDescription
+        }
+    }
+}

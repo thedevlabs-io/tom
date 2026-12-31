@@ -1,0 +1,53 @@
+import Foundation
+import TomCore
+
+final class DictationsModel: ObservableObject {
+    struct Day: Identifiable {
+        let id: Date
+        let dictations: [SavedDictation]
+    }
+
+    @Published var search = ""
+    @Published var isConfirmingDeleteAll = false
+    @Published private(set) var problem: String?
+    @Published private var dictations: [SavedDictation] = []
+
+    private let history: DictationHistory
+
+    init(history: DictationHistory = .standard) {
+        self.history = history
+        attempt { try history.deleteOld(keeping: Settings().historyLength) }
+    }
+
+    var isEmpty: Bool { dictations.isEmpty }
+
+    /// Newest first.
+    var days: [Day] {
+        let found = search.isEmpty ? dictations : dictations.filter { $0.text.localizedStandardContains(search) }
+        return Dictionary(grouping: found) { Calendar.current.startOfDay(for: $0.date) }
+            .map { Day(id: $0.key, dictations: $0.value) }
+            .sorted { $0.id > $1.id }
+    }
+
+    func load() {
+        attempt {}
+    }
+
+    func delete(_ dictation: SavedDictation) {
+        attempt { try history.delete(dictation.id) }
+    }
+
+    func deleteAll() {
+        attempt { try history.deleteAll() }
+    }
+
+    private func attempt(_ change: () throws -> Void) {
+        do {
+            try change()
+            dictations = try history.all()
+            problem = nil
+        } catch {
+            problem = "TOM can’t open your dictations: \(error.localizedDescription)"
+        }
+    }
+}
