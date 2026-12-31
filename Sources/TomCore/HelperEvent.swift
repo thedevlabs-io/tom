@@ -2,6 +2,8 @@
 public enum HelperEvent: Equatable {
     case listening
     case askingForMicrophone
+    /// The user has just allowed it, but the key that started the dictation was let go long ago.
+    case microphoneAllowed
     case microphoneOff
     case problem(String)
 
@@ -18,7 +20,8 @@ public enum HelperEvent: Equatable {
     case meetingWentQuiet
 
     private static let withoutDetails: [(line: String, event: HelperEvent)] = [
-        ("listening", .listening), ("asking for microphone", .askingForMicrophone), ("microphone off", .microphoneOff),
+        ("listening", .listening), ("asking for microphone", .askingForMicrophone),
+        ("microphone allowed", .microphoneAllowed), ("microphone off", .microphoneOff),
         ("pasted", .pasted), ("copied", .copied), ("nothing heard", .nothingHeard),
         ("meeting changed", .meetingChanged), ("others not heard", .othersNotHeard),
         ("meeting saved", .meetingSaved), ("call ended", .callEnded), ("meeting went quiet", .meetingWentQuiet),
@@ -29,7 +32,7 @@ public enum HelperEvent: Equatable {
     /// Whether the dictation or meeting is over.
     public var isFinal: Bool {
         switch self {
-        case .listening, .meetingChanged, .othersNotHeard, .warning: false
+        case .listening, .askingForMicrophone, .meetingChanged, .othersNotHeard, .warning: false
         default: true
         }
     }
@@ -58,6 +61,7 @@ public enum HelperEvent: Equatable {
 /// What the window asks the menu bar app to do.
 public enum WindowRequest: String, Sendable {
     case startOrStopMeeting
+    /// Shortcuts, or the languages that they are for, have changed.
     case useNewShortcuts
     /// The user is picking a shortcut, so the current ones must not react.
     case pauseShortcuts

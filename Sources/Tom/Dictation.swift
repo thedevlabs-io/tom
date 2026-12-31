@@ -9,7 +9,7 @@ final class Dictation {
     private static let extraRecording = 0.15
     private static let longestWaitForSound = 3.0
     /// The microphone must not stay on if macOS never reports that the shortcut was let go.
-    private static let longestDictation = 300.0
+    static let longest = 300.0
 
     private let language: Language
     private let settings = Settings()
@@ -49,7 +49,7 @@ final class Dictation {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.longestWaitForSound) { [unowned self] in
             if !isListening { Helper.end(.problem("The microphone isn’t sending any sound.")) }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.longestDictation) { [unowned self] in finish() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.longest) { [unowned self] in finish() }
         Helper.whenAskedToStop {
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.extraRecording) { self.finish() }
         }

@@ -38,7 +38,8 @@ final class Microphone {
         )
         try check(AudioQueueNewInput(&format, receiveSound, context, nil, nil, 0, &queue))
         guard let queue else { return }
-        try usePreferredDevice(with: queue)
+        usesPreferredDevice = false
+        let isPreferred = try choosePreferredDevice(for: queue)
 
         for _ in 0..<Self.bufferCount {
             var buffer: AudioQueueBufferRef?
@@ -47,6 +48,7 @@ final class Microphone {
         }
         try check(AudioQueueAddPropertyListener(queue, kAudioQueueProperty_IsRunning, noticeStop, context))
         try check(AudioQueueStart(queue, nil))
+        usesPreferredDevice = isPreferred
     }
 
     /// Whether the microphone that the user chose is back after another one took over.
@@ -54,16 +56,16 @@ final class Microphone {
         !usesPreferredDevice && preferredDevice != nil && InputDevice.all.contains { $0.id == preferredDevice }
     }
 
-    private func usePreferredDevice(with queue: AudioQueueRef) throws {
-        let devices = InputDevice.all
-        let device = devices.first { $0.id == preferredDevice }
-        usesPreferredDevice = device != nil
+    /// Returns whether the preferred microphone is connected.
+    private func choosePreferredDevice(for queue: AudioQueueRef) throws -> Bool {
+        let device = InputDevice.all.first { $0.id == preferredDevice }
         name = device?.name ?? Self.defaultDeviceName
-        guard let preferredDevice, device != nil else { return }
+        guard let preferredDevice, device != nil else { return false }
         try withUnsafePointer(to: preferredDevice as CFString) { id in
             let size = UInt32(MemoryLayout<CFString>.size)
             try check(AudioQueueSetProperty(queue, kAudioQueueProperty_CurrentDevice, id, size))
         }
+        return true
     }
 
     func stop() {

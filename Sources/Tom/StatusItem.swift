@@ -50,7 +50,8 @@ final class StatusItem: NSObject, NSMenuDelegate {
         addAction(isRecordingMeeting ? "Stop Recording Meeting" : record, #selector(startOrStopMeeting), to: menu)
         menu.addItem(.separator())
         for action in ShortcutAction.allCases {
-            guard let language = action.language, let shortcut = settings.shortcut(for: action) else { continue }
+            guard let language = action.language, SpeechModel.of(language).isInstalled, let shortcut = settings.shortcut(for: action)
+            else { continue }
             let verb = settings.holdsToTalk ? "Hold" : "Press"
             menu.addItem(withTitle: "\(verb) \(shortcut.name) for \(language.name)", action: nil, keyEquivalent: "")
         }

@@ -29,6 +29,11 @@ struct MeetingTests {
         #expect(paragraphs.map(\.speaker) == [.others, .you])
     }
 
+    @Test func keepsAQuickReply() {
+        let paragraphs = MeetingText.paragraphs(from: [line(.others, 0, 2, "Yes or no?"), line(.you, 2.1, 2.6, "No.")], in: .english)
+        #expect(paragraphs.map(\.text) == ["Yes or no?", "No."])
+    }
+
     @Test func leavesOutAShortEcho() {
         let paragraphs = MeetingText.paragraphs(from: [line(.others, 0, 1, "Okay, thanks."), line(.you, 0.1, 1.1, "Okay thanks.")], in: .english)
         #expect(paragraphs.map(\.speaker) == [.others])

@@ -25,7 +25,7 @@ enum Helper {
             report(.askingForMicrophone)
             AVAudioApplication.requestRecordPermission { isAllowed in
                 guard isAllowed else { end(.microphoneOff) }
-                guard startsAfterAsking else { _exit(0) }
+                guard startsAfterAsking else { end(.microphoneAllowed) }
                 DispatchQueue.main.async { work = start() }
             }
         default:
@@ -37,9 +37,17 @@ enum Helper {
 
     /// Only Tom itself may start a recording. Otherwise any other program could use the microphone through Tom.
     static func requireStartedByTom() {
+        guard path(of: getppid()) == path(of: getpid()) else {
+            report(.problem("Tom was moved or updated while it was open. Quit it and open it again."))
+            exit(77)
+        }
+    }
+
+    /// As the kernel knows it. Other ways to ask can write the same path differently, such as without its /private.
+    private static func path(of process: pid_t) -> String {
         var path = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
-        proc_pidpath(getppid(), &path, UInt32(path.count))
-        guard String(cString: path) == Bundle.main.executableURL?.resolvingSymlinksInPath().path else { exit(77) }
+        proc_pidpath(process, &path, UInt32(path.count))
+        return String(cString: path)
     }
 
     /// Calls back on the main queue.

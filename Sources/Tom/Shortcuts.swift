@@ -5,6 +5,8 @@ import TomCore
 final class Shortcuts {
     var onPress: (ShortcutAction) -> Void = { _ in }
     var onRelease: (ShortcutAction) -> Void = { _ in }
+    /// Whether the user holds the key for as long as the action lasts, instead of tapping it.
+    var isHeld: (ShortcutAction) -> Bool = { _ in true }
     /// The key turned out to be part of something else, such as ⌘C.
     var onCancel: (ShortcutAction) -> Void = { _ in }
 
@@ -19,6 +21,7 @@ final class Shortcuts {
             GetApplicationEventTarget(), handleShortcut, kinds.count, kinds,
             Unmanaged.passUnretained(self).toOpaque(), nil
         )
+        modifierKeys.isHeld = { [unowned self] in isHeld($0) }
         modifierKeys.onPress = { [unowned self] in onPress($0) }
         modifierKeys.onRelease = { [unowned self] in onRelease($0) }
         modifierKeys.onCancel = { [unowned self] in onCancel($0) }

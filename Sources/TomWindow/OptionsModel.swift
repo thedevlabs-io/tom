@@ -19,7 +19,7 @@ final class OptionsModel: ObservableObject {
     private let history = DictationHistory.standard
     private var keyMonitor: Any?
     private var badgePreview: MeetingBadge?
-    /// A modifier key that is down, and may turn out to be the whole shortcut.
+    /// A modifier key that was pressed alone, and may turn out to be the whole shortcut.
     private var modifierKey: UInt16?
 
     init(settings: Settings = Settings()) {
@@ -27,6 +27,10 @@ final class OptionsModel: ObservableObject {
         // The user may come back from System Settings.
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) {
             [weak self] _ in self?.microphoneAccess = AVAudioApplication.shared.recordPermission
+        }
+        // Otherwise the shortcuts would stay off while the user is in another app.
+        NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) {
+            [weak self] _ in self?.stopPicking()
         }
     }
 
@@ -40,15 +44,16 @@ final class OptionsModel: ObservableObject {
         shortcutProblem = nil
         MenuBarLink.send(.pauseShortcuts)
         modifierKey = nil
+        var modifiers = ModifiersDown()
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [unowned self] event in
             if event.type == .keyDown {
                 modifierKey = nil
                 pick(Shortcut(event), for: action)
-            } else if modifierKey == event.keyCode {
-                pick(Shortcut(key: UInt32(event.keyCode), modifiers: 0), for: action)
-            } else {
-                modifierKey = event.keyCode
+                return nil
             }
+            let isAlone = modifiers.pressesAlone(event.keyCode, event.modifierFlags)
+            if modifierKey == event.keyCode { pick(Shortcut(key: UInt32(event.keyCode), modifiers: 0), for: action) }
+            modifierKey = isAlone ? event.keyCode : nil
             return nil
         }
     }

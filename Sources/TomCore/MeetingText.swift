@@ -63,10 +63,10 @@ public enum MeetingText {
         first.start - timingError < second.end && first.end + timingError > second.start
     }
 
-    /// An echo comes while the others speak. A reply that repeats their words comes after.
+    /// An echo comes while the others speak. A reply that repeats their words comes after, sometimes at once.
     private static func isCovered(_ line: MeetingLine, by others: [MeetingLine]) -> Bool {
         let covered = others.reduce(0.0) { sum, other in
-            sum + max(0, min(line.end, other.end + timingError) - max(line.start, other.start - timingError))
+            sum + max(0, min(line.end, other.end) - max(line.start, other.start - timingError))
         }
         return covered >= 0.6 * max(line.end - line.start, 0.1)
     }

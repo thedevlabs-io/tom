@@ -19,6 +19,7 @@ final class MeetingRecording: NSObject, NSApplicationDelegate {
     private var callWatcher = CallWatcher()
     private var hasHeardMicrophone = false
     private var hasLostMicrophone = false
+    private var hasWarnedAboutMicrophone = false
     private var othersPlayingFor = 0.0
     private var lastWords = 0.0
     private var isFinishing = false
@@ -108,8 +109,11 @@ final class MeetingRecording: NSObject, NSApplicationDelegate {
 
     /// Lines that were already saved stay, whatever goes wrong.
     private func attempt(_ work: @escaping () throws -> Void) {
-        recognition.async {
-            do { try work() } catch { Helper.end(.problem(error.localizedDescription)) }
+        recognition.async { [self] in
+            do { try work() } catch {
+                if !hasLines { try? store.delete(meeting.id) }
+                Helper.end(.problem(error.localizedDescription))
+            }
         }
     }
 
@@ -129,9 +133,15 @@ final class MeetingRecording: NSObject, NSApplicationDelegate {
 
     private func checkMicrophone() {
         if hasLostMicrophone || microphone.shouldReturnToPreferred {
-            guard (try? microphone.start()) != nil else { return }
-            hasLostMicrophone = false
-            Helper.report(.warning("Tom now hears you through “\(microphone.name)”."))
+            do {
+                try microphone.start()
+                (hasLostMicrophone, hasWarnedAboutMicrophone) = (false, false)
+                Helper.report(.warning("Tom now hears you through “\(microphone.name)”."))
+            } catch {
+                hasLostMicrophone = true
+                if !hasWarnedAboutMicrophone { Helper.report(.warning("Tom can’t hear you any more. It keeps trying to find a microphone.")) }
+                hasWarnedAboutMicrophone = true
+            }
         } else if !hasHeardMicrophone, secondsSinceStart < 2 * Self.checkInterval {
             Helper.report(.warning("“\(microphone.name)” isn’t sending any sound."))
         }

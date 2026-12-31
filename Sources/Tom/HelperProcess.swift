@@ -43,6 +43,7 @@ final class HelperProcess {
     }
 
     func cancel() {
+        onLine = { _ in }
         isExpectedToEnd = true
         process.terminate()
     }

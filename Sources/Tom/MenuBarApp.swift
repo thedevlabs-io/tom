@@ -15,7 +15,10 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
     private let settings = Settings()
     private let shortcuts = Shortcuts()
     private lazy var status = StatusItem(settings: settings)
-    private var dictation: (process: HelperProcess, action: ShortcutAction, start: Date)?
+    private var dictation: (process: HelperProcess, action: ShortcutAction, start: Date)? {
+        didSet { if dictation == nil, mustRegisterShortcuts { registerShortcuts() } }
+    }
+    private var mustRegisterShortcuts = false
     private var meeting: HelperProcess?
     private var window: HelperProcess?
     private var lastOwnStop: [ShortcutAction: Date] = [:]
@@ -32,6 +35,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
         status.onOpenWindow = { [unowned self] in openWindow() }
         status.onStartOrStopMeeting = { [unowned self] in startOrStopMeeting() }
         status.onAskToPaste = { [unowned self] in askToPaste() }
+        shortcuts.isHeld = { [settings] in $0.language != nil && settings.holdsToTalk }
         shortcuts.onPress = { [unowned self] in press($0) }
         shortcuts.onRelease = { [unowned self] in release($0) }
         shortcuts.onCancel = { [unowned self] in cancelDictation($0) }
@@ -53,9 +57,18 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
     // MARK: - Shortcuts
 
     private func registerShortcuts() {
+        // Doing it now would miss that the key of the dictation is let go.
+        mustRegisterShortcuts = dictation != nil
+        guard !mustRegisterShortcuts else { return }
         settings.synchronise()
-        let refused = shortcuts.register(settings.shortcut).map(\.name)
+        let refused = shortcuts.register(usableShortcut).map(\.name)
         if !refused.isEmpty { notify("macOS didn’t accept the shortcut \(refused.joined(separator: " or ")).") }
+    }
+
+    /// The key of a language that isn't downloaded stays free. People press the right ⌘ for other reasons too.
+    private func usableShortcut(for action: ShortcutAction) -> Shortcut? {
+        if let language = action.language, !SpeechModel.of(language).isInstalled { return nil }
+        return settings.shortcut(for: action)
     }
 
     private func press(_ action: ShortcutAction) {
@@ -114,13 +127,13 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
         }
         // Any other event means this dictation is over, even if its key is still held.
         if let current {
-            lastOwnStop[current.action] = .now
+            if Date.now.timeIntervalSince(current.start) >= Dictation.longest { lastOwnStop[current.action] = .now }
             dictation = nil
         }
         if dictation == nil { status.dictation = .none }
         switch event {
         case .pasted: status.canPaste = true
-        case .copied: notify("The text is on the clipboard. Press ⌘V to paste it.")
+        case .copied: tellWindow(.notice("The text is on the clipboard. Press ⌘V to paste it."))
         case .nothingHeard: notify("Tom didn’t hear any words.")
         default: handleMicrophoneAndProblems(event)
         }
@@ -150,7 +163,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
             status.isMicrophoneOff = false
             status.isRecordingMeeting = true
         }
-        if event.isFinal, event != .askingForMicrophone {
+        if event.isFinal {
             meeting = nil
             status.isRecordingMeeting = false
             status.areOthersNotHeard = false
@@ -160,7 +173,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
             status.areOthersNotHeard = true
             notify("Tom hasn’t heard the others yet. If someone is speaking, allow Tom to record system audio.")
         case .warning(let message): notify(message)
-        case .meetingSaved: notify("The meeting is saved.")
+        case .meetingSaved: tellWindow(.notice("The meeting is saved."))
         case .callEnded: notifyOwnStop("The call ended, so Tom stopped recording and saved the meeting.")
         case .meetingWentQuiet: notifyOwnStop("Nobody spoke for 10 minutes, so Tom stopped recording and saved the meeting.")
         case .nothingHeard: notify("Tom heard no words in the meeting, so it saved nothing.")
@@ -198,7 +211,9 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
         switch request {
         case .startOrStopMeeting: startOrStopMeeting()
         case .useNewShortcuts: registerShortcuts()
-        case .pauseShortcuts: shortcuts.unregister()
+        case .pauseShortcuts:
+            if dictation != nil { finishDictation() }
+            shortcuts.unregister()
         case .askToPaste: askToPaste()
         }
     }
@@ -215,7 +230,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
         let process = try HelperProcess(arguments: arguments)
         process.onLine = { [unowned process] line in
             guard let event = HelperEvent(line: line) else { return }
-            process.isExpectedToEnd = process.isExpectedToEnd || event.isFinal
+            process.isExpectedToEnd = event.isFinal
             handle(event, process)
         }
         process.onEnd = { [unowned process] in
@@ -243,6 +258,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Marks Tom's icon, for something that the user might miss.
     private func notify(_ text: String) {
         status.notice = text
         tellWindow(.notice(text))
