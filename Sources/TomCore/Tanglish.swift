@@ -31,11 +31,21 @@ public enum Tanglish {
     /// Written Tamil repeats the next word's first consonant at the end of a word ("நாளைக்குக் காலை"). Nobody types it.
     private static func withoutLink(_ word: String, to nextWord: String?) -> String {
         let ending = Array(word.unicodeScalars.suffix(2))
-        guard ending.count == 2, "கசதப".unicodeScalars.contains(ending[0]), ending[1] == "\u{0BCD}",
+        guard ending.count == 2, "கசதப".unicodeScalars.contains(ending[0]), ending[1] == vowelRemover,
               nextWord?.unicodeScalars.first == ending[0]
         else { return word }
-        return String(String.UnicodeScalarView(word.unicodeScalars.dropLast(2)))
+        let rest = Array(word.unicodeScalars.dropLast(2))
+        // Only words that end in a vowel take the link. Words of one syllable are English ones, like "டைப்".
+        guard rest.last != vowelRemover, rest.last != "ஃ", syllableCount(of: rest) > 1 else { return word }
+        return String(String.UnicodeScalarView(rest))
     }
+
+    private static func syllableCount(of letters: [Unicode.Scalar]) -> Int {
+        let bareConsonants = letters.filter { $0 == vowelRemover }.count
+        return letters.filter { ("\u{0B85}"..."\u{0BB9}").contains($0) }.count - bareConsonants
+    }
+
+    private static let vowelRemover: Unicode.Scalar = "\u{0BCD}"
 
     private static func startingSentencesWithCapitals(_ text: String) -> String {
         var isStart = true

@@ -44,6 +44,7 @@ enum TamilSpelling {
             // A doubled consonant is spelled where its second half stands.
             if next?.consonant == consonant { return "" }
             if bareBefore == fMaker { return afterFMaker[consonant] ?? hard[consonant] ?? plain[consonant] ?? "" }
+            if consonant == "ய", previous?.vowel != nil { return "i" }
             if consonant == "ங", next?.consonant == "க", next?.isBareConsonant == false { return "n" }
             return hard[consonant] ?? plain[consonant] ?? ""
         }
@@ -72,7 +73,8 @@ enum TamilSpelling {
         case ("ஞ", "ச"): return "j"
         case ("ன", "ற"): return "dr"
         case ("ன", "க"): return "k"
-        case (let bare?, _) where hard[bare] != nil: return hard[consonant] ?? plain[consonant] ?? ""
+        case (let bare?, _) where hard[bare] != nil || (hissing.contains(bare) && consonant != "ச"):
+            return hard[consonant] ?? plain[consonant] ?? ""
         default: return soft[consonant] ?? plain[consonant] ?? ""
         }
     }
@@ -81,6 +83,7 @@ enum TamilSpelling {
     /// ஃ turns the next p into f, and j into z.
     private static let fMaker: Unicode.Scalar = "ஃ"
 
+    private static let hissing: Set<Unicode.Scalar> = ["ஸ", "ஷ"]
     private static let afterFMaker: [Unicode.Scalar: String] = ["ப": "f", "ஜ": "z"]
     private static let atStart: [Unicode.Scalar: String] = ["க": "k", "ச": "s", "ட": "t", "த": "th", "ப": "p", "ஞ": "ny"]
     private static let hard: [Unicode.Scalar: String] = ["க": "k", "ச": "ch", "ட": "t", "த": "th", "ப": "p", "ற": "r"]
@@ -102,7 +105,7 @@ enum TamilSpelling {
 
     private static let vowels: [Unicode.Scalar: String] = [
         "அ": "a", "ஆ": "aa", "இ": "i", "ஈ": "ee", "உ": "u", "ஊ": "oo",
-        "எ": "e", "ஏ": "e", "ஐ": "ai", "ஒ": "o", "ஓ": "o", "ஔ": "au",
+        "எ": "e", "ஏ": "ye", "ஐ": "ai", "ஒ": "o", "ஓ": "o", "ஔ": "au",
     ]
     private static let vowelSigns: [Unicode.Scalar: String] = [
         "\u{0BBE}": "aa", "\u{0BBF}": "i", "\u{0BC0}": "ee", "\u{0BC1}": "u", "\u{0BC2}": "oo", "\u{0BC6}": "e",

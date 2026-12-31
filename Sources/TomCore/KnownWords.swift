@@ -7,11 +7,21 @@ enum KnownWords {
         if let spelling = spellings[word] { return spelling }
         for ending in endings {
             guard let stem = word.removing(ending.tamil) else { continue }
-            if let spelling = spellings[ending.replacesVowelRemover ? stem + vowelRemover : stem] {
+            let loanWord = ending.replacesVowelRemover ? stem + vowelRemover : stem
+            if let spelling = spellings[loanWord] ?? spellings[withoutDoubledEnd(loanWord)] {
                 return spelling + ending.typed
             }
         }
         return nil
+    }
+
+    /// Tamil doubles the last letter of many English words before an ending: "லேட்" becomes "லேட்டா".
+    private static func withoutDoubledEnd(_ word: String) -> String {
+        let letters = Array(word.unicodeScalars)
+        guard letters.count > 4, letters.last == "\u{0BCD}", letters.suffix(2) == letters.dropLast(2).suffix(2) else {
+            return word
+        }
+        return String(String.UnicodeScalarView(letters.dropLast(2)))
     }
 
     private static let vowelRemover = "\u{0BCD}"
@@ -19,6 +29,10 @@ enum KnownWords {
     /// Tamil endings that people add to English words: "ஆபீஸுக்கு" is "officeku".
     private static let endings: [(tamil: String, typed: String, replacesVowelRemover: Bool)] = [
         ("லேருந்து", "lerundhu", false),
+        ("யிலிருந்து", "yilirundhu", false),
+        ("யில்", "yil", false),
+        ("யில", "yila", false),
+        ("குக்கு", "ku", false),
         ("ுக்கு", "ku", true),
         ("க்கு", "ku", false),
         ("தான்", "dhaan", false),
@@ -41,6 +55,7 @@ enum KnownWords {
 
     /// The usual spelling, then every way it appears in Tamil letters.
     private static let table = """
+        aana ஆனா
         account அக்கவுண்ட் அக்கவுன்ட்
         answer ஆன்சர்
         app ஆப்
@@ -62,6 +77,7 @@ enum KnownWords {
         call கோல் கோள்
         camera கேமரா
         cancel கேன்சல்
+        car கார்
         card கார்ட்
         cash கேஷ்
         charger சார்ஜர்
@@ -69,20 +85,22 @@ enum KnownWords {
         check செக்
         Chennai சென்னை
         chinna சின்ன
+        chinnadhu சின்னது
         class கிளாஸ்
+        click கிளிக் க்ளிக்
         client கிளையன்ட் க்ளையன்ட் கிளைன்ட்
         code கோட்
-        coffee காபி காஃபி
+        coffee காபி காஃபி காப்பி
         college காலேஜ்
         comment கமெண்ட்
         commit கமிட்
         complete கம்ப்ளீட்
         computer கம்ப்யூட்டர்
         confirm கன்ஃபார்ம் கன்பார்ம் கன்ஃபர்ம்
-        copy காப்பி
         correct கரெக்ட்
         cost காஸ்ட்
         customer கஸ்டமர்
+        da டா
         data டேட்டா
         database டேட்டாபேஸ்
         date டேட்
@@ -91,6 +109,7 @@ enum KnownWords {
         demo டெமோ
         deploy டிப்ளாய் டெப்ளாய்
         design டிசைன்
+        di டி
         dinner டின்னர்
         doctor டாக்டர்
         doubt டவுட்
@@ -107,11 +126,14 @@ enum KnownWords {
         file ஃபைல் பைல்
         final ஃபைனல் பைனல்
         finish ஃபினிஷ் பினிஷ்
+        first ஃபர்ஸ்ட் பர்ஸ்ட்
         fix ஃபிக்ஸ் பிக்ஸ்
         flight ஃப்ளைட் ஃபிளைட் பிளைட்
         folder ஃபோல்டர் போல்டர்
+        Friday ஃப்ரைடே பிரைடே
         group குரூப்
         hello ஹலோ
+        help ஹெல்ப்
         hi ஹாய்
         hospital ஹாஸ்பிடல் ஆஸ்பிட்டல்
         hotel ஹோட்டல் ஓட்டல்
@@ -124,6 +146,8 @@ enum KnownWords {
         laptop லேப்டாப்
         late லேட்
         leave லீவ்
+        light லைட்
+        line லைன்
         link லிங்க்
         list லிஸ்ட்
         loan லோன்
@@ -138,15 +162,23 @@ enum KnownWords {
         merge மெர்ஜ் மர்ஜ்
         message மெசேஜ் மேசேஜ்
         mobile மொபைல்
+        Monday மண்டே
         movie மூவி
         network நெட்வொர்க்
+        next நெக்ஸ்ட்
+        night நைட்
         normal நார்மல்
+        note நோட்
         number நம்பர்
+        off ஆஃப்
         offer ஆஃபர் ஆபர்
         office ஆபீஸ் ஆஃபீஸ் ஆபிஸ்
         ok ஓகே
+        on ஆன்
+        open ஓபன்
         order ஆர்டர்
         page பேஜ்
+        pakka பக்கா
         parcel பார்சல்
         parking பார்க்கிங்
         password பாஸ்வேர்ட்
@@ -156,6 +188,7 @@ enum KnownWords {
         photo ஃபோட்டோ போட்டோ
         plan பிளான் ப்ளான்
         please ப்ளீஸ் பிளீஸ்
+        pona போனா
         print பிரிண்ட்
         problem ப்ராப்ளம் பிராப்ளம்
         project ப்ராஜெக்ட் பிராஜெக்ட் புராஜெக்ட் ப்ரோஜெக்ட்
@@ -174,6 +207,8 @@ enum KnownWords {
         review ரிவ்யூ ரிவியூ ரெவ்யூ
         road ரோட்
         salary சேலரி சாலரி
+        Saturday சாட்டர்டே சாடர்டே
+        save சேவ்
         schedule ஷெட்யூல் ஸ்கெட்யூல்
         school ஸ்கூல்
         screen ஸ்கிரீன் ஸ்க்ரீன்
@@ -185,12 +220,14 @@ enum KnownWords {
         signal சிக்னல்
         simple சிம்பிள்
         sir சார்
+        skip ஸ்கிப்
         slide ஸ்லைட்
         slow ஸ்லோ
         solution சொல்யூஷன்
         sorry சாரி
         start ஸ்டார்ட்
         stop ஸ்டாப்
+        Sunday சண்டே
         super சூப்பர்
         support சப்போர்ட்
         system சிஸ்டம்
@@ -202,18 +239,26 @@ enum KnownWords {
         test டெஸ்ட்
         testing டெஸ்டிங்
         thanks தேங்க்ஸ்
+        Thursday தர்ஸ்டே
         ticket டிக்கெட்
         time டைம்
         total டோட்டல்
         traffic டிராஃபிக் ட்ராஃபிக் டிராபிக்
         train டிரெயின் ட்ரெயின்
         trip டிரிப் ட்ரிப்
+        try ட்ரை டிரை
+        Tuesday டியூஸ்டே ட்யூஸ்டே
+        type டைப்
         update அப்டேட்
         upload அப்லோட்
         urgent அர்ஜென்ட் அர்ஜெண்ட்
+        use யூஸ்
         version வெர்ஷன்
         video வீடியோ
+        Vijay விஜய்
+        wait வெயிட்
         website வெப்சைட் வெப்ஸைட்
+        Wednesday வெட்னஸ்டே வெனஸ்டே
         week வீக்
         weekend வீக்எண்ட் வீக்கெண்ட்
         wifi வைஃபை வைபை
