@@ -12,13 +12,16 @@ Tom is built by [The Dev Labs](https://www.thedevlabs.io). Its speech recognitio
 
 ## Install it
 
-You need a Mac with Apple silicon and macOS 15 or later. Tom has only been tested on macOS 27.3.
+You need a Mac with Apple silicon and macOS 15 or later.
 
-Open `Tom-<version>.dmg` and follow "How to open Tom.txt" inside. Tom isn't registered with Apple, so macOS blocks it
-until you click **Open Anyway** in System Settings.
+1. Download the newest `.dmg` from the [releases](https://github.com/thedevlabs-io/tom/releases/latest).
+2. Open it and follow "How to open Tom.txt" inside. Tom isn't registered with Apple, so macOS blocks it until you click
+   **Open Anyway** in System Settings.
+3. When Tom opens for the first time, choose your languages. Tom downloads them from their
+   [publisher](https://huggingface.co/TelegramMessenger/TinyASR): English is 33 MB, Tanglish 39 MB.
 
-When Tom opens for the first time, choose your languages. Tom downloads them from their
-[publisher](https://huggingface.co/TelegramMessenger/TinyASR): English is 33 MB, Tanglish 39 MB.
+GitHub builds every release from the code in this repository. You can check that with the
+[GitHub CLI](https://cli.github.com): `gh attestation verify Tom-0.5.0.dmg -R thedevlabs-io/tom`
 
 ## Dictate
 
@@ -41,17 +44,25 @@ the others apart.
 The badge stays on the screen while Tom records. Drag it away if it covers something. The settings can add the time and a
 stop button to it.
 
-Click **Stop Recording** when you are done. Tom also stops by itself about 30 seconds after the call ends, and after
-10 minutes without a word. While it records, it writes down other sounds that your Mac plays too, such as a video.
+Click **Stop Recording** when you are done. Tom also stops by itself about 30 seconds after the call ends, and after 10
+minutes without a word. While it records, it writes down other sounds that your Mac plays too, such as a video.
 
 Tell the others that you're recording. In some places the law requires it.
+
+## Teach it your words
+
+Point at a dictation or at something said in a meeting, and click the pencil to correct it. If you replaced a word, Tom
+offers to write it your way from then on.
+
+The same words are under **Vocabulary** in the window, where you can add your own. In English, Tom also listens for them. In
+a test with 22 names, that raised the ones it wrote correctly from 50 to 86 of 125.
 
 ## The window
 
 Click **Open Tom** in the menu to:
 
-- find your dictations and meetings. Tom keeps dictations for 30 days unless you change that, and meetings until you delete
-  them.
+- find your dictations and meetings. Tom keeps dictations for 30 days unless you change that, and meetings until you
+  delete them.
 - change the shortcuts. One key is enough, such as the right ⌥ or fn.
 - download or remove languages, and choose a microphone.
 - choose where the badge appears, a light or dark theme, and a colour.
@@ -101,6 +112,11 @@ macOS forgets the app's permissions after every build, unless you sign it with y
 ```bash
 TOM_SIGN_IDENTITY="Name of your certificate" scripts/build-app.sh
 ```
+
+## Help
+
+Found a bug, or miss something? [Write to us](https://www.thedevlabs.io/contact/), or open an issue here. Please send
+security problems through the contact page, not as an issue.
 
 ## Licence
 

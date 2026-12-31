@@ -23,8 +23,8 @@ struct VocabularyPane: View {
     private var form: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .bottom, spacing: 10) {
-                field("Word or name", prompt: "OpenBoard", text: $model.text)
-                field("Mistakes", prompt: "open board, open bored", text: $model.mistakes)
+                field("Word or name", prompt: "Postbox", text: $model.text)
+                field("Mistakes", prompt: "post box, post bugs", text: $model.mistakes)
                 Button(model.changing == nil ? "Add" : "Save", action: model.submit)
                     .buttonStyle(FilledButton()).disabled(!model.canSubmit).opacity(model.canSubmit ? 1 : 0.4)
                 if model.changing != nil { Button("Cancel", action: model.clearForm).buttonStyle(QuietButton()) }

@@ -1,0 +1,86 @@
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: The tag has the version of the app
+        if: github.ref_type == 'tag'
+        run: test "v$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)" = "$GITHUB_REF_NAME"
+      - run: scripts/release-notes.sh
+      - run: scripts/build-engine.sh
+      - run: scripts/fetch-models.sh
+      - run: swift test
+      - run: scripts/package.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: disk-image
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  # The oldest macOS that Tom supports, and the ones after it.
+  try:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-26, xcode-27]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: disk-image
+          path: dist
+      - run: scripts/smoke-test.sh dist/*.dmg
+
+  # Only this job may write, and it runs none of the code that was built.
+  release:
+    if: github.ref_type == 'tag'
+    needs: try
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: disk-image
+          path: dist
+      - name: Prove that this workflow built the disk image
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*.dmg
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          scripts/release-notes.sh > notes.md
+          printf '\n**SHA-256:** `%s`\n' "$(sha256sum dist/*.dmg | cut -d' ' -f1)" >> notes.md
+          gh release create "$GITHUB_REF_NAME" dist/*.dmg --verify-tag --title "Tom ${GITHUB_REF_NAME#v}" --notes-file notes.md

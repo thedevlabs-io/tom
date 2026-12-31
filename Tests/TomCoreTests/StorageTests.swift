@@ -56,7 +56,7 @@ final class StorageTests {
     }
 
     @Test func keepsTheVocabulary() throws {
-        let store = VocabularyStore(folder: folder), words = [VocabularyWord("Akhshy", insteadOf: ["actually"])]
+        let store = VocabularyStore(folder: folder), words = [VocabularyWord("Karthik", insteadOf: ["car thick"])]
         #expect(try store.load().words.isEmpty)
         try store.save(words)
         #expect(try store.load().words == words)

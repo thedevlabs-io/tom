@@ -46,7 +46,14 @@ dictation, so use it to test without a microphone.
 - `CallWatcher.swift` notices when a call ends.
 - `Tanglish.swift` writes Tamil in English letters. `KnownWords.swift` lists words with a fixed spelling, mostly
   English words that tinyasr writes in Tamil letters. `TamilSpelling.swift` spells the rest by sound.
-- `DictationHistory.swift` and `MeetingStore.swift` keep the text in `~/Library/Application Support/Tom`.
+- `Volume.swift` makes quiet speech louder. tinyasr doesn't do that itself, and at 25 dB below the test recordings it got
+  56% of the English words wrong, against 7% now.
+- `Vocabulary.swift` replaces the mistakes that the user listed, and `Correction.swift` finds new ones in what the user
+  corrected. `Hints.swift` tells tinyasr which words to listen for. Measure before you change `lean`: a little more, and
+  tinyasr writes words that nobody said.
+- `DictationHistory.swift` and `MeetingStore.swift` keep the text in `~/Library/Application Support/Tom`. The lines of a
+  meeting are never changed. What the user corrected is in a file beside them, because the recording may still be adding
+  lines.
 - `SpeechModel.swift` knows where each language comes from and checks it. The window downloads it (`LanguagesModel.swift`).
   Only the small voice detector comes with the app.
 
@@ -72,9 +79,10 @@ The window has the look of The Dev Labs, like the VS Code extensions: the colour
 - The dictated text stays on the clipboard. Putting the old contents back lost text when a paste failed, and copying a
   large picture took hundreds of megabytes.
 - The Tamil model also knows English. The English model does not know Tamil.
-- macOS ties permissions to the app's signature. Without `TOM_SIGN_IDENTITY`, every build loses them.
-- Since macOS 27.3, pressing ⌘V for the user needs System & App Protection Override. `CGPreflightPostEventAccess`
-  keeps its first answer for as long as a process lives, so the dictation process asks, not the menu bar app.
+- macOS ties permissions and the login item to the app's signature. Without `TOM_SIGN_IDENTITY`, every build loses them,
+  and macOS refuses the new build until the user removes the old entry from the list in System Settings.
+- Since macOS 27.3, pressing ⌘V for the user needs System & App Protection Override. macOS gives a process the same answer
+  about permissions for as long as it lives, so `Permissions.swift` starts a new one (`--permissions`) to ask.
 - Without permission to record system audio, macOS delivers silence and no error. `MeetingRecording` warns when other
   apps play sound and it hears none.
 - SwiftUI's `@State` needs Xcode since macOS 27's SDK. The window uses `ObservableObject` instead, so that Apple's
@@ -83,9 +91,19 @@ The window has the look of The Dev Labs, like the VS Code extensions: the colour
 ## Commands
 
 ```bash
-scripts/build-engine.sh    # tinyasr, needs Rust
+scripts/build-engine.sh    # tinyasr, needs Rust. The header it copies is in Git.
 scripts/fetch-models.sh    # the voice detector, 2 MB
 scripts/build-app.sh       # build/Tom.app
 scripts/package.sh         # dist/Tom-<version>.dmg
+scripts/smoke-test.sh dist/Tom-<version>.dmg
 swift test
 ```
+
+## Release
+
+1. In a pull request, raise the version and the build number in `Resources/Info.plist`, and give the version its own heading
+   in `CHANGELOG.md`.
+2. After the merge, tag the commit on `main`: `git tag v0.5.0 && git push origin v0.5.0`.
+
+GitHub Actions then builds the disk image, tries it on every macOS that Tom supports, and publishes it with the text from the
+changelog. It stops if the tag isn't the version of the app.

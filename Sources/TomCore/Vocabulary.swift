@@ -19,7 +19,7 @@ public struct Vocabulary: Equatable, Sendable {
 
     public init(_ words: [VocabularyWord] = []) {
         self.words = words
-        // Longer mistakes first, so that "open bored" wins over "open".
+        // Longer mistakes first, so that "post bugs" wins over "post".
         replacements = words.flatMap { word in ([word.text] + word.mistakes).compactMap { Replacement($0, with: word.text) } }
             .sorted { $0.length > $1.length }
     }
