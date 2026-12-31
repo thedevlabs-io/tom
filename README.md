@@ -52,7 +52,7 @@ Tell the others that you're recording. In some places the law requires it.
 
 ## Teach it your words
 
-Point at a dictation or at something said in a meeting, and click the pencil to correct it. If you replaced a word, Tom
+Point at a dictation or at something said in a meeting, and click the pencil to correct it. If Tom had misheard a word, it
 offers to write it your way from then on.
 
 The same words are under **Vocabulary** in the window, where you can add your own. In English, Tom also listens for them. In
