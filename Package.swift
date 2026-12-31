@@ -9,9 +9,10 @@ let package = Package(
         .target(name: "TomCore"),
         .executableTarget(
             name: "TOM",
-            dependencies: ["CTinyASR", "TomCore"],
+            dependencies: ["CTinyASR", "TomCore", "TomWindow"],
             linkerSettings: [.unsafeFlags(["-L\(Context.packageDirectory)/Vendor"])]
         ),
+        .target(name: "TomWindow", dependencies: ["TomCore"]),
         .testTarget(name: "TomCoreTests", dependencies: ["TomCore"]),
     ],
     swiftLanguageModes: [.v5]

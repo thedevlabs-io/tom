@@ -8,17 +8,23 @@
 	<string>TOM</string>
 	<key>CFBundleExecutable</key>
 	<string>TOM</string>
+	<key>CFBundleIconFile</key>
+	<string>TOM</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.0</string>
+	<string>0.2.0</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>2</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.productivity</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>15.0</string>
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>TOM writes down what you say. Your voice stays on this Mac and isn’t saved.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>TOM writes down what the others say in a meeting. The sound stays on this Mac and isn’t saved.</string>
 </dict>
 </plist>

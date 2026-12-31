@@ -1,27 +1,21 @@
 import AppKit
 import TomCore
 
-/// The part of TOM that is always running. It only watches the shortcuts and shows an icon; each dictation runs in
-/// a process of its own.
-final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private enum Icon: String {
-        case idle = "mic"
-        case listening = "mic.fill"
-        case writing = "ellipsis"
-        case copied = "doc.on.clipboard"
-        case problem = "exclamationmark.triangle"
-    }
-
+/// The part of TOM that is always running. It only watches the shortcuts and shows an icon; dictations, meetings and
+/// the window run in processes of their own.
+final class MenuBarApp: NSObject, NSApplicationDelegate {
     /// Shorter presses are accidents.
     private static let shortestHold = 0.3
-    private static let welcomedKey = "hasBeenWelcomed"
+    /// Even a long last piece takes well under a second.
+    private static let longestWaitForText = 15.0
+    private static let longestWaitForMeeting = 120.0
 
-    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private let settings = Settings()
     private let shortcuts = Shortcuts()
-    private var dictation: (process: DictationProcess, language: Language, start: Date)?
-    private var notice: (text: String, icon: Icon)?
-    private var isMicrophoneOff = false
-    private var canPaste = CGPreflightPostEventAccess()
+    private lazy var status = StatusItem(settings: settings)
+    private var dictation: (process: HelperProcess, action: ShortcutAction, start: Date)?
+    private var meeting: HelperProcess?
+    private var window: HelperProcess?
 
     static func run() {
         let app = NSApplication.shared
@@ -32,136 +26,209 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let menu = NSMenu()
-        menu.delegate = self
-        item.menu = menu
-        show(.idle)
+        status.onOpenWindow = { [unowned self] in openWindow() }
+        status.onStartOrStopMeeting = { [unowned self] in startOrStopMeeting() }
+        status.onAskToPaste = { [unowned self] in askToPaste() }
+        shortcuts.onPress = { [unowned self] in press($0) }
+        shortcuts.onRelease = { [unowned self] in release($0) }
+        registerShortcuts()
 
-        shortcuts.onPress = { [unowned self] in start($0) }
-        shortcuts.onRelease = { [unowned self] in finish($0) }
-        let refused = shortcuts.register().map(\.shortcutName)
-        if !refused.isEmpty {
-            notify("macOS didn’t accept the shortcut \(refused.joined(separator: " or ")).", .problem)
-        }
-        if !UserDefaults.standard.bool(forKey: Self.welcomedKey) { welcome() }
+        if !wasOpenedAtLogin { openWindow() }
     }
 
-    /// Opening TOM while it is running shows where it is.
+    private var wasOpenedAtLogin: Bool {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        return event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+    }
+
+    /// Opening TOM while it is running shows the window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        welcome()
+        openWindow()
         return false
     }
 
-    private func welcome() {
-        do {
-            _ = try DictationProcess(arguments: ["--welcome"])
-            UserDefaults.standard.set(true, forKey: Self.welcomedKey)
-        } catch {
-            notify("TOM couldn’t show its welcome message: \(error.localizedDescription)", .problem)
+    // MARK: - Shortcuts
+
+    private func registerShortcuts() {
+        settings.synchronise()
+        let refused = shortcuts.register(settings.shortcut).map(\.name)
+        if !refused.isEmpty { warn("macOS didn’t accept the shortcut \(refused.joined(separator: " or ")).") }
+    }
+
+    private func press(_ action: ShortcutAction) {
+        if action == .recordMeeting {
+            startOrStopMeeting()
+        } else if !settings.holdsToTalk, dictation?.action == action {
+            finishDictation()
+        } else {
+            startDictation(action)
         }
     }
 
-    // MARK: - Dictation
-
-    private func start(_ language: Language) {
-        guard dictation == nil else { return }
-        notice = nil
-        do {
-            let process = try DictationProcess(arguments: ["--dictate", language.rawValue])
-            process.onEvent = { [unowned self, unowned process] in handle($0, from: process) }
-            dictation = (process, language, .now)
-        } catch {
-            notify("TOM couldn’t start a dictation: \(error.localizedDescription)", .problem)
-        }
-    }
-
-    private func finish(_ language: Language) {
-        guard let current = dictation, current.language == language else { return }
-        dictation = nil
+    private func release(_ action: ShortcutAction) {
+        guard settings.holdsToTalk, let current = dictation, current.action == action else { return }
         if Date.now.timeIntervalSince(current.start) < Self.shortestHold {
             current.process.cancel()
-            show(.idle)
+            dictation = nil
+            status.dictationIcon = nil
         } else {
-            current.process.finish()
-            show(.writing)
+            finishDictation()
         }
     }
 
-    private func handle(_ event: DictationEvent, from process: DictationProcess) {
+    // MARK: - Dictations
+
+    private func startDictation(_ action: ShortcutAction) {
+        guard dictation == nil, let language = action.language else { return }
+        status.notice = nil
+        do {
+            let process = try run(["--dictate", language.rawValue]) { [unowned self] in handleDictation($0, from: $1) }
+            dictation = (process, action, .now)
+        } catch {
+            warn("TOM couldn’t start a dictation: \(error.localizedDescription)")
+        }
+    }
+
+    private func finishDictation() {
+        dictation?.process.finish(within: Self.longestWaitForText)
+        dictation = nil
+        status.dictationIcon = .writing
+    }
+
+    private func handleDictation(_ event: HelperEvent, from process: HelperProcess) {
         let isCurrent = dictation?.process === process
         if event == .listening {
-            isMicrophoneOff = false
-            if isCurrent { show(.listening) }
+            status.isMicrophoneOff = false
+            if isCurrent { status.dictationIcon = .listening }
             return
         }
         // Any other event means this dictation is over, even if its shortcut is still held.
         if isCurrent { dictation = nil }
+        if dictation == nil { status.dictationIcon = nil }
         switch event {
-        case .listening, .askingForMicrophone:
-            break
-        case .nothingHeard:
-            notice = ("TOM didn’t hear any words.", .problem)
         case .pasted:
-            canPaste = true
+            status.canPaste = true
         case .copied:
-            notice = ("The text is on the clipboard. Press ⌘V to paste it.", .copied)
+            status.notice = .init(text: "The text is on the clipboard. Press ⌘V to paste it.", icon: .copied)
+        case .nothingHeard:
+            warn("TOM didn’t hear any words.")
+        default:
+            handleMicrophoneAndProblems(event)
+        }
+        tellWindow(.dictationsChanged)
+    }
+
+    // MARK: - Meetings
+
+    private func startOrStopMeeting() {
+        if let meeting {
+            meeting.finish(within: Self.longestWaitForMeeting)
+            return
+        }
+        status.notice = nil
+        settings.synchronise()
+        do {
+            let language = settings.meetingLanguage.rawValue
+            meeting = try run(["--meeting", language]) { [unowned self] event, _ in handleMeeting(event) }
+        } catch {
+            warn("TOM couldn’t record the meeting: \(error.localizedDescription)")
+        }
+    }
+
+    private func handleMeeting(_ event: HelperEvent) {
+        if event == .listening {
+            status.isMicrophoneOff = false
+            status.isRecordingMeeting = true
+        }
+        if event.isFinal {
+            meeting = nil
+            status.isRecordingMeeting = false
+            status.areOthersNotHeard = false
+        }
+        switch event {
+        case .othersNotHeard:
+            status.areOthersNotHeard = true
+            warn("TOM hasn’t heard the others yet. If someone is speaking, allow TOM to record system audio.")
+        case .warning(let message):
+            warn(message)
+        case .meetingSaved:
+            status.notice = .init(text: "The meeting is saved. Open TOM to read it.", icon: .saved)
+        case .callEnded:
+            status.notice = .init(text: "The call ended, so TOM stopped recording and saved it.", icon: .saved)
+        case .nothingHeard:
+            warn("TOM heard no words in the meeting, so it saved nothing.")
+        default:
+            handleMicrophoneAndProblems(event)
+        }
+        tellWindow(.meetingsChanged)
+    }
+
+    // MARK: - Window
+
+    private func openWindow() {
+        guard window == nil else { return tellWindow(.comeToFront) }
+        do {
+            let process = try HelperProcess(arguments: ["--window"])
+            process.onLine = { [unowned self] in WindowRequest(rawValue: $0).map(handle) }
+            process.onEnd = { [unowned self] in
+                window = nil
+                // The window may have closed while the user was picking a shortcut.
+                registerShortcuts()
+            }
+            window = process
+        } catch {
+            warn("TOM couldn’t open its window: \(error.localizedDescription)")
+        }
+    }
+
+    private func handle(_ request: WindowRequest) {
+        switch request {
+        case .startOrStopMeeting: startOrStopMeeting()
+        case .useNewShortcuts: registerShortcuts()
+        case .pauseShortcuts: shortcuts.unregister()
+        case .askToPaste: askToPaste()
+        }
+    }
+
+    private func tellWindow(_ update: WindowUpdate) {
+        window?.send(update.rawValue)
+    }
+
+    // MARK: - Shared
+
+    private func run(
+        _ arguments: [String], _ handle: @escaping (HelperEvent, HelperProcess) -> Void
+    ) throws -> HelperProcess {
+        let process = try HelperProcess(arguments: arguments)
+        process.onLine = { [unowned process] line in
+            guard let event = HelperEvent(line: line) else { return }
+            process.isExpectedToEnd = process.isExpectedToEnd || event.isFinal
+            handle(event, process)
+        }
+        process.onEnd = { [unowned process] in
+            if !process.isExpectedToEnd { handle(.problem("TOM stopped unexpectedly. Please try again."), process) }
+        }
+        return process
+    }
+
+    private func handleMicrophoneAndProblems(_ event: HelperEvent) {
+        switch event {
         case .microphoneOff:
-            isMicrophoneOff = true
-            notice = ("TOM isn’t allowed to use the microphone.", .problem)
+            status.isMicrophoneOff = true
+            warn("TOM isn’t allowed to use the microphone.")
         case .problem(let message):
-            notice = (message, .problem)
+            warn(message)
+        default:
+            break
         }
-        if dictation == nil { show(notice?.icon ?? .idle) }
     }
 
-    private func notify(_ text: String, _ icon: Icon) {
-        notice = (text, icon)
-        show(icon)
+    private func warn(_ text: String) {
+        status.notice = .init(text: text, icon: .problem)
     }
 
-    private func show(_ icon: Icon) {
-        item.button?.image = NSImage(systemSymbolName: icon.rawValue, accessibilityDescription: "TOM")
-        item.button?.contentTintColor = icon == .listening ? .systemRed : nil
-    }
-
-    // MARK: - Menu
-
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.removeAllItems()
-        if let notice {
-            menu.addItem(withTitle: notice.text, action: nil, keyEquivalent: "")
-            menu.addItem(.separator())
-        }
-        for language in Language.allCases {
-            menu.addItem(withTitle: "Hold \(language.shortcutName) for \(language.name)", action: nil, keyEquivalent: "")
-        }
-        menu.addItem(.separator())
-        if isMicrophoneOff { addAction("Open Microphone Settings…", #selector(openMicrophoneSettings), to: menu) }
-        if !canPaste { addAction("Let TOM Paste for You…", #selector(askToPaste), to: menu) }
-        menu.addItem(withTitle: "Quit TOM", action: #selector(NSApplication.terminate), keyEquivalent: "q")
-    }
-
-    func menuDidClose(_ menu: NSMenu) {
-        guard notice != nil, dictation == nil else { return }
-        notice = nil
-        show(.idle)
-    }
-
-    private func addAction(_ title: String, _ action: Selector, to menu: NSMenu) {
-        menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
-    }
-
-    @objc private func openMicrophoneSettings() {
-        openPrivacySettings("Privacy_Microphone")
-    }
-
-    @objc private func askToPaste() {
+    private func askToPaste() {
         CGRequestPostEventAccess()
-        openPrivacySettings("Privacy_Accessibility")
-    }
-
-    private func openPrivacySettings(_ section: String) {
-        let address = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?\(section)"
-        if let url = URL(string: address) { NSWorkspace.shared.open(url) }
+        PrivacySettings.open(.pressingKeys)
     }
 }

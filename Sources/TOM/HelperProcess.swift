@@ -1,18 +1,16 @@
 import Foundation
-import TomCore
 
-/// Another copy of TOM that handles one dictation, as the menu bar app sees it.
-final class DictationProcess {
-    /// Even a long last piece takes well under a second.
-    private static let longestWaitForText = 15.0
-
-    /// Called on the main queue.
-    var onEvent: (DictationEvent) -> Void = { _ in }
+/// Another copy of TOM that runs a dictation, a meeting or the window. Calls back on the main queue.
+final class HelperProcess {
+    var onLine: (String) -> Void = { _ in }
+    var onEnd: () -> Void = {}
+    /// Set once the process has said how it ended, so that a crash can be told apart.
+    var isExpectedToEnd = false
 
     private let process = Process()
     private let input = Pipe()
     private var unreadOutput = Data()
-    private var hasOutcome = false
+    private var hasEnded = false
 
     init(arguments: [String]) throws {
         let output = Pipe()
@@ -26,21 +24,26 @@ final class DictationProcess {
         output.fileHandleForReading.readabilityHandler = { [self] handle in
             let data = handle.availableData
             if data.isEmpty { handle.readabilityHandler = nil }
-            DispatchQueue.main.async { data.isEmpty ? self.processEnded() : self.read(data) }
+            DispatchQueue.main.async { data.isEmpty ? self.end() : self.read(data) }
         }
     }
 
-    /// Stops recording and lets the process write the text. A stuck process could keep the microphone on, so it is ended.
-    func finish() {
+    func send(_ line: String) {
+        try? input.fileHandleForWriting.write(contentsOf: Data((line + "\n").utf8))
+    }
+
+    /// Asks the process to stop recording and write what it heard. A stuck process could keep the microphone on, so it
+    /// is ended after a while.
+    func finish(within seconds: Double) {
         try? input.fileHandleForWriting.close()
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.longestWaitForText) { [weak self] in
-            guard let self, !self.hasOutcome else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self, !self.hasEnded else { return }
             self.process.terminate()
         }
     }
 
     func cancel() {
-        hasOutcome = true
+        isExpectedToEnd = true
         process.terminate()
     }
 
@@ -49,13 +52,12 @@ final class DictationProcess {
         while let lineEnd = unreadOutput.firstIndex(of: UInt8(ascii: "\n")) {
             let line = String(decoding: unreadOutput[..<lineEnd], as: UTF8.self)
             unreadOutput = Data(unreadOutput[(lineEnd + 1)...])
-            guard let event = DictationEvent(line: line) else { continue }
-            hasOutcome = hasOutcome || event != .listening
-            onEvent(event)
+            onLine(line)
         }
     }
 
-    private func processEnded() {
-        if !hasOutcome { onEvent(.problem("The dictation stopped unexpectedly. Please try again.")) }
+    private func end() {
+        hasEnded = true
+        onEnd()
     }
 }

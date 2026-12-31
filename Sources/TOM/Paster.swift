@@ -7,7 +7,7 @@ import TomCore
 enum Paster {
     private static let longestWaitForRelease = 1.0
 
-    static func paste(_ text: String) -> DictationEvent {
+    static func paste(_ text: String) -> HelperEvent {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         guard CGPreflightPostEventAccess(), shortcutIsReleased() else { return .copied }

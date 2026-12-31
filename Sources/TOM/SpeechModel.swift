@@ -1,36 +1,10 @@
-import Carbon.HIToolbox
 import TomCore
 
-enum Language: String, CaseIterable {
-    case english = "en"
-    case tanglish = "ta"
-
-    var name: String {
-        switch self {
-        case .english: "English"
-        case .tanglish: "Tanglish"
-        }
-    }
-
+extension Language {
     var modelFile: String {
         switch self {
         case .english: "en-ru-uk.tzf"
         case .tanglish: "ta-te-kn-ml.tzf"
-        }
-    }
-
-    /// Pressed together with Control and Shift.
-    var shortcutKey: Int {
-        switch self {
-        case .english: kVK_Space
-        case .tanglish: kVK_ANSI_T
-        }
-    }
-
-    var shortcutName: String {
-        switch self {
-        case .english: "⌃⇧Space"
-        case .tanglish: "⌃⇧T"
         }
     }
 
@@ -45,13 +19,6 @@ enum Language: String, CaseIterable {
             "staging", "production", "dashboard", "demo", "deck", "slides", "laptop", "payment", "invoice",
             "client", "call", "review",
         ]
-        }
-    }
-
-    func finalText(of transcript: Transcript) -> String {
-        switch self {
-        case .english: transcript.text
-        case .tanglish: Tanglish.inEnglishLetters(transcript.text)
         }
     }
 }

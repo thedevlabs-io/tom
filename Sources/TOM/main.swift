@@ -1,4 +1,9 @@
 import Foundation
+import TomCore
+import TomWindow
+
+// Writing to a process that has just ended must not end this one too.
+signal(SIGPIPE, SIG_IGN)
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 let language = arguments.last.flatMap(Language.init)
@@ -6,8 +11,10 @@ let language = arguments.last.flatMap(Language.init)
 switch (arguments.first, language) {
 case ("--dictate", let language?):
     Dictation.run(language)
-case ("--welcome", _):
-    Welcome.run()
+case ("--meeting", let language?):
+    MeetingRecording.run(language)
+case ("--window", _):
+    runWindow()
 case ("--file", let language?) where arguments.count == 3:
     FileTranscription.run(URL(filePath: arguments[1]), language)
 case ("--file", _):
