@@ -142,14 +142,6 @@ final class OptionsModel: ObservableObject {
         set { change { settings.accentColor = newValue } }
     }
 
-    var sidebarWidth: Double {
-        get { settings.sidebarWidth }
-        set {
-            objectWillChange.send()
-            settings.sidebarWidth = min(max(newValue, 176), 300)
-        }
-    }
-
     var badgePosition: BadgePosition {
         get { settings.badgePosition }
         set {

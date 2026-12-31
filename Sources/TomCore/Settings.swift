@@ -64,8 +64,10 @@ public struct Settings {
         nonmutating set { defaults.set(newValue.rawValue, forKey: "accentColor") }
     }
 
+    public static let usualSidebarWidth = 212.0
+
     public var sidebarWidth: Double {
-        get { defaults.object(forKey: "sidebarWidth") as? Double ?? 212 }
+        get { defaults.object(forKey: "sidebarWidth") as? Double ?? Self.usualSidebarWidth }
         nonmutating set { defaults.set(newValue, forKey: "sidebarWidth") }
     }
 

@@ -12,7 +12,8 @@ struct RootView: View {
             if options.isSetUp {
                 HStack(spacing: 0) {
                     Sidebar(window: window, meetings: meetings, options: options)
-                    SidebarEdge(options: options)
+                        // The page would otherwise cover half of the edge to grab.
+                        .zIndex(1)
                     page.frame(maxWidth: .infinity, maxHeight: .infinity).overlay(alignment: .bottom) { notice }
                 }
             } else {
@@ -53,6 +54,8 @@ private struct Sidebar: View {
     @ObservedObject var window: WindowModel
     @ObservedObject var meetings: MeetingsModel
     @ObservedObject var options: OptionsModel
+    // Kept here, so that only the sidebar is drawn again while the user drags its edge.
+    @StateObject private var width = Local(Settings().sidebarWidth)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -74,8 +77,9 @@ private struct Sidebar: View {
         .padding(.horizontal, 12)
         .padding(.top, 58)
         .padding(.bottom, 16)
-        .frame(width: options.sidebarWidth)
+        .frame(width: width.value)
         .background(Theme.sidebar)
+        .overlay(alignment: .trailing) { SidebarEdge(width: $width.value) }
     }
 
     private var hints: some View {
@@ -95,26 +99,32 @@ private struct Sidebar: View {
 
 /// The line beside the sidebar. Dragging it changes the width, and a double click brings back the usual one.
 private struct SidebarEdge: View {
-    @ObservedObject var options: OptionsModel
+    @Binding var width: Double
     @StateObject private var widthBefore = Local<Double?>(nil)
 
     var body: some View {
         Rectangle().fill(Theme.border).frame(width: 1)
-            .overlay { Color.clear.frame(width: 11).contentShape(.rect).gesture(drag).onTapGesture(count: 2) { options.sidebarWidth = 212 } }
+            .overlay { Color.clear.frame(width: 11).contentShape(.rect).gesture(drag).onTapGesture(count: 2, perform: reset) }
             .pointerStyle(.columnResize)
             .accessibilityHidden(true)
-            // The pages would otherwise cover half of the area to grab.
-            .zIndex(1)
     }
 
     private var drag: some Gesture {
         DragGesture(minimumDistance: 1, coordinateSpace: .global)
             .onChanged { change in
-                let before = widthBefore.value ?? options.sidebarWidth
+                let before = widthBefore.value ?? width
                 widthBefore.value = before
-                options.sidebarWidth = before + change.translation.width
+                width = min(max(before + change.translation.width, 176), 300)
             }
-            .onEnded { _ in widthBefore.value = nil }
+            .onEnded { _ in
+                widthBefore.value = nil
+                Settings().sidebarWidth = width
+            }
+    }
+
+    private func reset() {
+        width = Settings.usualSidebarWidth
+        Settings().sidebarWidth = width
     }
 }
 
