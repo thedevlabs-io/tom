@@ -11,6 +11,9 @@ final class DictationsModel: ObservableObject {
     @Published var isConfirmingDeleteAll = false
     @Published private(set) var problem: String?
     @Published private var dictations: [SavedDictation] = []
+    /// What the user is correcting, also while they look at another page.
+    let edit = TextEdit()
+    @Published private(set) var editedID: SavedDictation.ID?
 
     private let history: DictationHistory
 
@@ -35,7 +38,14 @@ final class DictationsModel: ObservableObject {
     }
 
     func delete(_ dictation: SavedDictation) {
+        if editedID == dictation.id { edit.cancel() }
         attempt { try history.delete(dictation.id) }
+    }
+
+    func correct(_ dictation: SavedDictation) {
+        guard edit.draft == nil || editedID != dictation.id, edit.leave() else { return }
+        editedID = dictation.id
+        edit.begin(dictation.text) { [unowned self] in change($0, of: dictation) }
     }
 
     /// Without any text, there is nothing left to keep.
@@ -44,6 +54,7 @@ final class DictationsModel: ObservableObject {
     }
 
     func deleteAll() {
+        edit.cancel()
         attempt { try history.deleteAll() }
     }
 

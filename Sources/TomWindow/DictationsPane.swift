@@ -58,40 +58,37 @@ struct DictationsPane: View {
 
 private struct DictationCard: View {
     let dictation: SavedDictation
-    let model: DictationsModel
-    @StateObject private var edit = TextEdit()
+    @ObservedObject var model: DictationsModel
     @Environment(\.accent) private var accent
     @StateObject private var isHovered = Local(false)
     @StateObject private var isCopied = Local(false)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            EditableText(text: dictation.text, edit: edit)
+            if isEdited { EditableText(text: dictation.text, edit: model.edit) } else { EditableText.plain(dictation.text) }
             HStack(spacing: 9) {
                 Text(dictation.date.formatted(date: .omitted, time: .shortened)).font(Theme.mono(11.5)).foregroundStyle(Theme.muted)
                 Tag(text: dictation.language.name)
                 Spacer()
                 Group {
                     IconButton(name: "Delete", icon: "trash") { model.delete(dictation) }
-                    IconButton(name: "Correct", icon: "pencil", action: correct)
+                    IconButton(name: "Correct", icon: "pencil") { model.correct(dictation) }
                 }
                 .opacity(isHovered.value ? 1 : 0)
                 IconButton(name: "Copy", icon: isCopied.value ? "checkmark" : "doc.on.doc", color: isCopied.value ? accent.text : Theme.muted, action: copy)
             }
             .frame(height: 22)
             .padding(.trailing, -7)
-            LearnedWords(edit: edit)
+            if isEdited { LearnedWords(edit: model.edit) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
         .onHover { isHovered.value = $0 }
         .accessibilityAction(named: "Delete") { model.delete(dictation) }
-        .accessibilityAction(named: "Correct", correct)
+        .accessibilityAction(named: "Correct") { model.correct(dictation) }
     }
 
-    private func correct() {
-        edit.begin(dictation.text) { model.change($0, of: dictation) }
-    }
+    private var isEdited: Bool { model.editedID == dictation.id }
 
     private func copy() {
         Clipboard.copy(dictation.text)

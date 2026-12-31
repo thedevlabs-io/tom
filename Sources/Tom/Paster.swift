@@ -9,10 +9,13 @@ enum Paster {
     private static let longestWaitForRelease = 10.0
 
     static func paste(_ text: String) -> HelperEvent {
+        let app = NSWorkspace.shared.frontmostApplication
         Clipboard.copy(text)
-        guard CGPreflightPostEventAccess(), shortcutIsReleased() else { return .copied(text) }
-        // Something else may have been copied while Tom waited.
-        Clipboard.copy(text)
+        let version = NSPasteboard.general.changeCount
+        let isReleased = CGPreflightPostEventAccess() && shortcutIsReleased()
+        // The user may have copied something or gone to another app while Tom waited.
+        guard NSPasteboard.general.changeCount == version else { return .kept(text) }
+        guard isReleased, NSWorkspace.shared.frontmostApplication == app else { return .copied(text) }
         pressCommandV()
         return .pasted(text)
     }

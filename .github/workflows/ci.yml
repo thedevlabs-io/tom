@@ -52,7 +52,9 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: app
-      - run: mkdir -p build && tar -xzf Tom.tar.gz -C build
+          # Not beside the scripts: a file in the artifact must not take the place of one that can use the certificate.
+          path: build
+      - run: tar -xzf build/Tom.tar.gz -C build
       - name: Get the certificate
         if: github.ref_type == 'tag'
         env:

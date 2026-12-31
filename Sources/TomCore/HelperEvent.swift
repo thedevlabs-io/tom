@@ -11,6 +11,8 @@ public enum HelperEvent: Equatable {
     case pasted(String)
     /// The text is only on the clipboard, because Tom may not paste.
     case copied(String)
+    /// The user copied something else before Tom could paste, so the text is only in the menu and the history.
+    case kept(String)
     case nothingHeard
 
     case meetingChanged
@@ -29,7 +31,7 @@ public enum HelperEvent: Equatable {
         ("meeting saved", .meetingSaved), ("call ended", .callEnded), ("meeting went quiet", .meetingWentQuiet),
     ]
     private static let withText: [(prefix: String, event: (String) -> HelperEvent)] = [
-        ("problem: ", problem), ("warning: ", warning), ("pasted: ", pasted), ("copied: ", copied),
+        ("problem: ", problem), ("warning: ", warning), ("pasted: ", pasted), ("copied: ", copied), ("kept: ", kept),
     ]
 
     /// Whether the dictation or meeting is over.
@@ -56,6 +58,7 @@ public enum HelperEvent: Equatable {
         case .warning(let text): "warning: " + text.replacing("\n", with: " ")
         case .pasted(let text): "pasted: " + text.replacing("\n", with: " ")
         case .copied(let text): "copied: " + text.replacing("\n", with: " ")
+        case .kept(let text): "kept: " + text.replacing("\n", with: " ")
         default: Self.withoutDetails.first { $0.event == self }?.line ?? ""
         }
     }

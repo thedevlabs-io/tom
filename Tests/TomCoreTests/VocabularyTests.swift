@@ -23,11 +23,23 @@ struct VocabularyTests {
     ])
     func correctsEveryWordOnlyOnce(text: String, corrected: String) {
         let vocabulary = Vocabulary([
-            VocabularyWord("The Dev Labs", insteadOf: ["Dev Labs"]), VocabularyWord("Karthik Raja", insteadOf: ["Karthik"]),
+            VocabularyWord("The Dev Labs", insteadOf: ["Dev Labs"], isOrdinary: true), VocabularyWord("Karthik Raja", insteadOf: ["Karthik"]),
             VocabularyWord("Will", isOrdinary: true), VocabularyWord("US", isOrdinary: true), VocabularyWord("IT", isOrdinary: true),
             VocabularyWord("board", insteadOf: ["port"], isOrdinary: true), VocabularyWord("port", insteadOf: ["bort"], isOrdinary: true),
         ])
         #expect(vocabulary.corrected(text) == corrected)
+    }
+
+    @Test func countsOnTheNewestAnswer() {
+        var vocabulary = Vocabulary()
+        vocabulary.add("Kartik", insteadOf: ["car thick"])
+        vocabulary.add("Karthik", insteadOf: ["Kartik"])
+        #expect(vocabulary.corrected("Kartik and car thick") == "Karthik and Karthik")
+        // There is a second person, who really is called Kartik.
+        vocabulary.add("Kartik", insteadOf: [], isOrdinary: true)
+        #expect(vocabulary.corrected("Kartik and car thick") == "Kartik and Karthik")
+        vocabulary.add("Cartier", insteadOf: ["car thick"])
+        #expect(vocabulary.corrected("car thick") == "Cartier")
     }
 
     @Test func collectsTheMistakesOfAWord() {

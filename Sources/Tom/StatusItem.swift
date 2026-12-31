@@ -15,7 +15,7 @@ final class StatusItem: NSObject, NSMenuDelegate {
     var notice: String? { didSet { showIcon() } }
     var areOthersNotHeard = false
     /// The newest dictation, which is on the clipboard until something else is copied.
-    private var lastText: (text: String, clipboardVersion: Int)?
+    private var lastText: (text: String, clipboardVersion: Int?)?
     private var permissions: Permissions?
     private let settings: Settings
     private var settingsObserver: AnyObject?
@@ -31,8 +31,8 @@ final class StatusItem: NSObject, NSMenuDelegate {
         settingsObserver = settings.whenLookChanges { [unowned self] in showIcon() }
     }
 
-    func remember(_ text: String) {
-        lastText = (text, NSPasteboard.general.changeCount)
+    func remember(_ text: String, isOnClipboard: Bool = true) {
+        lastText = (text, isOnClipboard ? NSPasteboard.general.changeCount : nil)
     }
 
     private func showIcon() {

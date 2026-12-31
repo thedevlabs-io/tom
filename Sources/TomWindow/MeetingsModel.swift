@@ -12,8 +12,9 @@ final class MeetingsModel: ObservableObject {
     @Published var open: Meeting? {
         didSet {
             guard open?.id != oldValue?.id else { return }
-            edit.cancel()
+            if !edit.leave() { edit.cancel() }
             editedID = nil
+            loadParagraphs()
         }
     }
     @Published var isConfirmingDelete = false
@@ -43,7 +44,7 @@ final class MeetingsModel: ObservableObject {
             meetings = found.meetings
             unreadable = found.unreadable
             recordingID = meetings.first { store.isRecording($0.id) }?.id
-            if let id = open?.id, !meetings.contains(where: { $0.id == id }) { open = nil }
+            if let id = open?.id, !meetings.contains(where: { $0.id == id }) { closeDeleted() }
         }
         loadParagraphs()
     }
@@ -64,19 +65,27 @@ final class MeetingsModel: ObservableObject {
     }
 
     func correct(_ paragraph: MeetingParagraph) {
-        guard let id = open?.id else { return }
+        guard let id = open?.id, edit.draft == nil || editedID != paragraph.id, edit.leave() else { return }
+        // Closing the other text may have brought new sentences.
+        guard let paragraph = paragraphs.first(where: { $0.id == paragraph.id }) else { return }
         editedID = paragraph.id
         edit.begin(paragraph.text) { [unowned self] text in attempt { try store.add(MeetingEdit(paragraph, text: text), to: id) } }
     }
 
     func deleteOpen() {
         guard let id = open?.id, attempt({ try store.delete(id) }) else { return }
-        open = nil
+        closeDeleted()
         load()
     }
 
+    /// There is nothing left to save a correction to.
+    private func closeDeleted() {
+        edit.cancel()
+        open = nil
+    }
+
     func copyOpen() {
-        if let open { Clipboard.copy(MeetingText.plainText(of: open, paragraphs)) }
+        if let open { Clipboard.copy(plainText(of: open)) }
     }
 
     func saveOpenAsFile() {
@@ -85,17 +94,30 @@ final class MeetingsModel: ObservableObject {
         panel.allowedContentTypes = [.plainText]
         panel.nameFieldStringValue = open.title.replacing("/", with: "-") + ".txt"
         guard panel.runModal() == .OK, let file = panel.url else { return }
-        attempt { try Data(MeetingText.plainText(of: open, paragraphs).utf8).write(to: file) }
+        attempt { try Data(plainText(of: open).utf8).write(to: file) }
     }
 
     private func loadParagraphs() {
         guard let open else { return paragraphs = [] }
         guard edit.draft == nil else { return }
         attempt {
-            let lines = try store.lines(of: open.id), words = (try? vocabulary.load()) ?? Vocabulary()
-            paragraphs = MeetingText.paragraphs(from: lines, in: open.language, vocabulary: words)
-            paragraphs = MeetingText.paragraphs(from: lines, edits: try store.edits(of: open.id), in: open.language, vocabulary: words)
+            // Damaged corrections must not hide the meeting.
+            paragraphs = try paragraphs(of: open, edits: [])
+            paragraphs = try paragraphs(of: open, edits: store.edits(of: open.id))
         }
+    }
+
+    /// Everything that was said until now. The page stands still while the user corrects something.
+    private func plainText(of meeting: Meeting) -> String {
+        let newest = try? paragraphs(of: meeting, edits: store.edits(of: meeting.id))
+        return MeetingText.plainText(of: meeting, newest ?? paragraphs)
+    }
+
+    private func paragraphs(of meeting: Meeting, edits: [MeetingEdit]) throws -> [MeetingParagraph] {
+        MeetingText.paragraphs(
+            from: try store.lines(of: meeting.id), edits: edits, in: meeting.language,
+            vocabulary: (try? vocabulary.load()) ?? Vocabulary()
+        )
     }
 
     @discardableResult private func attempt(_ work: () throws -> Void) -> Bool {

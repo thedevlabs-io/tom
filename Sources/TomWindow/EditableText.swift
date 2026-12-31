@@ -56,6 +56,7 @@ struct LearnedWords: View {
 final class TextEdit: ObservableObject {
     @Published var draft: String?
     @Published private(set) var corrections: [Correction] = []
+    private static let mostOffers = 3
     private var original = ""
     private var save: (String) -> Bool = { _ in true }
     var onOpenOrClose: () -> Void = {}
@@ -64,7 +65,6 @@ final class TextEdit: ObservableObject {
     func begin(_ text: String, save: @escaping (String) -> Bool) {
         original = text
         self.save = save
-        corrections = []
         draft = text
         onOpenOrClose()
     }
@@ -79,8 +79,16 @@ final class TextEdit: ObservableObject {
         guard text != original else { return cancel() }
         guard save(text) else { return }
         draft = nil
-        corrections = Correction.all(from: original, to: text).filter { !OrdinaryWords.explain($0) }
+        let new = Correction.all(from: original, to: text).filter { !OrdinaryWords.explain($0) }
+        // The last offers stay, because the user may go straight on to the next text.
+        corrections = Array((new + corrections.filter { !new.contains($0) }).prefix(Self.mostOffers))
         onOpenOrClose()
+    }
+
+    /// Saves what the user typed before something else takes its place. Returns whether nothing is open any more.
+    func leave() -> Bool {
+        finish()
+        return draft == nil
     }
 
     func cancel() {

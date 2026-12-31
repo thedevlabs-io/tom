@@ -4,7 +4,7 @@ import Testing
 struct HelperEventTests {
     @Test(arguments: [
         HelperEvent.listening, .askingForMicrophone, .microphoneAllowed, .microphoneOff, .problem("No microphone is connected."),
-        .pasted("Hello there. "), .copied("Hello."), .nothingHeard, .meetingChanged, .othersNotHeard, .warning("Check this."), .meetingSaved, .callEnded, .meetingWentQuiet,
+        .pasted("Hello there. "), .copied("Hello."), .kept("Hello."), .nothingHeard, .meetingChanged, .othersNotHeard, .warning("Check this."), .meetingSaved, .callEnded, .meetingWentQuiet,
     ])
     func survivesTheTripBetweenProcesses(event: HelperEvent) {
         #expect(HelperEvent(line: event.line) == event)

@@ -34,23 +34,33 @@ public struct Vocabulary: Equatable, Sendable {
 
     public init(_ words: [VocabularyWord] = []) {
         self.words = words
-        // The words come last, so that they win over a mistake with the same letters.
-        let pairs = words.flatMap { word in word.mistakes.map { ($0, word.text) } }
-            + words.filter { !$0.isOrdinary }.map { ($0.text, $0.text) }
+        // The newest word comes last, so that it wins.
+        let pairs = words.reversed().flatMap { word in
+            (word.isOrdinary ? [] : [(word.text, word.text)]) + word.mistakes.map { ($0, word.text) }
+        }
         corrections = Dictionary(pairs.map { (Self.key($0.0), $0.1) }, uniquingKeysWith: { $1 })
-        mistakes = Self.expression(finding: corrections.keys.filter { !$0.isEmpty })
+        // Every word is looked for, also an ordinary one that stays as it is. Otherwise its mistake would be found inside it:
+        // "Dev Labs" in "The Dev Labs".
+        mistakes = Self.expression(finding: Set(corrections.keys).union(words.map { Self.key($0.text) }).filter { !$0.isEmpty })
     }
 
-    /// Adds the mistakes to the word if it is there already.
+    /// Adds the mistakes to the word if it is there already. A text is either a word or a mistake, and the newest answer
+    /// counts: if a word turns out to be a mistake, its own mistakes now belong to the new word.
     public mutating func add(_ text: String, insteadOf mistakes: [String], isOrdinary: Bool = false) {
-        let text = Self.tidy(text), known = words.first { Self.key($0.text) == Self.key(text) }
+        let text = Self.tidy(text), mistakes = mistakes.map(Self.tidy).filter { !$0.isEmpty }
         guard !text.isEmpty else { return }
-        var all = known?.mistakes ?? []
-        for mistake in mistakes.map(Self.tidy) where !mistake.isEmpty && !all.contains(where: { Self.key($0) == Self.key(mistake) }) {
+        let keys = Set((mistakes + [text]).map(Self.key)), replaced = words.filter { keys.contains(Self.key($0.text)) }
+        var all: [String] = []
+        for mistake in replaced.flatMap(\.mistakes) + mistakes where !all.contains(where: { Self.key($0) == Self.key(mistake) }) {
             all.append(mistake)
         }
-        let others = words.filter { $0.id != known?.id }
-        self = Vocabulary([VocabularyWord(id: known?.id ?? UUID(), text, insteadOf: all, isOrdinary: isOrdinary)] + others)
+        let others = words.filter { !keys.contains(Self.key($0.text)) }.map { word in
+            var word = word
+            word.mistakes.removeAll { keys.contains(Self.key($0)) }
+            return word
+        }
+        let id = replaced.first { Self.key($0.text) == Self.key(text) }?.id ?? UUID()
+        self = Vocabulary([VocabularyWord(id: id, text, insteadOf: all, isOrdinary: isOrdinary)] + others)
     }
 
     public mutating func remove(_ id: VocabularyWord.ID) {

@@ -36,6 +36,7 @@ final class WindowDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        for edit in [WindowModel.shared.dictations.edit, WindowModel.shared.meetings.edit] { edit.finish() }
         guard WindowModel.shared.models.isBusy else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = "A model is still downloading"

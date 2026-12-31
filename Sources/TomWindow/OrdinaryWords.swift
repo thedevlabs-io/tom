@@ -3,6 +3,9 @@ import TomCore
 
 /// What the Mac's English dictionary knows.
 enum OrdinaryWords {
+    /// Words like "he" are in every second sentence. Replacing them everywhere would spoil most texts.
+    private static let shortest = 4
+
     static func contains(_ text: String) -> Bool {
         let checker = NSSpellChecker.shared
         return checker.checkSpelling(
@@ -10,13 +13,25 @@ enum OrdinaryWords {
         ).location == NSNotFound
     }
 
-    /// Whether the user only changed their mind, such as "on" for "in" or "Monday" for "Friday". Remembering that would spoil
-    /// other texts. A name in place of ordinary words is something that Tom misheard.
+    /// Whether the user only changed their mind, such as "here" for "there" or "Monday" for "Friday". Remembering that would
+    /// spoil other texts. A name in place of ordinary words is something that Tom misheard.
     static func explain(_ correction: Correction) -> Bool {
-        contains(correction.mistake) && contains(correction.correction)
-            && (isName(correction.mistake) || !isName(correction.correction))
+        guard contains(correction.mistake) else { return false }
+        if correction.mistake.count < shortest { return true }
+        return contains(correction.correction) && !isMisheardName(correction)
+    }
+
+    private static func isMisheardName(_ correction: Correction) -> Bool {
+        guard !isName(correction.mistake), !isAboutMyself(correction.correction) else { return false }
+        let hasNewCapital = correction.correction.contains(where: \.isUppercase) && !correction.mistake.contains(where: \.isUppercase)
+        return hasNewCapital || isName(correction.correction)
     }
 
     /// The dictionary only knows a name with its capital.
     private static func isName(_ text: String) -> Bool { !contains(text.lowercased()) }
+
+    /// "I" and "I'm" have a capital, but they aren't names.
+    private static func isAboutMyself(_ text: String) -> Bool {
+        text.split(separator: " ").contains { $0 == "I" || $0.hasPrefix("I'") || $0.hasPrefix("I’") }
+    }
 }
