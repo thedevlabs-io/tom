@@ -16,12 +16,17 @@ final class VocabularyModel: ObservableObject {
 
     init(store: VocabularyStore = .standard) {
         self.store = store
-        do { vocabulary = try store.load() } catch { problem = "Tom can’t open your vocabulary: \(error.localizedDescription)" }
+        do {
+            vocabulary = try store.load()
+        } catch {
+            store.setDamagedFileAside()
+            problem = "Your vocabulary was damaged, so Tom started a new one. The old file is in Tom’s folder."
+        }
     }
 
     func add(_ text: String, insteadOf mistakes: [String]) {
         var changed = vocabulary
-        changed.add(text, insteadOf: mistakes)
+        changed.add(text, insteadOf: mistakes, isOrdinary: OrdinaryWords.contains(text.lowercased()))
         save(changed)
     }
 
@@ -40,7 +45,8 @@ final class VocabularyModel: ObservableObject {
         guard canSubmit else { return }
         var changed = vocabulary
         if let changing { changed.remove(changing.id) }
-        changed.add(text, insteadOf: mistakes.split(separator: ",").map(String.init))
+        changed.add(
+            text, insteadOf: mistakes.split(separator: ",").map(String.init), isOrdinary: OrdinaryWords.contains(text.lowercased()))
         save(changed)
         if problem == nil { clearForm() }
     }

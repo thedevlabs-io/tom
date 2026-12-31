@@ -56,8 +56,7 @@ struct MeetingView: View {
 
 private struct Bubble: View {
     let paragraph: MeetingParagraph
-    let model: MeetingsModel
-    @StateObject private var edit = TextEdit()
+    @ObservedObject var model: MeetingsModel
     @StateObject private var isHovered = Local(false)
 
     var body: some View {
@@ -68,25 +67,25 @@ private struct Bubble: View {
                 Text(paragraph.time).font(Theme.mono(11)).foregroundStyle(Theme.muted)
                 if !isYou { pencil }
             }
-            EditableText(text: paragraph.text, edit: edit)
+            Group {
+                if isEdited { EditableText(text: paragraph.text, edit: model.edit) } else { EditableText.plain(paragraph.text) }
+            }
                 .padding(.horizontal, 16).padding(.vertical, 12)
                 .background(isYou ? Theme.raised : Theme.card, in: .rect(cornerRadius: Corner.card))
                 .overlay { RoundedRectangle(cornerRadius: Corner.card).strokeBorder(Theme.border) }
-            LearnedWords(edit: edit)
+            if isEdited { LearnedWords(edit: model.edit) }
         }
         .onHover { isHovered.value = $0 }
-        .accessibilityAction(named: "Correct", correct)
+        .accessibilityAction(named: "Correct") { model.correct(paragraph) }
         .frame(maxWidth: 540, alignment: isYou ? .trailing : .leading)
         .frame(maxWidth: .infinity, alignment: isYou ? .trailing : .leading)
     }
 
     private var pencil: some View {
-        IconButton(name: "Correct", icon: "pencil", action: correct).frame(height: 14).opacity(isHovered.value ? 1 : 0)
+        IconButton(name: "Correct", icon: "pencil") { model.correct(paragraph) }.frame(height: 14).opacity(isHovered.value ? 1 : 0)
     }
 
-    private func correct() {
-        edit.begin(paragraph.text) { model.change($0, of: paragraph) }
-    }
+    private var isEdited: Bool { model.editedID == paragraph.id }
 
     private var isYou: Bool { paragraph.speaker == .you }
 }

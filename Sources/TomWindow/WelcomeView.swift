@@ -17,7 +17,7 @@ struct WelcomeView: View {
                     step("Choose your languages", isDone: languages.hasLanguage) {
                         SettingGroup { ForEach(Language.allCases, id: \.self) { LanguageRow(model: languages, language: $0) } }
                     }
-                    step("Let Tom hear you", isDone: options.microphoneAccess == .granted) { microphone }
+                    step("Let Tom hear you", isDone: options.microphoneAccess == .allowed) { microphone }
                 }
                 .frame(maxWidth: 560)
                 Button("Start Using Tom") { options.isSetUp = true }
@@ -34,7 +34,7 @@ struct WelcomeView: View {
         .scrollIndicators(.never)
     }
 
-    private var isReady: Bool { languages.hasLanguage && options.microphoneAccess == .granted }
+    private var isReady: Bool { languages.hasLanguage && options.microphoneAccess == .allowed }
 
     private var hint: String {
         let english = options.shortcut(for: .dictateEnglish)?.name ?? "", tanglish = options.shortcut(for: .dictateTanglish)?.name ?? ""
@@ -44,9 +44,9 @@ struct WelcomeView: View {
     private var microphone: some View {
         SettingRow(title: "Microphone", detail: "Tom only listens while you hold a key or record a meeting.") {
             switch options.microphoneAccess {
-            case .granted: Label("Allowed", systemImage: "checkmark").font(Theme.sans(13, .medium)).foregroundStyle(Theme.muted)
-            case .undetermined: Button("Allow") { options.askForMicrophone() }.buttonStyle(FilledButton())
-            default: Button("Open System Settings") { PrivacySettings.open(.microphone) }.buttonStyle(QuietButton())
+            case .allowed: Label("Allowed", systemImage: "checkmark").font(Theme.sans(13, .medium)).foregroundStyle(Theme.muted)
+            case .notAsked: Button("Allow") { options.askForMicrophone() }.buttonStyle(FilledButton())
+            case .refused: Button("Open System Settings") { PrivacySettings.open(.microphone) }.buttonStyle(QuietButton())
             }
         }
         .card(padding: 0)

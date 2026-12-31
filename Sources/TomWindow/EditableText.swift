@@ -9,7 +9,7 @@ struct EditableText: View {
 
     var body: some View {
         if edit.draft == nil {
-            Text(text).font(Theme.sans(14.5)).foregroundStyle(Theme.text).lineSpacing(4).textSelection(.enabled)
+            Self.plain(text)
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 TextField("Text", text: Binding(get: { edit.draft ?? "" }, set: edit.type), axis: .vertical)
@@ -25,6 +25,10 @@ struct EditableText: View {
             }
             .onAppear { isFocused = true }
         }
+    }
+
+    static func plain(_ text: String) -> some View {
+        Text(text).font(Theme.sans(14.5)).foregroundStyle(Theme.text).lineSpacing(4).textSelection(.enabled)
     }
 }
 
@@ -53,13 +57,16 @@ final class TextEdit: ObservableObject {
     @Published var draft: String?
     @Published private(set) var corrections: [Correction] = []
     private var original = ""
-    private var save: (String) -> Void = { _ in }
+    private var save: (String) -> Bool = { _ in true }
+    var onOpenOrClose: () -> Void = {}
 
-    func begin(_ text: String, save: @escaping (String) -> Void) {
+    /// `save` returns whether it worked. Otherwise the text stays open, so that nothing is lost.
+    func begin(_ text: String, save: @escaping (String) -> Bool) {
         original = text
         self.save = save
         corrections = []
         draft = text
+        onOpenOrClose()
     }
 
     /// The text field hands over its text once more while it closes, which must not open it again.
@@ -69,14 +76,16 @@ final class TextEdit: ObservableObject {
 
     func finish() {
         guard let text = draft?.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+        guard text != original else { return cancel() }
+        guard save(text) else { return }
         draft = nil
-        guard text != original else { return }
-        save(text)
-        corrections = Correction.all(from: original, to: text)
+        corrections = Correction.all(from: original, to: text).filter { !OrdinaryWords.explain($0) }
+        onOpenOrClose()
     }
 
     func cancel() {
         draft = nil
+        onOpenOrClose()
     }
 
     func forget(_ correction: Correction) {

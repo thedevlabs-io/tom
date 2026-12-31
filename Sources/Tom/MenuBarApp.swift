@@ -215,7 +215,8 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
 
     private func handle(_ request: WindowRequest) {
         switch request {
-        case .startOrStopMeeting: startOrStopMeeting()
+        case .startMeeting: if meeting == nil { startOrStopMeeting() }
+        case .stopMeeting: if meeting != nil { startOrStopMeeting() }
         case .useNewShortcuts: registerShortcuts()
         case .pauseShortcuts:
             if dictation != nil { finishDictation() }
@@ -239,8 +240,10 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
             process.isExpectedToEnd = event.isFinal
             handle(event, process)
         }
-        process.onEnd = { [unowned process] in
+        process.onEnd = { [unowned self, unowned process] in
             if !process.isExpectedToEnd { handle(.problem("Tom stopped unexpectedly. Please try again."), process) }
+            // A meeting counts as being recorded until its process has gone.
+            tellWindow(.meetingsChanged)
         }
         return process
     }

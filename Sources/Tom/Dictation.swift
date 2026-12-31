@@ -4,7 +4,7 @@ import TomWindow
 
 /// One dictation, from the microphone to the pasted text. It runs in a process of its own, because tinyasr keeps
 /// most of its memory after its models are freed and only exiting gives that back.
-final class Dictation {
+final class Dictation: NSObject, NSApplicationDelegate {
     /// People let go of the shortcut while their last word is still sounding.
     private static let extraRecording = 0.15
     private static let longestWaitForSound = 3.0
@@ -26,12 +26,14 @@ final class Dictation {
         self.isBesideMeeting = isBesideMeeting
         microphone = Microphone(preferring: settings.microphone)
         transcriber = Transcriber(language) { Helper.end(.problem($0.localizedDescription)) }
+        super.init()
     }
 
     static func run(_ language: Language, isBesideMeeting: Bool) {
         Helper.runWithMicrophone(startsAfterAsking: false) {
             let dictation = Dictation(language, isBesideMeeting: isBesideMeeting)
             dictation.start()
+            NSApplication.shared.delegate = dictation
             return dictation
         }
         // The badge needs an app around it, but no Dock icon.
@@ -55,6 +57,12 @@ final class Dictation {
         }
     }
 
+    /// When the user logs out, macOS waits until the text is saved.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        finish()
+        return .terminateLater
+    }
+
     private func hear(_ sound: [Float]) {
         if !isListening {
             isListening = true
@@ -74,9 +82,8 @@ final class Dictation {
         DispatchQueue.main.async {
             self.transcriber.finish { text in
                 guard !text.isEmpty else { Helper.end(notice ?? .nothingHeard) }
-                let outcome = Paster.paste(text + " ")
                 let failure = self.save(text)
-                Helper.report(outcome)
+                Helper.report(Paster.paste(text + " "))
                 if let notice = notice ?? failure { Helper.report(notice) }
                 _exit(0)
             }
