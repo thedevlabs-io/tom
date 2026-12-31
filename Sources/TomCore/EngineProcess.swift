@@ -28,9 +28,11 @@ public final class EngineProcess {
     }
 
     public func words(in samples: [Float]) throws -> [RecognisedWord] {
-        try EngineSound.write(samples, to: sound.fileHandleForWriting)
-        guard case .words(let words) = try answer() else { throw Failure("The model gave an unexpected answer.") }
-        return words
+        try autoreleasepool {
+            try EngineSound.write(samples, to: sound.fileHandleForWriting)
+            guard case .words(let words) = try answer() else { throw Failure("The model gave an unexpected answer.") }
+            return words
+        }
     }
 
     private func answer() throws -> EngineAnswer {
