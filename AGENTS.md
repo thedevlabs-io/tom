@@ -49,7 +49,7 @@ dictation, so use it to test without a microphone.
 - `Volume.swift` makes quiet speech louder. tinyasr doesn't do that itself, and at 25 dB below the test recordings it got
   56% of the English words wrong, against 7% now.
 - `Vocabulary.swift` replaces the mistakes that the user listed, and `Correction.swift` finds new ones in what the user
-  corrected. `Hints.swift` tells tinyasr which words to listen for. Measure before you change `lean`: a little more, and
+  corrected. `OrdinaryWords.swift` asks the Mac's dictionary, so that "Will" in the vocabulary doesn't change every "will". `Hints.swift` tells tinyasr which words to listen for. Measure before you change `lean`: a little more, and
   tinyasr writes words that nobody said.
 - `DictationHistory.swift` and `MeetingStore.swift` keep the text in `~/Library/Application Support/Tom`. The lines of a
   meeting are never changed. What the user corrected is in a file beside them, because the recording may still be adding
