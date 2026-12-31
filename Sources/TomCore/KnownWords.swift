@@ -29,6 +29,7 @@ enum KnownWords {
     /// Tamil endings that people add to English words: "ஆபீஸுக்கு" is "officeku".
     private static let endings: [(tamil: String, typed: String, replacesVowelRemover: Bool)] = [
         ("லேருந்து", "lerundhu", false),
+        ("னு", "nu", false),
         ("யிலிருந்து", "yilirundhu", false),
         ("யில்", "yil", false),
         ("யில", "yila", false),
@@ -56,6 +57,7 @@ enum KnownWords {
     /// The usual spelling, then every way it appears in Tamil letters.
     private static let table = """
         aana ஆனா
+        aappu ஆப்பு
         account அக்கவுண்ட் அக்கவுன்ட்
         answer ஆன்சர்
         app ஆப்
@@ -86,17 +88,19 @@ enum KnownWords {
         Chennai சென்னை
         chinna சின்ன
         chinnadhu சின்னது
+        chekku செக்கு
         class கிளாஸ்
         click கிளிக் க்ளிக்
         client கிளையன்ட் க்ளையன்ட் கிளைன்ட்
         code கோட்
-        coffee காபி காஃபி காப்பி
+        coffee காபி காஃபி
         college காலேஜ்
         comment கமெண்ட்
         commit கமிட்
         complete கம்ப்ளீட்
         computer கம்ப்யூட்டர்
         confirm கன்ஃபார்ம் கன்பார்ம் கன்ஃபர்ம்
+        copy காப்பி
         correct கரெக்ட்
         cost காஸ்ட்
         customer கஸ்டமர்
@@ -143,6 +147,7 @@ enum KnownWords {
         internet இன்டர்நெட் இண்டர்நெட்
         issue இஷ்யூ இஸ்யூ இஷ்யு
         job ஜாப்
+        kaara காரா
         laptop லேப்டாப்
         late லேட்
         leave லீவ்
@@ -193,9 +198,11 @@ enum KnownWords {
         problem ப்ராப்ளம் பிராப்ளம்
         project ப்ராஜெக்ட் பிராஜெக்ட் புராஜெக்ட் ப்ரோஜெக்ட்
         pull புல்
+        pullu புல்லு
         push புஷ்
         quality குவாலிட்டி
         question கொஸ்டின் கொஸ்டியன்
+        quota கோட்டா
         ready ரெடி
         record ரெக்கார்ட்
         release ரிலீஸ்
@@ -242,6 +249,7 @@ enum KnownWords {
         Thursday தர்ஸ்டே
         ticket டிக்கெட்
         time டைம்
+        toss டாஸ்
         total டோட்டல்
         traffic டிராஃபிக் ட்ராஃபிக் டிராபிக்
         train டிரெயின் ட்ரெயின்

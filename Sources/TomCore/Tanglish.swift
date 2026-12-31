@@ -35,7 +35,7 @@ public enum Tanglish {
               nextWord?.unicodeScalars.first == ending[0]
         else { return word }
         let rest = Array(word.unicodeScalars.dropLast(2))
-        // Only words that end in a vowel take the link. Words of one syllable are English ones, like "டைப்".
+        // Tamil words that tinyasr links end in a vowel. Words of one syllable are English ones, like "டைப்".
         guard rest.last != vowelRemover, rest.last != "ஃ", syllableCount(of: rest) > 1 else { return word }
         return String(String.UnicodeScalarView(rest))
     }

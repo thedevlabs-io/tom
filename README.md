@@ -64,8 +64,8 @@ missing.
 
 ## Accuracy
 
-We joined recordings of real speakers from the [FLEURS](https://huggingface.co/datasets/google/fleurs) test into
-dictations of about 45 seconds. TOM got 6.8% of the English words wrong, and 22.6% of the Tamil words.
+An independent test joined recordings of real speakers from [FLEURS](https://huggingface.co/datasets/google/fleurs) into 230
+dictations of about 45 seconds. TOM got 9.3% of the English words wrong, and 26.1% of the Tamil words.
 
 Mixing the two is an experiment. We had the Mac's Tamil voice say 195 common English words, each inside a Tamil
 sentence, and TOM wrote 103 of them correctly.

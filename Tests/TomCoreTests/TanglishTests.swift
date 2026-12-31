@@ -9,7 +9,7 @@ struct TanglishTests {
         ("கொஞ்சம்", "konjam"), ("வாங்க", "vaanga"), ("வேண்டாம்", "vendaam"), ("பார்க்க", "paarka"),
         ("எடுத்து", "eduthu"), ("நன்றி", "nandri"), ("வெற்றி", "vetri"), ("என்கிட்ட", "enkitta"),
         ("முடிஞ்சது", "mudinjadhu"), ("அம்மா", "amma"), ("வா", "vaa"), ("ஞாயிறு", "nyaayiru"), ("தெரியாது", "theriyaadhu"),
-        ("கஷ்டம்", "kashtam"), ("போய்", "poi"), ("ஏன்", "yen"), ("ஏன்னா", "yenna"), ("ஆனா", "aana"), ("போனா", "pona"),
+        ("கஷ்டம்", "kashtam"), ("போய்", "poi"), ("ஏன்", "yen"), ("ஏன்னா", "yenna"), ("ஆனா", "aana"), ("காரா", "kaara"), ("செக்கு", "chekku"), ("போனா", "pona"),
     ])
     func spellsTamilByItsSound(tamil: String, typed: String) {
         #expect(Tanglish.inEnglishLetters(tamil).lowercased() == typed)
@@ -17,7 +17,7 @@ struct TanglishTests {
 
     @Test(arguments: [
         ("மீட்டிங்", "meeting"), ("மீட்டிங்க்கு", "meetingku"), ("ஆபீஸுக்கு", "officeku"), ("சர்வர்ல", "serverla"),
-        ("லீவு", "leave"), ("கரெக்டா", "correcta"), ("ரெடியா", "readya"), ("ஃபைல்ஸ்", "files"), ("காப்பி", "coffee"), ("லேட்டா", "latea"),
+        ("லீவு", "leave"), ("கரெக்டா", "correcta"), ("ரெடியா", "readya"), ("ஃபைல்ஸ்", "files"), ("காபி", "coffee"), ("காப்பி", "copy"), ("கொஸ்டின்னு", "questionnu"), ("லேட்டா", "latea"),
         ("பஸ்ஸுக்கு", "busku"), ("டிக்கெட்டு", "ticket"), ("சென்னையில்", "chennaiyil"), ("மீட்டிங்குக்கு", "meetingku"),
     ])
     func spellsEnglishWordsTheEnglishWay(tamil: String, typed: String) {
