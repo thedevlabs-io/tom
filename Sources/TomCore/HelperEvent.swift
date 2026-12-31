@@ -7,8 +7,10 @@ public enum HelperEvent: Equatable {
     case microphoneOff
     case problem(String)
 
-    case pasted
-    case copied
+    /// Tom put the text where the cursor is.
+    case pasted(String)
+    /// The text is only on the clipboard, because Tom may not paste.
+    case copied(String)
     case nothingHeard
 
     case meetingChanged
@@ -22,12 +24,13 @@ public enum HelperEvent: Equatable {
     private static let withoutDetails: [(line: String, event: HelperEvent)] = [
         ("listening", .listening), ("asking for microphone", .askingForMicrophone),
         ("microphone allowed", .microphoneAllowed), ("microphone off", .microphoneOff),
-        ("pasted", .pasted), ("copied", .copied), ("nothing heard", .nothingHeard),
+        ("nothing heard", .nothingHeard),
         ("meeting changed", .meetingChanged), ("others not heard", .othersNotHeard),
         ("meeting saved", .meetingSaved), ("call ended", .callEnded), ("meeting went quiet", .meetingWentQuiet),
     ]
-    private static let problemPrefix = "problem: "
-    private static let warningPrefix = "warning: "
+    private static let withText: [(prefix: String, event: (String) -> HelperEvent)] = [
+        ("problem: ", problem), ("warning: ", warning), ("pasted: ", pasted), ("copied: ", copied),
+    ]
 
     /// Whether the dictation or meeting is over.
     public var isFinal: Bool {
@@ -40,10 +43,8 @@ public enum HelperEvent: Equatable {
     public init?(line: String) {
         if let match = Self.withoutDetails.first(where: { $0.line == line }) {
             self = match.event
-        } else if line.hasPrefix(Self.problemPrefix) {
-            self = .problem(String(line.dropFirst(Self.problemPrefix.count)))
-        } else if line.hasPrefix(Self.warningPrefix) {
-            self = .warning(String(line.dropFirst(Self.warningPrefix.count)))
+        } else if let match = Self.withText.first(where: { line.hasPrefix($0.prefix) }) {
+            self = match.event(String(line.dropFirst(match.prefix.count)))
         } else {
             return nil
         }
@@ -51,8 +52,10 @@ public enum HelperEvent: Equatable {
 
     public var line: String {
         switch self {
-        case .problem(let message): Self.problemPrefix + message.replacing("\n", with: " ")
-        case .warning(let message): Self.warningPrefix + message.replacing("\n", with: " ")
+        case .problem(let text): "problem: " + text.replacing("\n", with: " ")
+        case .warning(let text): "warning: " + text.replacing("\n", with: " ")
+        case .pasted(let text): "pasted: " + text.replacing("\n", with: " ")
+        case .copied(let text): "copied: " + text.replacing("\n", with: " ")
         default: Self.withoutDetails.first { $0.event == self }?.line ?? ""
         }
     }
@@ -73,14 +76,14 @@ public enum WindowUpdate: Equatable, Sendable {
     case dictationsChanged
     case meetingsChanged
     case comeToFront
-    /// The user wants to use a language that isn't downloaded yet.
-    case showLanguages
+    /// Something is missing that the user can add there, such as a language.
+    case showSettings
     /// Something the user should read.
     case notice(String)
 
     private static let withoutDetails: [String: WindowUpdate] = [
         "dictations changed": .dictationsChanged, "meetings changed": .meetingsChanged, "come to front": .comeToFront,
-        "show languages": .showLanguages,
+        "show settings": .showSettings,
     ]
     private static let noticePrefix = "notice: "
 

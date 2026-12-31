@@ -128,7 +128,6 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
     private func handleDictation(_ event: HelperEvent, from process: HelperProcess) {
         let current = dictation?.process === process ? dictation : nil
         if event == .listening {
-            status.isMicrophoneOff = false
             if current != nil { status.dictation = .listening }
             return
         }
@@ -139,8 +138,11 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
         }
         if dictation == nil { status.dictation = .none }
         switch event {
-        case .pasted: status.canPaste = true
-        case .copied: tellWindow(.notice("The text is on the clipboard. Press ⌘V to paste it."))
+        case .pasted(let text):
+            status.remember(text)
+        case .copied(let text):
+            status.remember(text)
+            tellWindow(.notice("The text is on the clipboard. Press ⌘V to paste it."))
         case .nothingHeard: notify("Tom didn’t hear any words.")
         default: handleMicrophoneAndProblems(event)
         }
@@ -166,10 +168,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
     }
 
     private func handleMeeting(_ event: HelperEvent) {
-        if event == .listening {
-            status.isMicrophoneOff = false
-            status.isRecordingMeeting = true
-        }
+        if event == .listening { status.isRecordingMeeting = true }
         if event.isFinal {
             meeting = nil
             status.isRecordingMeeting = false
@@ -249,14 +248,13 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
     /// Without the language, the window opens where the user can download it.
     private func hasModel(for language: Language) -> Bool {
         if SpeechModel.of(language).isInstalled { return true }
-        openWindow(showing: .showLanguages)
+        openWindow(showing: .showSettings)
         return false
     }
 
     private func handleMicrophoneAndProblems(_ event: HelperEvent) {
         switch event {
         case .microphoneOff:
-            status.isMicrophoneOff = true
             notify("Tom isn’t allowed to use the microphone.")
         case .problem(let message):
             notify(message)

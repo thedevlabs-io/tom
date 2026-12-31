@@ -220,15 +220,8 @@ final class OptionsModel: ObservableObject {
         checkPasting()
     }
 
-    /// macOS gives a process the same answer for as long as it lives, so a new one has to ask.
     private func checkPasting() {
-        let process = Process()
-        process.executableURL = Bundle.main.executableURL
-        process.arguments = ["--can-paste"]
-        process.terminationHandler = { [weak self] process in
-            DispatchQueue.main.async { self?.usePastingAnswer(process.terminationStatus == 0) }
-        }
-        try? process.run()
+        Permissions.check { [weak self] in self?.usePastingAnswer($0.canPaste) }
     }
 
     private func usePastingAnswer(_ isAllowed: Bool) {

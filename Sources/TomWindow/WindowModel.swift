@@ -52,7 +52,7 @@ final class WindowModel: ObservableObject {
             case .dictationsChanged: dictations.load()
             case .meetingsChanged: meetings.load()
             case .comeToFront: NSApp.activate()
-            case .showLanguages:
+            case .showSettings:
                 self?.pane = .settings
                 NSApp.activate()
             case .notice(let text): self?.show(text)
@@ -65,14 +65,6 @@ final class WindowModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
             if self?.notice == text { self?.notice = nil }
         }
-    }
-}
-
-enum Clipboard {
-    static func copy(_ text: String) {
-        // Otherwise macOS would offer the text to the user's iPhone and other Macs.
-        NSPasteboard.general.prepareForNewContents(with: .currentHostOnly)
-        NSPasteboard.general.setString(text, forType: .string)
     }
 }
 

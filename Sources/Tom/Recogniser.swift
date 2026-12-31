@@ -23,7 +23,7 @@ final class Recogniser {
         }
         self.models = models
         self.language = language
-        hints = (language.hints + vocabulary.words.map(\.text)).joined(separator: ", ")
+        hints = language.hints(from: vocabulary).joined(separator: ", ")
     }
 
     deinit {
@@ -33,6 +33,7 @@ final class Recogniser {
     /// The careful search is more accurate, but it sometimes skips clear speech. A long gap between its words may be a
     /// pause or skipped speech, so the simple one then gets a try.
     func words(in samples: [Float]) throws -> [RecognisedWord] {
+        let samples = Volume.raised(samples)
         let careful = try words(in: samples, beam: Self.carefulSearch)
         guard longestGap(in: careful, of: samples) >= Self.suspiciousGap || careful.isEmpty else { return careful }
         let simple = try words(in: samples, beam: Self.simpleSearch)
@@ -51,7 +52,7 @@ final class Recogniser {
         }
         defer { tinyasr_file_free(recording) }
 
-        if !hints.isEmpty { tinyasr_file_set_context(recording, hints, nil, nil, 0) }
+        if !hints.isEmpty { tinyasr_file_set_context(recording, hints, nil, nil, language.lean) }
         tinyasr_file_push(recording, samples, samples.count)
         tinyasr_file_finish(recording)
 

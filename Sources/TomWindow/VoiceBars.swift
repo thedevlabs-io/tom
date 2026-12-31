@@ -6,6 +6,9 @@ final class VoiceBars {
     private static let thickness = 3.0
     private static let spacing = 6.0
     private static let highest = 14.0
+    /// In decibels, so that a quiet voice moves the bars too.
+    private static let silence = -55.0
+    private static let range = 40.0
 
     private let bars: [CALayer]
     private var levels: [Double]
@@ -34,7 +37,7 @@ final class VoiceBars {
     func hear(_ sound: [Float]) {
         guard !sound.isEmpty else { return }
         let loudness = (sound.reduce(0) { $0 + $1 * $1 } / Float(sound.count)).squareRoot()
-        loudest = max(loudest, min(1, Double(loudness) * 9))
+        loudest = max(loudest, min(1, (20 * log10(Double(max(loudness, 1e-6))) - Self.silence) / Self.range))
     }
 
     func stop() {

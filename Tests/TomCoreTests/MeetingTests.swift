@@ -35,8 +35,12 @@ struct MeetingTests {
     }
 
     @Test func leavesOutAShortEcho() {
-        let paragraphs = MeetingText.paragraphs(from: [line(.others, 0, 1, "Okay, thanks."), line(.you, 0.1, 1.1, "Okay thanks.")], in: .english)
-        #expect(paragraphs.map(\.speaker) == [.others])
+        let paragraphs = MeetingText.paragraphs(from: [
+            line(.others, 0, 1, "Okay, thanks."), line(.you, 0.1, 1.1, "Okay thanks."),
+            // tinyasr often sets the end of the last word too late.
+            line(.others, 49.87, 50.55, "of others."), line(.you, 49.85, 51.05, "of others."),
+        ], in: .english)
+        #expect(paragraphs.map(\.speaker) == [.others, .others])
     }
 
     @Test func showsWhatTheUserWroteInstead() throws {

@@ -110,7 +110,7 @@ public enum MeetingText {
         let covered = others.reduce(0.0) { sum, other in
             sum + max(0, min(line.end, other.end) - max(line.start, other.start - timingError))
         }
-        return covered >= 0.6 * max(line.end - line.start, 0.1)
+        return covered >= 0.5 * max(line.end - line.start, 0.1)
     }
 
     /// How many words appear in both, in the same order.

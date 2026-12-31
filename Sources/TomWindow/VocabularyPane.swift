@@ -29,7 +29,7 @@ struct VocabularyPane: View {
                     .buttonStyle(FilledButton()).disabled(!model.canSubmit).opacity(model.canSubmit ? 1 : 0.4)
                 if model.changing != nil { Button("Cancel", action: model.clearForm).buttonStyle(QuietButton()) }
             }
-            Text("Tom listens for the word, and replaces what it wrote instead. You can leave the second field empty, or separate several mistakes with commas.")
+            Text("Tom writes your word in place of its mistakes. Separate several mistakes with commas. In English, Tom also listens for the word, so you can leave the second field empty.")
                 .font(Theme.sans(12.5)).foregroundStyle(Theme.muted).lineSpacing(3)
         }
         .onSubmit(model.submit)
