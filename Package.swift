@@ -6,12 +6,14 @@ let package = Package(
     platforms: [.macOS(.v15)],
     targets: [
         .systemLibrary(name: "CTinyASR"),
+        .systemLibrary(name: "CTranscribe"),
         .target(name: "TomCore"),
         .executableTarget(
             name: "Tom",
-            dependencies: ["CTinyASR", "TomCore"],
+            dependencies: ["CTinyASR", "CTranscribe", "TomCore", "TomWindow"],
             linkerSettings: [.unsafeFlags(["-L\(Context.packageDirectory)/Vendor"])]
         ),
+        .target(name: "TomWindow", dependencies: ["TomCore"]),
         .testTarget(name: "TomCoreTests", dependencies: ["TomCore"]),
     ],
     swiftLanguageModes: [.v5]

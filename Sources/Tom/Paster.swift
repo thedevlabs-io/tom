@@ -2,41 +2,40 @@ import AppKit
 import Carbon.HIToolbox
 import TomCore
 
-/// Puts the text where the cursor is, in whichever app is in front.
+/// Puts the text on the clipboard and, if macOS allows it, where the cursor is. The text always stays on the clipboard.
+/// Putting back what was there before could lose the text, and could take hundreds of megabytes for a copied picture.
 enum Paster {
-    private static let longestWaitForRelease = 1.0
-    /// Apps read the clipboard a moment after ⌘V arrives.
-    private static let timeToReadClipboard = 0.5
-    /// Tells clipboard history apps to skip the text.
-    private static let temporary = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
+    /// The user may already hold the key for the next dictation.
+    private static let longestWaitForRelease = 10.0
 
-    /// Without permission to press ⌘V, the text stays on the clipboard for the user to paste.
-    static func paste(_ text: String, report: (DictationEvent) -> Void) {
-        let clipboard = NSPasteboard.general
-        let canPressKeys = CGPreflightPostEventAccess()
-        let previous = canPressKeys ? ClipboardContents(of: clipboard) : nil
-
-        clipboard.clearContents()
-        clipboard.setString(text, forType: .string)
-        guard canPressKeys else { return report(.copied) }
-        if previous != nil { clipboard.setString("", forType: temporary) }
-
-        let ourChange = clipboard.changeCount
-        waitForShortcutRelease()
+    /// `app` is where the user finished speaking. Returns what happened, and what the user should know about it.
+    static func paste(_ text: String, into app: NSRunningApplication?) -> [HelperEvent] {
+        Clipboard.copy(text)
+        let version = NSPasteboard.general.changeCount
+        let mayPaste = CGPreflightPostEventAccess(), isReleased = mayPaste && shortcutIsReleased()
+        // The user may have copied something or gone to another app while Tom waited.
+        guard NSPasteboard.general.changeCount == version else {
+            return [.kept(text), .problem("You copied something else, so Tom didn’t paste. The text is in Tom’s menu.")]
+        }
+        guard mayPaste else { return [.copied(text)] }
+        guard isReleased else {
+            return [.copied(text), .problem("A key stayed down, so Tom didn’t paste. Look for the text in Tom’s menu or under Dictations.")]
+        }
+        guard NSWorkspace.shared.frontmostApplication == app else {
+            return [.copied(text), .problem("You went to another app, so Tom didn’t paste. The text is on the clipboard.")]
+        }
         pressCommandV()
-        report(.pasted)
-
-        guard let previous else { return }
-        Thread.sleep(forTimeInterval: timeToReadClipboard)
-        if clipboard.changeCount == ourChange { previous.putBack(on: clipboard) }
+        return [.pasted(text)]
     }
 
-    /// Control and Shift are often still down when the text is ready, and would turn ⌘V into another shortcut.
-    private static func waitForShortcutRelease() {
+    /// The keys of the shortcut may still be down when the text is ready, and would turn ⌘V into another shortcut.
+    private static func shortcutIsReleased() -> Bool {
         let deadline = Date.now + longestWaitForRelease
-        while !CGEventSource.flagsState(.hidSystemState).isDisjoint(with: [.maskControl, .maskShift]), Date.now < deadline {
+        while !CGEventSource.flagsState(.hidSystemState).isDisjoint(with: [.maskControl, .maskShift, .maskAlternate, .maskCommand]) {
+            guard Date.now < deadline else { return false }
             Thread.sleep(forTimeInterval: 0.01)
         }
+        return true
     }
 
     private static func pressCommandV() {
@@ -45,5 +44,7 @@ enum Paster {
             event?.flags = .maskCommand
             event?.post(tap: .cghidEventTap)
         }
+        // macOS can drop key presses whose sender has already gone, and this process ends right after.
+        Thread.sleep(forTimeInterval: 0.1)
     }
 }

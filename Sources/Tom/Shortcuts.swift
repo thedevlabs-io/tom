@@ -1,12 +1,19 @@
 import Carbon.HIToolbox
+import TomCore
 
-/// The shortcuts, which work in every app. Registering them needs no permission from macOS.
+/// The shortcuts, which work in every app. macOS allows them without any permission.
 final class Shortcuts {
-    var onPress: (Language) -> Void = { _ in }
-    var onRelease: (Language) -> Void = { _ in }
+    var onPress: (ShortcutAction) -> Void = { _ in }
+    var onRelease: (ShortcutAction) -> Void = { _ in }
+    /// Whether the user holds the key for as long as the action lasts, instead of tapping it.
+    var isHeld: (ShortcutAction) -> Bool = { _ in true }
+    /// The key turned out to be part of something else, such as ⌘C.
+    var onCancel: (ShortcutAction) -> Void = { _ in }
 
-    /// Returns the languages whose shortcut is already taken by another app.
-    func register() -> [Language] {
+    private var hotKeys: [EventHotKeyRef] = []
+    private let modifierKeys = ModifierKeys()
+
+    init() {
         let kinds = [kEventHotKeyPressed, kEventHotKeyReleased].map {
             EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32($0))
         }
@@ -14,14 +21,36 @@ final class Shortcuts {
             GetApplicationEventTarget(), handleShortcut, kinds.count, kinds,
             Unmanaged.passUnretained(self).toOpaque(), nil
         )
-        return Language.allCases.enumerated().filter { index, language in
+        modifierKeys.isHeld = { [unowned self] in isHeld($0) }
+        modifierKeys.onPress = { [unowned self] in onPress($0) }
+        modifierKeys.onRelease = { [unowned self] in onRelease($0) }
+        modifierKeys.onCancel = { [unowned self] in onCancel($0) }
+    }
+
+    /// Replaces the current shortcuts. Returns the ones that macOS refused.
+    func register(_ shortcut: (ShortcutAction) -> Shortcut?) -> [Shortcut] {
+        unregister()
+        return ShortcutAction.allCases.enumerated().compactMap { index, action in
+            guard let shortcut = shortcut(action) else { return nil }
+            if shortcut.isSingleModifier {
+                modifierKeys.actions[UInt16(shortcut.key)] = action
+                return nil
+            }
             var hotKey: EventHotKeyRef?
-            let id = EventHotKeyID(signature: 0x5045_5355, id: UInt32(index))
+            let id = EventHotKeyID(signature: 0x544F_4D20, id: UInt32(index))
             let status = RegisterEventHotKey(
-                UInt32(language.shortcutKey), UInt32(controlKey | shiftKey), id, GetApplicationEventTarget(), 0, &hotKey
+                shortcut.key, shortcut.modifiers, id, GetApplicationEventTarget(), 0, &hotKey
             )
-            return status != noErr
-        }.map(\.element)
+            guard status == noErr, let hotKey else { return shortcut }
+            hotKeys.append(hotKey)
+            return nil
+        }
+    }
+
+    func unregister() {
+        hotKeys.forEach { UnregisterEventHotKey($0) }
+        hotKeys = []
+        modifierKeys.actions = [:]
     }
 }
 
@@ -34,14 +63,14 @@ private func handleShortcut(
         event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
         MemoryLayout<EventHotKeyID>.size, nil, &id
     )
-    guard status == noErr, Int(id.id) < Language.allCases.count else { return OSStatus(eventNotHandledErr) }
+    guard status == noErr, Int(id.id) < ShortcutAction.allCases.count else { return OSStatus(eventNotHandledErr) }
 
     let shortcuts = Unmanaged<Shortcuts>.fromOpaque(context).takeUnretainedValue()
-    let language = Language.allCases[Int(id.id)]
+    let action = ShortcutAction.allCases[Int(id.id)]
     if GetEventKind(event) == UInt32(kEventHotKeyPressed) {
-        shortcuts.onPress(language)
+        shortcuts.onPress(action)
     } else {
-        shortcuts.onRelease(language)
+        shortcuts.onRelease(action)
     }
     return noErr
 }
