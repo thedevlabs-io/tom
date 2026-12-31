@@ -20,6 +20,14 @@ public struct RecognisedWord: Codable, Equatable, Sendable {
 }
 
 public enum Transcript {
+    /// Whether one text says clearly more than another. A digit takes as long to say as a word.
+    public static func saysMore(_ first: [RecognisedWord], than second: [RecognisedWord]) -> Bool {
+        func amount(_ words: [RecognisedWord]) -> Int {
+            words.reduce(0) { $0 + $1.text.reduce(0) { $0 + ($1.isNumber ? 5 : $1.isLetter ? 1 : 0) } }
+        }
+        return 4 * amount(first) > 5 * amount(second)
+    }
+
     public static func text(of words: some Sequence<RecognisedWord>) -> String {
         words.reduce(into: "") { text, word in
             if !text.isEmpty && word.join != true { text += " " }

@@ -29,7 +29,7 @@ public struct PieceRecogniser {
     }
 
     /// Hears the piece twice: first to find where to cut it, then only the part before the cut. The times that tinyasr
-    /// gives are too rough to say which words belong to that part.
+    /// gives are too rough to say which words belong to that part. They are good enough when the second hearing missed a sentence.
     private mutating func recogniseFirstPiece() throws -> [RecognisedWord] {
         let piece = Array(waitingSound.prefix(PieceCutter.longestPiece))
         let heard = try hear(piece)
@@ -37,7 +37,8 @@ public struct PieceRecogniser {
         let cutTime = Double(cut.length) / Double(PieceCutter.sampleRate)
         wordsAfterCut = heard.filter { $0.start >= cutTime }
             .map { RecognisedWord($0.text, start: $0.start - cutTime, end: $0.end - cutTime, join: $0.join) }
-        let before = try hear(Array(piece.prefix(cut.length)))
+        let again = try hear(Array(piece.prefix(cut.length))), known = heard.filter { $0.end <= cutTime }
+        let before = Transcript.saysMore(known, than: again) ? known : again
         // Some models only guess their times. With as many words before the cut as in the whole piece, none came after it.
         if before.count >= heard.count { wordsAfterCut = [] }
         let words = timed(joiner.tidy(before, endingAt: cut))

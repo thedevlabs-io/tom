@@ -64,16 +64,19 @@ final class Engine {
         // These models write invented sentences when nobody speaks.
         let speech = try findSpeech(in: samples)
         guard let first = speech.first, let last = speech.last else { return [] }
-        if try listen(to: samples) { return heardWords(during: speech) }
+        let whole = try listen(to: samples) ? heardWords(during: speech) : nil
+        if let whole, !MissedSpeech.isLikely(in: whole, during: speech) { return whole }
 
-        // The model repeated itself until it ran out of room. Half of the sound often helps. If not, only that part is lost.
+        // The model skipped a sentence, or repeated itself until it ran out of room. Half of the sound often helps.
         guard samples.count >= 2 * Self.shortestPart else {
-            return [RecognisedWord(Self.gap, start: first.lowerBound, end: last.upperBound)]
+            return whole ?? [RecognisedWord(Self.gap, start: first.lowerBound, end: last.upperBound)]
         }
         let middle = Self.pause(in: speech, nearestTo: samples.count / 2), start = Double(middle) / Double(PieceCutter.sampleRate)
-        return try words(in: Array(samples[..<middle])) + words(in: Array(samples[middle...])).map {
+        let halves = try words(in: Array(samples[..<middle])) + words(in: Array(samples[middle...])).map {
             RecognisedWord($0.text, start: $0.start + start, end: $0.end + start)
         }
+        if let whole, !Transcript.saysMore(halves, than: whole) { return whole }
+        return halves
     }
 
     /// When somebody speaks, in seconds.

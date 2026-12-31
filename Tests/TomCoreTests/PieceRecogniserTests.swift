@@ -35,6 +35,17 @@ struct PieceRecogniserTests {
         #expect(Transcript.text(of: first + last) == "We stop here.")
     }
 
+    @Test func keepsASentenceThatTheSecondHearingMissed() throws {
+        let words = ["The", "tests", "are", "done.", "Now", "we", "can", "merge", "it"].enumerated().map {
+            RecognisedWord($0.element, start: Double($0.offset), end: Double($0.offset) + 0.8)
+        }
+        var pieces = PieceRecogniser { sound in
+            sound.count == PieceCutter.longestPiece ? words : sound.count > 5 * 16_000 ? Array(words.prefix(2)) : []
+        }
+        let first = try pieces.add([Float](repeating: 0.1, count: PieceCutter.longestPiece + 1))
+        #expect(Transcript.text(of: first).hasPrefix("The tests are done."))
+    }
+
     @Test func timesEveryWordFromTheFirstSoundAndHearsAllOfIt() throws {
         var heard = 0
         var pieces = PieceRecogniser { sound in
