@@ -11,6 +11,7 @@ use dispatch2::{DispatchQueue, DispatchTime, MainThreadBound};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::{NSEvent, NSEventMask, NSEventModifierFlags};
+use objc2_core_foundation::{CFArray, CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType};
 use objc2_core_graphics::{CGEventSource, CGEventSourceStateID, CGEventType};
 use tom_core::keys::{Key, Modifier};
 use tom_core::lone_keys::{KeyEvent, LoneKey, LoneKeys, SHORTEST_HOLD};
@@ -296,6 +297,75 @@ unsafe extern "C-unwind" fn handle_hot_key(_: *mut c_void, event: EventRef, cont
     0
 }
 
+// MARK: - Names and other uses
+
+#[link(name = "Carbon", kind = "framework")]
+unsafe extern "C" {
+    static kTISPropertyUnicodeKeyLayoutData: *const c_void;
+    fn CopySymbolicHotKeys(list: *mut *const CFArray) -> i32;
+    fn TISCopyCurrentASCIICapableKeyboardLayoutInputSource() -> *mut CFType;
+    fn TISGetInputSourceProperty(source: *const CFType, key: *const c_void) -> *const CFData;
+    fn LMGetKbdType() -> u8;
+    fn UCKeyTranslate(
+        layout: *const u8,
+        key: u16,
+        action: u16,
+        modifiers: u32,
+        keyboard: u32,
+        options: u32,
+        dead_keys: *mut u32,
+        room: usize,
+        length: *mut usize,
+        letters: *mut u16,
+    ) -> i32;
+}
+
+const DISPLAYED: u16 = 3;
+const WITHOUT_DEAD_KEYS: u32 = 1;
+
+/// Whether macOS already uses these keys, for example for Spotlight. Tom would never see them.
+pub fn is_used_by_system(shortcut: &Shortcut) -> bool {
+    let mut list = ptr::null();
+    // SAFETY: the pointer for the answer is valid.
+    let status = unsafe { CopySymbolicHotKeys(&raw mut list) };
+    let Some(list) = NonNull::new(list.cast_mut()).filter(|_| status == 0) else { return false };
+    // SAFETY: the list belongs to the caller now, and holds dictionaries with texts as their keys.
+    let list =
+        unsafe { CFRetained::cast_unchecked::<CFArray<CFDictionary<CFString, CFType>>>(CFRetained::from_raw(list)) };
+    let (key, modifiers) = (i64::from(shortcut.key.mac), i64::from(carbon_modifiers(shortcut)));
+    list.iter().any(|used| {
+        let number = |name| used.get(&CFString::from_static_str(name))?.downcast_ref::<CFNumber>()?.as_i64();
+        let is_on = used
+            .get(&CFString::from_static_str("kHISymbolicHotKeyEnabled"))
+            .is_some_and(|value| value.downcast_ref::<CFBoolean>().is_some_and(CFBoolean::as_bool));
+        is_on && number("kHISymbolicHotKeyCode") == Some(key) && number("kHISymbolicHotKeyModifiers") == Some(modifiers)
+    })
+}
+
+/// What the key types with the current keyboard layout.
+pub fn letter(key: Key) -> Option<String> {
+    let mut letters = [0_u16; 4];
+    let (mut dead_keys, mut length) = (0, 0);
+    // SAFETY: the source belongs to the caller and keeps the layout alive, and `letters` has the room that is given.
+    let status = unsafe {
+        let source = CFRetained::from_raw(NonNull::new(TISCopyCurrentASCIICapableKeyboardLayoutInputSource())?);
+        let layout = TISGetInputSourceProperty(&raw const *source, kTISPropertyUnicodeKeyLayoutData).as_ref()?;
+        UCKeyTranslate(
+            layout.byte_ptr(),
+            key.mac,
+            DISPLAYED,
+            0,
+            u32::from(LMGetKbdType()),
+            WITHOUT_DEAD_KEYS,
+            &raw mut dead_keys,
+            letters.len(),
+            &raw mut length,
+            letters.as_mut_ptr(),
+        )
+    };
+    (status == 0 && length > 0).then(|| String::from_utf16_lossy(&letters[..length.min(letters.len())]))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -325,6 +395,12 @@ mod tests {
         let option = NSEventModifierFlags::Option;
         let both = [(LEFT_OPTION, option), (RIGHT_OPTION, option), (RIGHT_OPTION, option), (LEFT_OPTION, NONE)];
         assert_eq!(presses(&both), [true, false, false, false]);
+    }
+
+    #[test]
+    fn knows_the_keyboard_and_the_shortcuts_of_macos() {
+        assert!(letter(Key::with_code("KeyA").unwrap()).is_some_and(|letter| !letter.trim().is_empty()));
+        assert!(!is_used_by_system(&"Control+Alt+Shift+Super+F19".parse().unwrap()));
     }
 
     #[test]

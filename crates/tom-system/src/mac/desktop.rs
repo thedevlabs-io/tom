@@ -2,26 +2,76 @@
 
 use std::ffi::CStr;
 use std::os::unix::process::parent_id;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use objc2_app_kit::{NSRunningApplication, NSWorkspace};
+use objc2_app_kit::{NSApplication, NSModalResponseOK, NSRunningApplication, NSSavePanel, NSWorkspace};
 use objc2_core_graphics::CGRequestPostEventAccess;
-use objc2_foundation::{NSActivityOptions, NSBundle, NSProcessInfo, NSString, NSURL};
+use objc2_foundation::{
+    NSActivityOptions, NSArray, NSBundle, NSDateFormatter, NSLocale, NSNumber, NSProcessInfo, NSString, NSURL,
+    NSURLResourceKey, NSURLVolumeAvailableCapacityForImportantUsageKey, NSURLVolumeAvailableCapacityKey,
+};
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
 use tom_core::Failure;
 
-use crate::desktop::Setting;
+use super::main_loop::first_thread;
+use crate::desktop::{Pasting, Setting};
 use crate::permissions::Permissions;
 
 /// What the user knows the system as.
 pub const SYSTEM_NAME: &str = "macOS";
+pub const SYSTEM_SETTINGS: &str = "System Settings";
+pub const COMPUTER: &str = "Mac";
 pub const PASTE_KEYS: &str = "⌘V";
+pub const PASTING: Pasting = Pasting::AfterPermission;
+/// What to do after speaking, for someone who sees Tom for the first time.
+pub const PASTE_HINT: &str = "Then paste the text with ⌘V.";
 
 /// Opens a page or a folder.
 pub fn open(address: &str) {
     if let Some(address) = NSURL::URLWithString(&NSString::from_str(address)) {
         NSWorkspace::sharedWorkspace().openURL(&address);
     }
+}
+
+/// Shows the files in their folder.
+pub fn show_in_folder(files: &[PathBuf]) {
+    let files: Vec<_> =
+        files.iter().map(|file| NSURL::fileURLWithPath(&NSString::from_str(&file.to_string_lossy()))).collect();
+    NSWorkspace::sharedWorkspace().activateFileViewerSelectingURLs(&NSArray::from_retained_slice(&files));
+}
+
+/// Asks where to put a new file. Returns nothing if the user changed their mind.
+pub fn ask_where_to_save(name: &str) -> Option<PathBuf> {
+    let panel = NSSavePanel::savePanel(first_thread());
+    panel.setNameFieldStringValue(&NSString::from_str(name));
+    let is_chosen = panel.runModal() == NSModalResponseOK;
+    let path = panel.URL().filter(|_| is_chosen)?.path()?;
+    Some(PathBuf::from(path.to_string()))
+}
+
+/// Comes in front of the other apps.
+pub fn come_to_front() {
+    NSApplication::sharedApplication(first_thread()).activate();
+}
+
+/// Free bytes on the disk that the folder is on.
+pub fn free_space(folder: &Path) -> Option<u64> {
+    let folder = NSURL::fileURLWithPath(&NSString::from_str(&folder.to_string_lossy()));
+    // SAFETY: the keys are constants of the system.
+    let keys = unsafe { [NSURLVolumeAvailableCapacityForImportantUsageKey, NSURLVolumeAvailableCapacityKey] };
+    let values = folder.resourceValuesForKeys_error(&NSArray::from_slice(&keys)).ok()?;
+    // The first one also counts what macOS would clear away, but it is 0 for other disks.
+    let space =
+        |key: &NSURLResourceKey| values.objectForKey(key)?.downcast::<NSNumber>().ok().map(|space| space.as_u64());
+    keys.into_iter().filter_map(space).max()
+}
+
+/// Whether times look like 16:05 and not like 4:05 pm.
+pub fn uses_24_hours() -> bool {
+    let (template, locale) = (NSString::from_str("j"), NSLocale::currentLocale());
+    let format = NSDateFormatter::dateFormatFromTemplate_options_locale(&template, 0, Some(&locale));
+    !format.is_some_and(|format| format.to_string().contains('a'))
 }
 
 /// Opens the part of System Settings where the user allows something.

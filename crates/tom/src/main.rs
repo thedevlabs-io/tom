@@ -33,6 +33,7 @@ fn main() -> ExitCode {
             helper::require_started_by_tom();
             meeting_recording::run(language)
         }
+        (["--window"], _) => tom_window::run(),
         (["--permissions"], _) => std::process::exit(Permissions::known().code()),
         (["--file", file, language_or_model], _) => transcribe(file, language_or_model),
         ([], _) => waiting_app::run(),

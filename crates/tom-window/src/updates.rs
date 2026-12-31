@@ -1,0 +1,68 @@
+//! What happens outside the window: on other threads, and in the waiting app that opened it.
+
+use std::io::{self, Write};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread;
+
+use egui::Context;
+use tom_core::Failure;
+use tom_core::helper_event::{Message, WindowRequest, WindowUpdate};
+use tom_core::speech_model::SpeechModel;
+use tom_system::permissions::Permissions;
+
+pub enum Update {
+    WaitingApp(WindowUpdate),
+    /// Tom was quit, and so the window goes too.
+    TomQuit,
+    Permissions(Permissions),
+    Download(&'static SpeechModel, DownloadUpdate),
+}
+
+pub enum DownloadUpdate {
+    Progress(f32),
+    Arrived(Result<(), Failure>),
+    /// The file is in place, and is used for the first time.
+    Preparing,
+    Installed(Result<(), Failure>),
+}
+
+/// Sends updates from any thread, and wakes up the window for them.
+#[derive(Clone)]
+pub struct Updater {
+    updates: Sender<Update>,
+    context: Context,
+}
+
+impl Updater {
+    pub fn new(context: Context) -> (Self, Receiver<Update>) {
+        let (updates, receiver) = mpsc::channel();
+        (Self { updates, context }, receiver)
+    }
+
+    pub fn send(&self, update: Update) {
+        drop(self.updates.send(update));
+        self.context.request_repaint();
+    }
+
+    pub fn listen_to_waiting_app(&self) {
+        let updater = self.clone();
+        thread::spawn(move || {
+            for line in io::stdin().lines().map_while(Result::ok) {
+                if let Some(update) = WindowUpdate::from_line(&line) {
+                    updater.send(Update::WaitingApp(update));
+                }
+            }
+            updater.send(Update::TomQuit);
+        });
+    }
+
+    pub fn look_up_permissions(&self) {
+        let updater = self.clone();
+        thread::spawn(move || updater.send(Update::Permissions(Permissions::current())));
+    }
+}
+
+pub fn tell_waiting_app(request: &WindowRequest) {
+    let mut output = io::stdout();
+    drop(writeln!(output, "{}", request.line()).and_then(|()| output.flush()));
+}

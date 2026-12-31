@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
@@ -86,22 +86,8 @@ impl Default for Settings {
 }
 
 impl Settings {
-    pub fn file() -> PathBuf {
-        storage::folder().join("settings.json")
-    }
-
-    /// A damaged file must not keep Tom from working, so the usual settings take its place.
     pub fn load() -> Self {
-        Self::load_from(&Self::file())
-    }
-
-    fn load_from(file: &Path) -> Self {
-        fs::read(file).ok().and_then(|content| serde_json::from_slice(&content).ok()).unwrap_or_default()
-    }
-
-    pub fn save(&self) -> Result<(), Failure> {
-        storage::create_folder(&storage::folder())?;
-        storage::write(&Self::file(), &serde_json::to_vec_pretty(self)?)
+        SettingsStore::standard().load()
     }
 
     pub fn shortcut(&self, action: ShortcutAction) -> Option<Shortcut> {
@@ -122,6 +108,36 @@ impl Settings {
 
     pub fn use_model(&mut self, model: &SpeechModel) {
         self.models.insert(model.language.code().to_owned(), model.id.to_owned());
+    }
+}
+
+/// Where the settings are kept.
+#[derive(Clone)]
+pub struct SettingsStore {
+    folder: PathBuf,
+}
+
+impl SettingsStore {
+    pub fn standard() -> Self {
+        Self::new(storage::folder())
+    }
+
+    pub fn new(folder: impl Into<PathBuf>) -> Self {
+        Self { folder: folder.into() }
+    }
+
+    /// A damaged file must not keep Tom from working, so the usual settings take its place.
+    pub fn load(&self) -> Settings {
+        fs::read(self.file()).ok().and_then(|content| serde_json::from_slice(&content).ok()).unwrap_or_default()
+    }
+
+    pub fn save(&self, settings: &Settings) -> Result<(), Failure> {
+        storage::create_folder(&self.folder)?;
+        storage::write(&self.file(), &serde_json::to_vec_pretty(settings)?)
+    }
+
+    pub fn file(&self) -> PathBuf {
+        self.folder.join("settings.json")
     }
 }
 
@@ -159,16 +175,17 @@ mod tests {
     #[test]
     fn survives_older_newer_and_damaged_files() {
         let folder = TemporaryFolder::new();
-        let file = folder.join("settings.json");
-        assert_eq!(Settings::load_from(&file), Settings::default());
+        let store = SettingsStore::new(&*folder);
+        let file = store.file();
+        assert_eq!(store.load(), Settings::default());
         fs::write(&file, r#"{"accentColor":"teal","fromTheFuture":[1],"shortcuts":{"recordMeeting":"Control+F9"}}"#)
             .unwrap();
-        let settings = Settings::load_from(&file);
+        let settings = store.load();
         assert_eq!((settings.accent_color, settings.holds_to_talk), (AccentColor::Teal, true));
         assert_eq!(settings.shortcut(ShortcutAction::RecordMeeting).unwrap().to_string(), "Control+F9");
-        fs::write(&file, serde_json::to_vec(&settings).unwrap()).unwrap();
-        assert_eq!(Settings::load_from(&file), settings);
+        store.save(&settings).unwrap();
+        assert_eq!(store.load(), settings);
         fs::write(&file, "{").unwrap();
-        assert_eq!(Settings::load_from(&file), Settings::default());
+        assert_eq!(store.load(), Settings::default());
     }
 }

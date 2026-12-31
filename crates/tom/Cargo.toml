@@ -9,6 +9,7 @@ hound = "3.5"
 tinyasr = { path = "../../third-party/tinyasr" }
 tom-core.workspace = true
 tom-system.workspace = true
+tom-window.workspace = true
 
 [lints]
 workspace = true

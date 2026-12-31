@@ -8,7 +8,9 @@ mod system;
 pub mod badge;
 pub mod desktop;
 mod drawing;
+pub mod fonts;
 pub mod icon;
+pub mod local_time;
 pub mod main_loop;
 pub mod permissions;
 pub mod sound;
@@ -19,7 +21,7 @@ pub use system::{call_activity, clipboard, microphone, system_sound};
 pub mod shortcuts {
     use tom_core::shortcut::{Shortcut, ShortcutAction};
 
-    pub use crate::system::shortcuts::Shortcuts;
+    pub use crate::system::shortcuts::{Shortcuts, is_used_by_system, letter};
 
     pub struct WantedShortcut {
         pub shortcut: Shortcut,

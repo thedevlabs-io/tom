@@ -1,0 +1,88 @@
+use egui::{Frame, Key, KeyboardShortcut, Margin, Modifiers, TextEdit, Ui};
+use tom_core::correction::Correction;
+
+use crate::components::{filled_button, icon_button, label, name_field, quiet_button};
+use crate::shapes;
+use crate::theme::{Font, Theme, sans};
+
+pub const TEXT: Font = sans(14.5).lines(4.0);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EditAction {
+    Save,
+    Cancel,
+}
+
+/// A text that the user can correct where it stands. Enter saves it, and Shift and Enter start a new line.
+pub fn show(ui: &mut Ui, draft: &mut String) -> Option<EditAction> {
+    let theme = Theme::of(ui);
+    let mut action = None;
+    let mut layouter = |ui: &Ui, text: &dyn egui::TextBuffer, width: f32| {
+        let mut job = TEXT.job(text.as_str(), theme.text);
+        job.wrap.max_width = width;
+        ui.fonts_mut(|fonts| fonts.layout_job(job))
+    };
+    let field = ui.add(
+        TextEdit::multiline(draft)
+            .id_salt("correction")
+            .frame(Frame::NONE)
+            .margin(Margin::ZERO)
+            .desired_width(f32::INFINITY)
+            .desired_rows(1)
+            .return_key(KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter))
+            .layouter(&mut layouter),
+    );
+    name_field(ui, &field, "Text");
+    let is_new = egui::Id::unique("the correction is open");
+    if ui.data(|data| data.get_temp::<egui::Id>(is_new)) != Some(field.id) {
+        ui.data_mut(|data| data.insert_temp(is_new, field.id));
+        field.request_focus();
+    }
+    if field.has_focus() && ui.input(|input| input.key_pressed(Key::Enter) && !input.modifiers.shift) {
+        action = Some(EditAction::Save);
+    }
+    if ui.input(|input| input.key_pressed(Key::Escape)) {
+        action = Some(EditAction::Cancel);
+    }
+    ui.add_space(12.0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        if filled_button(ui, "Save").clicked() {
+            action = Some(EditAction::Save);
+        }
+        if quiet_button(ui, "Cancel").clicked() {
+            action = Some(EditAction::Cancel);
+        }
+    });
+    if action.is_some() {
+        ui.data_mut(|data| data.remove::<egui::Id>(is_new));
+    }
+    action
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OfferAnswer {
+    Always,
+    NotNow,
+}
+
+/// Offers to remember the words that the user has just replaced.
+pub fn show_offers(ui: &mut Ui, offers: &[Correction]) -> Option<(Correction, OfferAnswer)> {
+    let theme = Theme::of(ui);
+    let mut answer = None;
+    for offer in offers {
+        ui.add_space(10.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            let question = format!("Always write “{}” instead of “{}”?", offer.correction, offer.mistake);
+            label(ui, &question, sans(12.5), theme.muted);
+            if quiet_button(ui, "Always").clicked() {
+                answer = Some((offer.clone(), OfferAnswer::Always));
+            }
+            if icon_button(ui, "Not now", shapes::CROSS, theme.muted).clicked() {
+                answer = Some((offer.clone(), OfferAnswer::NotNow));
+            }
+        });
+    }
+    answer
+}

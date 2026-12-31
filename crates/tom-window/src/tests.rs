@@ -1,0 +1,360 @@
+//! Uses the whole window like a person does, without a screen.
+
+use std::cell::RefCell;
+use std::fs;
+use std::path::Path;
+use std::rc::Rc;
+
+use egui::accesskit::Role;
+use egui::{TexturesDelta, UiBuilder, vec2};
+use egui_kittest::kittest::{NodeT, Queryable};
+use egui_kittest::{Harness, TestRenderer};
+use tom_core::Language;
+use tom_core::accent_color::AccentColor;
+use tom_core::dictation_history::{DictationHistory, HistoryLength, SavedDictation};
+use tom_core::meeting::{Meeting, MeetingLine, Speaker};
+use tom_core::meeting_store::MeetingStore;
+use tom_core::moment::{DAY, Moment};
+use tom_core::settings::{Appearance, Settings, SettingsStore};
+use tom_core::vocabulary::VocabularyStore;
+
+use crate::app::{App, Pane, Stores};
+use crate::painter::{Canvas, Painter};
+use crate::testing::TemporaryFolder;
+use crate::theme::install_fonts;
+
+/// Keeps the letters and icons that egui makes, so that a picture can be painted at any time.
+struct Screen(Rc<RefCell<Painter>>);
+
+impl TestRenderer for Screen {
+    fn handle_delta(&mut self, delta: &mut TexturesDelta) {
+        // What was freed may still be in the last picture, so it stays.
+        self.0.borrow_mut().update(delta);
+        delta.clear();
+    }
+}
+
+struct TestWindow {
+    harness: Harness<'static, Option<App>>,
+    painter: Rc<RefCell<Painter>>,
+    folder: TemporaryFolder,
+}
+
+const SCALE: f32 = 2.0;
+
+impl TestWindow {
+    fn new(settings: &Settings) -> Self {
+        Self::with_size(settings, 960.0, 660.0)
+    }
+
+    fn with_size(settings: &Settings, width: f32, height: f32) -> Self {
+        Self::open(TemporaryFolder::new(), settings, width, height)
+    }
+
+    fn open(folder: TemporaryFolder, settings: &Settings, width: f32, height: f32) -> Self {
+        stores(folder.path()).settings.save(settings).unwrap();
+        let painter = Rc::new(RefCell::new(Painter::default()));
+        let path = folder.path().to_owned();
+        let show = move |ui: &mut egui::Ui, app: &mut Option<App>| {
+            let app = app.get_or_insert_with(|| App::new(ui.ctx(), stores(&path)).0);
+            app.take_updates(ui.input(|input| input.time));
+            // The harness leaves a margin that a window doesn't have.
+            let whole = ui.ctx().content_rect();
+            let mut root = ui.new_child(UiBuilder::new().max_rect(whole));
+            root.set_clip_rect(whole);
+            app.show(&mut root);
+        };
+        let harness = Harness::builder()
+            .with_size(vec2(width, height))
+            .with_pixels_per_point(SCALE)
+            .renderer(Screen(Rc::clone(&painter)))
+            .with_context_setup(install_fonts)
+            .build_ui_state(show, None);
+        let mut window = Self { harness, painter, folder };
+        window.harness.run_ok();
+        window
+    }
+
+    fn app(&mut self) -> &mut App {
+        self.harness.state_mut().as_mut().expect("the first picture makes the app")
+    }
+
+    fn go_to(&mut self, pane: Pane) {
+        self.app().go_to(pane);
+        self.harness.run_ok();
+    }
+
+    /// A row of settings has its name twice: as a text, and for whoever can't see that.
+    fn click(&mut self, name: &str) {
+        let found = self.harness.query_all_by_label(name).find(|node| node.accesskit_node().role() != Role::Label);
+        found.unwrap_or_else(|| panic!("nothing can be clicked that is called “{name}”")).click();
+        self.harness.run_ok();
+    }
+
+    fn has(&self, text: &str) -> bool {
+        self.harness.query_all_by_label_contains(text).next().is_some()
+    }
+
+    fn write_into(&mut self, name: &str, text: &str) {
+        let field = self.harness.get_by_role_and_label(Role::TextInput, name);
+        field.focus();
+        self.harness.run_ok();
+        self.harness.get_by_role_and_label(Role::TextInput, name).type_text(text);
+        self.harness.run_ok();
+    }
+
+    /// To look at them: TOM_PICTURES=folder cargo test -p tom-window pictures
+    fn save_picture(&self, name: &str) {
+        let size = self.harness.ctx.content_rect().size() * SCALE;
+        let (width, height) = (size.x as usize, size.y as usize);
+        let mut pixels = vec![0; width * height];
+        let shapes = self.harness.ctx.tessellate(self.harness.output().shapes.clone(), SCALE);
+        let mut canvas = Canvas { pixels: &mut pixels, stride: width, width, height };
+        self.painter.borrow().paint(&mut canvas, &shapes, SCALE);
+        assert!(pixels.iter().any(|&pixel| pixel != pixels[0]), "{name} is empty");
+        if let Some(folder) = std::env::var_os("TOM_PICTURES") {
+            let bytes = pixels.iter().flat_map(|pixel| (pixel << 8 | 0xFF).to_be_bytes()).collect();
+            let size = tiny_skia::IntSize::from_wh(width as u32, height as u32).unwrap();
+            let picture = tiny_skia::Pixmap::from_vec(bytes, size).unwrap();
+            picture.save_png(Path::new(&folder).join(format!("{name}.png"))).unwrap();
+        }
+    }
+}
+
+fn stores(folder: &Path) -> Stores {
+    Stores {
+        settings: SettingsStore::new(folder),
+        history: DictationHistory::new(folder),
+        meetings: MeetingStore::new(folder.join("Meetings")),
+        vocabulary: VocabularyStore::new(folder),
+    }
+}
+
+fn set_up() -> Settings {
+    Settings { is_set_up: true, appearance: Appearance::Dark, ..Settings::default() }
+}
+
+fn with_dictations(texts: &[(&str, f64, Language)]) -> TemporaryFolder {
+    let folder = TemporaryFolder::new();
+    let history = stores(folder.path()).history;
+    for (text, days, language) in texts.iter().rev() {
+        let dictation = SavedDictation::new(Moment::now().before(days * DAY), *language, *text);
+        history.add(dictation, HistoryLength::Forever).unwrap();
+    }
+    folder
+}
+
+fn usual_dictations() -> TemporaryFolder {
+    with_dictations(&[
+        ("Please review the pull request before the call, and merge it if the tests pass.", 0.0, Language::English),
+        ("Naalaikku client call irukku, so demo ready pannunga.", 0.001, Language::Tanglish),
+        (
+            "The invoice is ready. I will send it to Karthik tomorrow, together with the notes from the last meeting and a short summary of what we still have to decide.",
+            1.0,
+            Language::English,
+        ),
+        ("Ask car thick about the server.", 1.0, Language::English),
+    ])
+}
+
+fn add_meeting(folder: &Path, title: &str, days: f64, count: usize) -> Meeting {
+    let store = stores(folder).meetings;
+    let meeting = Meeting::new(title, Moment::now().before(days * DAY), Language::English);
+    store.save(&meeting).unwrap();
+    let texts = [
+        (
+            Speaker::Others,
+            "Good morning, everyone. Before we start, here is a quick summary of where the release stands.",
+        ),
+        (Speaker::You, "Thanks. The tests pass, and car thick has reviewed the last change."),
+        (Speaker::Others, "Great. What is still open?"),
+        (Speaker::You, "Only the notes. I will write them after this call."),
+    ];
+    let lines: Vec<MeetingLine> = (0..count)
+        .map(|index| {
+            let (speaker, text) = texts[index % texts.len()];
+            let start = index as f64 * 9.0;
+            MeetingLine { speaker, start, end: start + 6.0, text: text.into() }
+        })
+        .collect();
+    store.add(&lines, &meeting.id).unwrap();
+    meeting
+}
+
+#[test]
+fn takes_pictures_of_every_page() {
+    let folder = usual_dictations();
+    let meeting = add_meeting(folder.path(), "Zoom call", 0.0, 12);
+    add_meeting(folder.path(), "Planning for January", 1.0, 3);
+    let mut window = TestWindow::open(folder, &set_up(), 960.0, 660.0);
+    window.save_picture("dark-dictations");
+    for (pane, name) in [
+        (Pane::Meetings, "dark-meetings"),
+        (Pane::Vocabulary, "dark-vocabulary-empty"),
+        (Pane::Models, "dark-models"),
+        (Pane::Shortcuts, "dark-shortcuts"),
+        (Pane::Settings, "dark-settings"),
+    ] {
+        window.go_to(pane);
+        window.save_picture(name);
+    }
+    window.app().words.add("Karthik", &["car thick", "kartik"]);
+    window.app().words.add("The Dev Labs", &[]);
+    window.go_to(Pane::Vocabulary);
+    window.save_picture("dark-vocabulary");
+    window.app().meetings.open(meeting);
+    window.go_to(Pane::Meetings);
+    window.save_picture("dark-meeting");
+    window.app().options.change(|settings| {
+        settings.appearance = Appearance::Light;
+        settings.accent_color = AccentColor::Teal;
+    });
+    for (pane, name) in
+        [(Pane::Dictations, "light-dictations"), (Pane::Settings, "light-settings"), (Pane::Models, "light-models")]
+    {
+        window.go_to(pane);
+        window.save_picture(name);
+    }
+}
+
+#[test]
+fn takes_pictures_of_the_first_steps() {
+    let settings = Settings { is_set_up: false, ..set_up() };
+    TestWindow::new(&settings).save_picture("dark-welcome");
+    let light = Settings { appearance: Appearance::Light, ..settings };
+    TestWindow::with_size(&light, 780.0, 540.0).save_picture("light-welcome-small");
+    TestWindow::new(&set_up()).save_picture("dark-dictations-empty");
+}
+
+#[test]
+fn finds_and_deletes_dictations() {
+    let mut window = TestWindow::open(usual_dictations(), &set_up(), 960.0, 900.0);
+    assert!(window.has("Today") && window.has("Yesterday"));
+    window.write_into("Search", "KARTHIK");
+    assert!(window.has("The invoice is ready") && !window.has("Naalaikku"));
+    window.write_into("Search", " nobody");
+    assert!(window.has("Nothing found"));
+    window.app().dictations.search.clear();
+    window.harness.run_ok();
+    window.click("Delete all dictations");
+    window.click("Cancel");
+    assert!(window.has("Naalaikku"));
+    window.click("Delete all dictations");
+    window.click("Delete All");
+    assert!(window.has("Say something") && !window.has("Naalaikku"));
+}
+
+#[test]
+fn learns_from_a_correction() {
+    let folder = with_dictations(&[("Ask car thick about the server.", 0.0, Language::English)]);
+    let mut window = TestWindow::open(folder, &set_up(), 960.0, 660.0);
+    window.harness.get_by_label("Correct").click_accesskit();
+    window.harness.run_ok();
+    window.app().dictations.edit.draft = Some("Ask Karthik about the server.".into());
+    window.harness.run_ok();
+    window.save_picture("dark-correction");
+    window.click("Save");
+    assert!(window.has("Always write “Karthik” instead of “car thick”?"));
+    window.save_picture("dark-offer");
+    window.click("Always");
+    let words = stores(window.folder.path()).vocabulary.load().unwrap();
+    assert_eq!((words.words()[0].text.as_str(), words.words()[0].mistakes.join("")), ("Karthik", "car thick".into()));
+    assert!(!window.has("Always write"));
+}
+
+#[test]
+fn adds_a_word_with_the_keyboard() {
+    let mut window = TestWindow::new(&set_up());
+    window.click("Vocabulary");
+    window.write_into("Word or name", "Postbox");
+    window.write_into("Mistakes", "post box, post bugs");
+    window.harness.key_press(egui::Key::Enter);
+    window.harness.run_ok();
+    assert!(window.has("Instead of post box, post bugs") && !window.has("No words yet"));
+    window.click("Delete");
+    assert!(window.has("No words yet"));
+}
+
+#[test]
+fn opens_renames_and_leaves_a_meeting() {
+    let folder = TemporaryFolder::new();
+    add_meeting(folder.path(), "Zoom call", 0.0, 4);
+    let mut window = TestWindow::open(folder, &set_up(), 960.0, 660.0);
+    window.click("Meetings");
+    window.click("Zoom call");
+    assert!(window.has("Only the notes."));
+    window.app().meetings.open.as_mut().unwrap().title = "Release".into();
+    window.app().meetings.rename();
+    window.click("All meetings");
+    assert!(window.has("Release") && window.has("Recorded"));
+    window.click("Release");
+    window.click("Delete");
+    window.harness.get_all_by_label("Delete").last().unwrap().click();
+    window.harness.run_ok();
+    assert!(window.has("No meetings yet"));
+}
+
+#[test]
+fn draws_only_what_can_be_seen_of_a_long_meeting() {
+    let folder = TemporaryFolder::new();
+    let meeting = add_meeting(folder.path(), "Long", 0.0, 1200);
+    let mut window = TestWindow::open(folder, &set_up(), 960.0, 660.0);
+    window.app().meetings.open(meeting);
+    window.go_to(Pane::Meetings);
+    for _ in 0..60 {
+        window.harness.step();
+    }
+    let drawn = window.harness.query_all_by_label("Correct").count();
+    assert!((3..20).contains(&drawn), "{drawn} paragraphs are drawn");
+    window.click("Scroll to the bottom");
+    window.harness.run_steps(120);
+    assert!(window.has("Scroll to the top") && !window.has("Scroll to the bottom"));
+    window.save_picture("dark-long-meeting");
+}
+
+#[test]
+fn changes_settings() {
+    let mut window = TestWindow::with_size(&set_up(), 960.0, 1400.0);
+    window.click("Settings");
+    window.click("Show the time");
+    window.click("Violet");
+    window.click("Light");
+    window.click("Bottom left");
+    let settings = stores(window.folder.path()).settings.load();
+    assert!(settings.badge_shows_time && settings.accent_color == AccentColor::Violet);
+    assert_eq!(settings.appearance, Appearance::Light);
+    assert_eq!(settings.badge_position, tom_core::badge_position::BadgePosition::BottomLeft);
+    window.click("Keep dictations");
+    window.save_picture("light-menu");
+    window.click("Until I delete them");
+    assert_eq!(stores(window.folder.path()).settings.load().history_length, HistoryLength::Forever);
+}
+
+#[test]
+fn asks_before_a_shorter_history_deletes_anything() {
+    let folder = with_dictations(&[("Old.", 20.0, Language::English), ("New.", 0.0, Language::English)]);
+    let mut window = TestWindow::open(folder, &set_up(), 960.0, 1400.0);
+    window.click("Settings");
+    for (answer, length, count) in [("Cancel", HistoryLength::Month, 2), ("Delete", HistoryLength::Week, 1)] {
+        window.click("Keep dictations");
+        window.click("For 7 days");
+        assert!(window.has("Delete 1 older dictations?"));
+        window.click(answer);
+        let stores = stores(window.folder.path());
+        assert_eq!((stores.settings.load().history_length, stores.history.all().unwrap().len()), (length, count));
+    }
+}
+
+#[test]
+fn shows_letters_that_its_own_typeface_does_not_have() {
+    let folder = with_dictations(&[("நாளைக்கு client call இருக்கு. 明日 και αύριο.", 0.0, Language::Tanglish)]);
+    let window = TestWindow::open(folder, &set_up(), 960.0, 400.0);
+    window.save_picture("dark-other-letters");
+}
+
+#[test]
+fn takes_no_files_from_an_installed_tom() {
+    let home = std::env::var_os("TOM_HOME").expect("Cargo gives the tests a home of their own");
+    assert!(Path::new(&home).components().any(|part| part.as_os_str() == "target"));
+    drop(fs::create_dir_all(home));
+}

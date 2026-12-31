@@ -8,3 +8,14 @@ pub enum Setting {
     SystemSound,
     LoginItems,
 }
+
+/// Who decides whether Tom may press the keys that paste.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pasting {
+    /// The user, in Tom's window.
+    Free,
+    /// The user, in the settings of the system.
+    AfterPermission,
+    /// Nobody, for this reason.
+    Impossible(&'static str),
+}
