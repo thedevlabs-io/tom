@@ -12,12 +12,15 @@ enum Paster {
     static func paste(_ text: String, into app: NSRunningApplication?) -> [HelperEvent] {
         Clipboard.copy(text)
         let version = NSPasteboard.general.changeCount
-        let isReleased = CGPreflightPostEventAccess() && shortcutIsReleased()
+        let mayPaste = CGPreflightPostEventAccess(), isReleased = mayPaste && shortcutIsReleased()
         // The user may have copied something or gone to another app while Tom waited.
         guard NSPasteboard.general.changeCount == version else {
             return [.kept(text), .problem("You copied something else, so Tom didn’t paste. The text is in Tom’s menu.")]
         }
-        guard isReleased else { return [.copied(text)] }
+        guard mayPaste else { return [.copied(text)] }
+        guard isReleased else {
+            return [.copied(text), .problem("A key stayed down, so Tom didn’t paste the last text. It’s under Dictations.")]
+        }
         guard NSWorkspace.shared.frontmostApplication == app else {
             return [.copied(text), .problem("You went to another app, so Tom didn’t paste. The text is on the clipboard.")]
         }
