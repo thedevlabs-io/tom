@@ -24,6 +24,8 @@ public struct SpeechModel: Identifiable, Equatable, Sendable {
     /// Where its publisher keeps it, fixed to one version.
     let address: String
     let checksum: String
+    /// What the user should know before they choose it.
+    public var drawback: String?
 
     public static func of(_ language: Language) -> [SpeechModel] { all.filter { $0.language == language } }
 
@@ -59,7 +61,8 @@ public struct SpeechModel: Identifiable, Equatable, Sendable {
             id: "parakeet-3", name: "Parakeet v3", language: .english, engine: .transcribe,
             downloadSize: 485_425_504, suggestion: nil, mistakes: 7, memory: 0.8,
             address: "handy-computer/parakeet-tdt-0.6b-v3-gguf/resolve/d8d8c32cb2017c57e5307767343e97870f8a7f53/parakeet-tdt-0.6b-v3-Q4_K_M.gguf",
-            checksum: "b68557be1e3c40207fd7c4bd9d63f1d3316b963f15325bfb0cc16a8bb0ffd181"
+            checksum: "b68557be1e3c40207fd7c4bd9d63f1d3316b963f15325bfb0cc16a8bb0ffd181",
+            drawback: "Sometimes writes a short answer in another language."
         ),
         SpeechModel(
             id: "whisper-turbo", name: "Whisper Large v3 Turbo", language: .english, engine: .transcribe,

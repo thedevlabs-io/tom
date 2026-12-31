@@ -25,6 +25,7 @@ struct ModelsPane: View {
     }
 
     private func detail(of model: SpeechModel) -> String {
-        "\(model.mistakes) of 100 words wrong · \(model.memory.formatted()) GB of memory"
+        let figures = "\(model.mistakes) of 100 words wrong · \(model.memory.formatted()) GB of memory"
+        return model.drawback.map { "\(figures)\n\($0)" } ?? figures
     }
 }
