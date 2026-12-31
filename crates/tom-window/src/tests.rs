@@ -64,7 +64,10 @@ impl TestWindow {
             root.set_clip_rect(whole);
             app.show(&mut root);
         };
-        let harness = Harness::builder()
+        let builder = Harness::builder();
+        // A computer that only runs tests may have no typeface for every script.
+        let builder = if cfg!(target_os = "macos") { builder } else { builder.allow_missing_glyphs() };
+        let harness = builder
             .with_size(vec2(width, height))
             .with_pixels_per_point(SCALE)
             .renderer(Screen(Rc::clone(&painter)))

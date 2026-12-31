@@ -84,6 +84,11 @@ impl Shape {
         Self { x, y, width, height, radius: width.min(height) / 2.0 }
     }
 
+    #[cfg(not(target_os = "macos"))]
+    pub fn contains(self, x: f32, y: f32) -> bool {
+        (self.x..self.x + self.width).contains(&x) && (self.y..self.y + self.height).contains(&y)
+    }
+
     fn path(self) -> Option<Path> {
         let area = Rect::from_xywh(self.x, self.y, self.width, self.height)?;
         let radius = self.radius.min(self.width / 2.0).min(self.height / 2.0);

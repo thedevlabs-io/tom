@@ -2,7 +2,7 @@ use egui::{Rect, Role, Sense, Ui, UiBuilder, WidgetInfo, pos2, vec2};
 use tom_core::badge_position::BadgePosition;
 use tom_core::dictation_history::HistoryLength;
 use tom_core::settings::Appearance;
-use tom_system::desktop::{self, COMPUTER, PASTE_KEYS, PASTING, Pasting, SYSTEM_NAME, SYSTEM_SETTINGS, Setting};
+use tom_system::desktop::{self, COMPUTER, PASTE_KEYS, Pasting, SYSTEM_NAME, SYSTEM_SETTINGS, Setting, pasting};
 use tom_system::permissions::Permission;
 
 use crate::app::App;
@@ -106,12 +106,22 @@ fn microphones(options: &Options) -> Vec<(Option<String>, String)> {
     choices
 }
 
-/// macOS decides whether Tom may paste. Elsewhere the user does it here.
+const BEFORE_PASTING: &str = if cfg!(target_os = "macos") {
+    "Now you press ⌘V. If Tom does it, macOS lets it control your whole Mac, so only turn this on if you’re comfortable with that."
+} else {
+    "Now you press Ctrl+V. If Tom does it, your desktop lets it press any key, so only turn this on if you’re comfortable with that."
+};
+const WAITING_TO_PASTE: &str = if cfg!(target_os = "macos") {
+    "macOS doesn’t allow it yet. If Tom is already on in the list, it belongs to an older version: remove it with − and add Tom again."
+} else {
+    "Your desktop doesn’t allow it yet."
+};
+
+/// Some systems ask the user whether Tom may paste. On the others, they say it here.
 fn show_pasting(rows: &mut Rows, options: &mut Options) {
     let row = |detail| Row { title: "Paste for me", detail: Some(detail), ..Row::default() };
     let on = "Tom puts the text where your cursor is.";
-    match PASTING {
-        Pasting::Impossible(reason) => rows.row(row(reason), |_| {}),
+    match pasting() {
         Pasting::Free => {
             let off = format!("Now you press {PASTE_KEYS}.");
             rows.row(row(if options.settings.pastes { on } else { &off }), |ui| {
@@ -125,17 +135,8 @@ fn show_pasting(rows: &mut Rows, options: &mut Options) {
         }
         Pasting::AfterPermission => {
             let is_waiting = options.waiting_to_paste_since.is_some();
-            let (detail, button) = if is_waiting {
-                (
-                    "macOS doesn’t allow it yet. If Tom is already on in the list, it belongs to an older version: remove it with − and add Tom again.",
-                    "Open System Settings",
-                )
-            } else {
-                (
-                    "Now you press ⌘V. If Tom does it, macOS lets it control your whole Mac, so only turn this on if you’re comfortable with that.",
-                    "Turn On",
-                )
-            };
+            let (detail, button) =
+                if is_waiting { (WAITING_TO_PASTE, "Ask Again") } else { (BEFORE_PASTING, "Turn On") };
             rows.row(row(detail), |ui| {
                 if quiet_button(ui, button).clicked() {
                     options.ask_to_paste();

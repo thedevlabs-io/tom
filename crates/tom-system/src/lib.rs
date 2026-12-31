@@ -21,8 +21,9 @@ pub use system::{call_activity, clipboard, microphone, system_sound};
 pub mod shortcuts {
     use tom_core::shortcut::{Shortcut, ShortcutAction};
 
-    pub use crate::system::shortcuts::{Shortcuts, is_used_by_system, letter};
+    pub use crate::system::shortcuts::{Shortcuts, is_used_by_system, letter, name_from_desktop};
 
+    #[derive(Clone, Debug)]
     pub struct WantedShortcut {
         pub shortcut: Shortcut,
         pub action: ShortcutAction,

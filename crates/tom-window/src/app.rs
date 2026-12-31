@@ -17,7 +17,7 @@ use crate::components::{built_by, card, confirmation, line};
 use crate::dictations::Dictations;
 use crate::meetings::Meetings;
 use crate::models::Models;
-use crate::options::{Options, name};
+use crate::options::{Options, key_name};
 use crate::pages;
 use crate::pictures;
 use crate::shapes;
@@ -328,7 +328,7 @@ impl App {
                 ui.horizontal(|ui| {
                     line(ui, language.name(), sans(13.0), theme.text);
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let key = settings.shortcut(action).as_ref().map_or_default(name);
+                        let key = key_name(action, settings).unwrap_or_default();
                         line(ui, &key, sans(12.0).medium(), theme.muted);
                     });
                 });

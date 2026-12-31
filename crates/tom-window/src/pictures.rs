@@ -12,6 +12,8 @@ use crate::shapes::Logo;
 /// The field that Lucide's icons are drawn on.
 const ICON_FIELD: f32 = 24.0;
 const ICON_LINE: f32 = 2.0;
+#[cfg(not(target_os = "macos"))]
+const WINDOW_ICON: u32 = 64;
 
 #[derive(Clone, Default)]
 struct Pictures(Arc<egui::mutex::Mutex<HashMap<(usize, u32, u32), TextureHandle>>>);
@@ -29,22 +31,34 @@ pub fn icon(ui: &Ui, shape: &'static str, size: f32, center: Pos2, color: Color3
 
 /// Draws a logo. Its orange becomes the colour that the user chose.
 pub fn logo(ui: &Ui, logo: &'static Logo, size: f32, center: Pos2, accent: AccentColor) {
-    let picture = picture(ui, std::ptr::from_ref(logo) as usize, size, accent as u32 + 1, |pixels| {
-        let mut picture = Pixmap::new(pixels, pixels)?;
-        let scale = Transform::from_scale(pixels as f32 / logo.size, pixels as f32 / logo.size);
-        for part in logo.parts {
-            let orange = AccentColor::Orange.color();
-            let own = Rgb::hex(part.color);
-            let [red, green, blue] = if own == orange { accent.color() } else { own }.bytes();
-            let (path, paint) = (path(part.path)?, paint(Color::from_rgba8(red, green, blue, 255)));
-            match part.stroke {
-                Some(width) => picture.stroke_path(&path, &paint, &line(width), scale, None),
-                None => picture.fill_path(&path, &paint, FillRule::Winding, scale, None),
-            }
-        }
-        Some(picture)
-    });
+    let draw = |pixels| draw_logo(logo, pixels, accent);
+    let picture = picture(ui, std::ptr::from_ref(logo) as usize, size, accent as u32 + 1, draw);
     show(ui, picture, size, center, Color32::WHITE);
+}
+
+fn draw_logo(logo: &Logo, pixels: u32, accent: AccentColor) -> Option<Pixmap> {
+    let mut picture = Pixmap::new(pixels, pixels)?;
+    let scale = Transform::from_scale(pixels as f32 / logo.size, pixels as f32 / logo.size);
+    for part in logo.parts {
+        let orange = AccentColor::Orange.color();
+        let own = Rgb::hex(part.color);
+        let [red, green, blue] = if own == orange { accent.color() } else { own }.bytes();
+        let (path, paint) = (path(part.path)?, paint(Color::from_rgba8(red, green, blue, 255)));
+        match part.stroke {
+            Some(width) => picture.stroke_path(&path, &paint, &line(width), scale, None),
+            None => picture.fill_path(&path, &paint, FillRule::Winding, scale, None),
+        }
+    }
+    Some(picture)
+}
+
+/// The icon that a window has outside the Mac.
+#[cfg(not(target_os = "macos"))]
+pub fn window_icon() -> Option<winit::window::Icon> {
+    let picture = draw_logo(&crate::shapes::LOGO, WINDOW_ICON, AccentColor::Orange)?;
+    let colors = picture.pixels().iter().map(|pixel| pixel.demultiply());
+    let pixels = colors.flat_map(|color| [color.red(), color.green(), color.blue(), color.alpha()]).collect();
+    winit::window::Icon::from_rgba(pixels, WINDOW_ICON, WINDOW_ICON).ok()
 }
 
 fn picture(ui: &Ui, shape: usize, size: f32, color: u32, draw: impl FnOnce(u32) -> Option<Pixmap>) -> TextureId {

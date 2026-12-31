@@ -23,9 +23,11 @@ pub const SYSTEM_NAME: &str = "macOS";
 pub const SYSTEM_SETTINGS: &str = "System Settings";
 pub const COMPUTER: &str = "Mac";
 pub const PASTE_KEYS: &str = "⌘V";
-pub const PASTING: Pasting = Pasting::AfterPermission;
-/// What to do after speaking, for someone who sees Tom for the first time.
-pub const PASTE_HINT: &str = "Then paste the text with ⌘V.";
+
+/// Who decides whether Tom may press the keys that paste.
+pub fn pasting() -> Pasting {
+    Pasting::AfterPermission
+}
 
 /// Opens a page or a folder.
 pub fn open(address: &str) {

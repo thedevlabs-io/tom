@@ -13,7 +13,7 @@ use crate::components::{
 };
 use crate::dictations::{Dictations, Entry};
 use crate::lazy_list;
-use crate::options::name;
+use crate::options::key_name;
 use crate::page::Page;
 use crate::shapes;
 use crate::text_edit::TextEdit;
@@ -90,11 +90,14 @@ fn show_problems(ui: &mut Ui, dictations: &Dictations) {
 
 fn show_first_steps(ui: &mut Ui, settings: &tom_core::settings::Settings) {
     let press = if settings.holds_to_talk { "Hold" } else { "Press" };
-    let text = format!("Click into any app where you can type. {press} a key and speak. {}", desktop::PASTE_HINT);
+    let text = format!(
+        "Click into any app where you can type. {press} a key and speak. If the text doesn’t appear by itself, paste it with {}.",
+        desktop::PASTE_KEYS
+    );
     empty_note(ui, shapes::WAVEFORM, "Say something", &text);
     let keys: Vec<(&str, String)> = ShortcutAction::ALL
         .into_iter()
-        .filter_map(|action| Some((action.language()?.name(), name(&settings.shortcut(action)?))))
+        .filter_map(|action| Some((action.language()?.name(), key_name(action, settings)?)))
         .collect();
     let theme = Theme::of(ui);
     ui.vertical_centered(|ui| {

@@ -18,6 +18,8 @@ use std::process::ExitCode;
 
 use tom_core::Language;
 use tom_core::speech_model::SpeechModel;
+#[cfg(target_os = "linux")]
+use tom_system::desktop;
 use tom_system::permissions::Permissions;
 
 fn main() -> ExitCode {
@@ -36,7 +38,11 @@ fn main() -> ExitCode {
         (["--window"], _) => tom_window::run(),
         (["--permissions"], _) => std::process::exit(Permissions::known().code()),
         (["--file", file, language_or_model], _) => transcribe(file, language_or_model),
-        ([], _) => waiting_app::run(),
+        ([] | ["--at-login"], _) => waiting_app::run(),
+        #[cfg(target_os = "linux")]
+        (["--clipboard"], _) => tom_system::clipboard::keep(),
+        #[cfg(target_os = "linux")]
+        ([what, name], _) if desktop::shortcut_event(&format!("{what} {name}")).is_some() => pass_on(what, name),
         _ => show_usage(),
     }
 }
@@ -52,6 +58,16 @@ fn transcribe(file: &str, language_or_model: &str) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// For desktops whose shortcuts can only run commands.
+#[cfg(target_os = "linux")]
+fn pass_on(what: &str, name: &str) -> ExitCode {
+    if desktop::tell(&format!("{what} {name}")) {
+        return ExitCode::SUCCESS;
+    }
+    eprintln!("Tom isn’t running.");
+    ExitCode::FAILURE
 }
 
 fn show_usage() -> ExitCode {

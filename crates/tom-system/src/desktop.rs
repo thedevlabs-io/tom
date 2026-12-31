@@ -14,8 +14,6 @@ pub enum Setting {
 pub enum Pasting {
     /// The user, in Tom's window.
     Free,
-    /// The user, in the settings of the system.
+    /// The user, when the system asks them.
     AfterPermission,
-    /// Nobody, for this reason.
-    Impossible(&'static str),
 }

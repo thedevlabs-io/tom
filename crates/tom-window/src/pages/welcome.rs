@@ -8,7 +8,7 @@ use super::settings::offer_microphone;
 use crate::app::App;
 use crate::components::{Row, built_by, filled_button, label, line, setting_group};
 use crate::models::Models;
-use crate::options::name;
+use crate::options::key_name;
 use crate::pictures;
 use crate::shapes;
 use crate::theme::{Theme, sans};
@@ -95,7 +95,7 @@ fn summary(language: Language) -> &'static str {
 }
 
 fn hint(app: &App) -> String {
-    let key = |action| app.options.settings.shortcut(action).as_ref().map_or_default(name);
+    let key = |action| key_name(action, &app.options.settings).unwrap_or_default();
     let (english, tanglish) = (key(ShortcutAction::DictateEnglish), key(ShortcutAction::DictateTanglish));
     format!("Then hold {english} and speak English, or {tanglish} for Tanglish. You can change the keys later.")
 }

@@ -3,7 +3,7 @@ use tom_core::shortcut::ShortcutAction;
 
 use crate::app::App;
 use crate::components::{Row, choice, keycap, label, line, quiet_button, section_title, setting_group};
-use crate::options::{Options, name};
+use crate::options::{Options, key_name};
 use crate::page::Page;
 use crate::theme::{TITLE, Theme, sans};
 
@@ -50,7 +50,7 @@ fn show_header(ui: &mut Ui, options: &mut Options) {
 
 fn show_key(ui: &mut Ui, options: &mut Options, action: ShortcutAction) {
     let is_picking = options.picking == Some(action);
-    let current = options.settings.shortcut(action).as_ref().map_or_else(|| "Set a key".to_owned(), name);
+    let current = key_name(action, &options.settings).unwrap_or_else(|| "Set a key".to_owned());
     let text = if is_picking { "Press a key…" } else { &current };
     let key = keycap(ui, text, is_picking, Sense::click());
     key.widget_info(|| {

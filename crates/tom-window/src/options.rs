@@ -10,7 +10,7 @@ use tom_system::badge::Badge;
 use tom_system::desktop::{self, SYSTEM_NAME};
 use tom_system::microphone;
 use tom_system::permissions::{Permission, Permissions};
-use tom_system::shortcuts::{is_used_by_system, letter};
+use tom_system::shortcuts::{is_used_by_system, letter, name_from_desktop};
 use tom_system::sound::InputDevice;
 
 use crate::updates::{Updater, tell_waiting_app};
@@ -214,8 +214,13 @@ impl Options {
     }
 }
 
+/// The key of an action, as the user knows it. Some desktops choose it themselves.
+pub fn key_name(action: ShortcutAction, settings: &Settings) -> Option<String> {
+    name_from_desktop(action).or_else(|| settings.shortcut(action).as_ref().map(name))
+}
+
 /// With the letter that the key types on this keyboard.
-pub fn name(shortcut: &Shortcut) -> String {
+fn name(shortcut: &Shortcut) -> String {
     let letter = if shortcut.key.is_character() { letter(shortcut.key) } else { None };
     shortcut.name(letter.as_deref())
 }

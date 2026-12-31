@@ -92,8 +92,24 @@ pub fn run<Event: Send + 'static>(
     }))
 }
 
+#[cfg(not(target_os = "macos"))]
+type Task = Box<dyn FnOnce() + Send>;
+#[cfg(not(target_os = "macos"))]
+static TASKS: Mutex<VecDeque<Task>> = Mutex::new(VecDeque::new());
+
+/// Runs something on the first thread, where the parts of the system layer that belong to it can be reached.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn on_first_thread(task: impl FnOnce() + Send + 'static) {
+    TASKS.lock().unwrap_or_else(PoisonError::into_inner).push_back(Box::new(task));
+    system::main_loop::wake();
+}
+
 /// Called by the system on the first thread, after `wake`.
 pub(crate) fn deliver() {
+    #[cfg(not(target_os = "macos"))]
+    while let Some(task) = { TASKS.lock().unwrap_or_else(PoisonError::into_inner).pop_front() } {
+        task();
+    }
     // The system may call this in the middle of an event, such as while a menu is open. That event's loop then goes on
     // with what is new.
     let Some(mut work) = DELIVERY.take() else { return };

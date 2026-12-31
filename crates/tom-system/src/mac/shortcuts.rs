@@ -342,6 +342,11 @@ pub fn is_used_by_system(shortcut: &Shortcut) -> bool {
     })
 }
 
+/// macOS never chooses other keys than the user.
+pub fn name_from_desktop(_: ShortcutAction) -> Option<String> {
+    None
+}
+
 /// What the key types with the current keyboard layout.
 pub fn letter(key: Key) -> Option<String> {
     let mut letters = [0_u16; 4];
