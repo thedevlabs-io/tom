@@ -25,7 +25,8 @@ fetch transcribe https://github.com/handy-computer/transcribe.cpp fcdf11ce393741
 build=Vendor/transcribe/build
 cmake -S Vendor/transcribe -B "$build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
   -DGGML_NATIVE=OFF -DTRANSCRIBE_BUILD_EXAMPLES=OFF -DTRANSCRIBE_BUILD_TESTS=OFF > /dev/null
-cmake --build "$build" --parallel > /dev/null
+# Without a number, all compilers start at once, and a Mac with little memory almost stands still.
+cmake --build "$build" --parallel "$(sysctl -n hw.ncpu)" > /dev/null
 libtool -static -no_warning_for_no_symbols -o Vendor/libtranscribe.a "$build"/src/libtranscribe.a \
   "$build"/ggml/src/libggml.a "$build"/ggml/src/libggml-base.a "$build"/ggml/src/libggml-cpu.a \
   "$build"/ggml/src/ggml-metal/libggml-metal.a
