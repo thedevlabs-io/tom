@@ -5,9 +5,9 @@
 	<key>CFBundleIdentifier</key>
 	<string>io.thedevlabs.tom</string>
 	<key>CFBundleName</key>
-	<string>Tom</string>
+	<string>TOM</string>
 	<key>CFBundleExecutable</key>
-	<string>Tom</string>
+	<string>TOM</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -19,6 +19,6 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Tom writes down what you say. Your voice stays on this Mac and isn’t saved.</string>
+	<string>TOM writes down what you say. Your voice stays on this Mac and isn’t saved.</string>
 </dict>
 </plist>

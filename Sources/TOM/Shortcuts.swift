@@ -16,7 +16,7 @@ final class Shortcuts {
         )
         return Language.allCases.enumerated().filter { index, language in
             var hotKey: EventHotKeyRef?
-            let id = EventHotKeyID(signature: 0x5045_5355, id: UInt32(index))
+            let id = EventHotKeyID(signature: 0x544F_4D20, id: UInt32(index))
             let status = RegisterEventHotKey(
                 UInt32(language.shortcutKey), UInt32(controlKey | shiftKey), id, GetApplicationEventTarget(), 0, &hotKey
             )

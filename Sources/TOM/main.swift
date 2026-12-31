@@ -11,7 +11,7 @@ case ("--welcome", _):
 case ("--file", let language?) where arguments.count == 3:
     FileTranscription.run(URL(filePath: arguments[1]), language)
 case ("--file", _):
-    FileHandle.standardError.write(Data("Usage: Tom --file recording.wav en|ta\n".utf8))
+    FileHandle.standardError.write(Data("Usage: TOM --file recording.wav en|ta\n".utf8))
     exit(64)
 default:
     MenuBarApp.run()

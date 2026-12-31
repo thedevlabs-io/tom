@@ -1,14 +1,14 @@
-# Tom
+# TOM
 
-Tom types what you say on your Mac. Hold a shortcut, speak, and let go. It writes English and Tanglish, with the
+TOM types what you say on your Mac. Hold a shortcut, speak, and let go. It writes English and Tanglish, with the
 Tamil in English letters: "Naalaikku client call irukku."
 
-Your voice stays on your Mac, and Tom doesn't save it. The speech recognition is
+Your voice stays on your Mac, and TOM doesn't save it. The speech recognition is
 [tinyasr](https://github.com/dkaraush/tinyasr).
 
 ## Memory
 
-Tom is built to use little memory. A dictation runs in a process of its own, and macOS gets that memory back when the
+TOM is built to use little memory. A dictation runs in a process of its own, and macOS gets that memory back when the
 dictation ends.
 
 | | Memory |
@@ -25,36 +25,36 @@ Measured on an M4 Pro with macOS 27.3. The dictations came from recordings, so t
 - Hold **⌃⇧Space** and speak English.
 - Hold **⌃⇧T** and speak Tanglish.
 
-The microphone in the menu bar turns red when Tom is listening. When you let go, the text replaces what is on the
+The microphone in the menu bar turns red when TOM is listening. When you let go, the text replaces what is on the
 clipboard, and you press ⌘V to paste it.
 
-Tom can press ⌘V for you. Choose **Let Tom Paste for You…** in its menu, then allow Tom under System & App Protection
+TOM can press ⌘V for you. Choose **Let TOM Paste for You…** in its menu, then allow TOM under System & App Protection
 Override. [Apple warns](https://support.apple.com/en-us/149699) that an app with this permission can control your Mac.
-Tom uses it only to press ⌘V, and works without it.
+TOM uses it only to press ⌘V, and works without it.
 
 A dictation can be up to five minutes long. The text appears when you let go, not while you speak.
 
 ## Accuracy
 
 We joined recordings of real speakers from the [FLEURS](https://huggingface.co/datasets/google/fleurs) test into
-dictations of about 45 seconds. Tom got 6.8% of the English words wrong, and 22.6% of the Tamil words.
+dictations of about 45 seconds. TOM got 6.8% of the English words wrong, and 22.6% of the Tamil words.
 
 Mixing the two is an experiment. We had the Mac's Tamil voice say 195 common English words, each inside a Tamil
-sentence, and Tom wrote 103 of them correctly.
+sentence, and TOM wrote 103 of them correctly.
 
-Some words sound the same in both languages. Tom picks the one that is likelier at work, so கோடு becomes "code" and not
+Some words sound the same in both languages. TOM picks the one that is likelier at work, so கோடு becomes "code" and not
 "kodu". To change a spelling, edit `Sources/TomCore/KnownWords.swift`.
 
 ## Build it
 
-You need a Mac with Apple silicon, Apple's Command Line Tools or Xcode, and [Rust](https://rustup.rs). Tom has only
+You need a Mac with Apple silicon, Apple's Command Line Tools or Xcode, and [Rust](https://rustup.rs). TOM has only
 been tested on macOS 27.3.
 
 ```bash
 scripts/build-engine.sh
 scripts/fetch-models.sh
 scripts/build-app.sh
-open build/Tom.app
+open build/TOM.app
 ```
 
 macOS forgets the app's permissions after every build, unless you sign it with your own certificate:
@@ -65,5 +65,5 @@ TOM_SIGN_IDENTITY="Name of your certificate" scripts/build-app.sh
 
 ## Licence
 
-Tom is under the [MIT licence](LICENSE). tinyasr and its speech models are under Apache 2.0, and the
+TOM is under the [MIT licence](LICENSE). tinyasr and its speech models are under Apache 2.0, and the
 [Silero](https://github.com/snakers4/silero-vad) voice detector is under MIT.

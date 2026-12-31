@@ -1,7 +1,7 @@
 import AppKit
 import TomCore
 
-/// The part of Tom that is always running. It only watches the shortcuts and shows an icon; each dictation runs in
+/// The part of TOM that is always running. It only watches the shortcuts and shows an icon; each dictation runs in
 /// a process of its own.
 final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private enum Icon: String {
@@ -46,7 +46,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !UserDefaults.standard.bool(forKey: Self.welcomedKey) { welcome() }
     }
 
-    /// Opening Tom while it is running shows where it is.
+    /// Opening TOM while it is running shows where it is.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         welcome()
         return false
@@ -57,7 +57,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             _ = try DictationProcess(arguments: ["--welcome"])
             UserDefaults.standard.set(true, forKey: Self.welcomedKey)
         } catch {
-            notify("Tom couldn’t show its welcome message: \(error.localizedDescription)", .problem)
+            notify("TOM couldn’t show its welcome message: \(error.localizedDescription)", .problem)
         }
     }
 
@@ -71,7 +71,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             process.onEvent = { [unowned self, unowned process] in handle($0, from: process) }
             dictation = (process, language, .now)
         } catch {
-            notify("Tom couldn’t start a dictation: \(error.localizedDescription)", .problem)
+            notify("TOM couldn’t start a dictation: \(error.localizedDescription)", .problem)
         }
     }
 
@@ -100,14 +100,14 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .listening, .askingForMicrophone:
             break
         case .nothingHeard:
-            notice = ("Tom didn’t hear any words.", .problem)
+            notice = ("TOM didn’t hear any words.", .problem)
         case .pasted:
             canPaste = true
         case .copied:
             notice = ("The text is on the clipboard. Press ⌘V to paste it.", .copied)
         case .microphoneOff:
             isMicrophoneOff = true
-            notice = ("Tom isn’t allowed to use the microphone.", .problem)
+            notice = ("TOM isn’t allowed to use the microphone.", .problem)
         case .problem(let message):
             notice = (message, .problem)
         }
@@ -120,7 +120,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func show(_ icon: Icon) {
-        item.button?.image = NSImage(systemSymbolName: icon.rawValue, accessibilityDescription: "Tom")
+        item.button?.image = NSImage(systemSymbolName: icon.rawValue, accessibilityDescription: "TOM")
         item.button?.contentTintColor = icon == .listening ? .systemRed : nil
     }
 
@@ -137,8 +137,8 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         if isMicrophoneOff { addAction("Open Microphone Settings…", #selector(openMicrophoneSettings), to: menu) }
-        if !canPaste { addAction("Let Tom Paste for You…", #selector(askToPaste), to: menu) }
-        menu.addItem(withTitle: "Quit Tom", action: #selector(NSApplication.terminate), keyEquivalent: "q")
+        if !canPaste { addAction("Let TOM Paste for You…", #selector(askToPaste), to: menu) }
+        menu.addItem(withTitle: "Quit TOM", action: #selector(NSApplication.terminate), keyEquivalent: "q")
     }
 
     func menuDidClose(_ menu: NSMenu) {

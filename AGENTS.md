@@ -2,13 +2,13 @@
 
 ## What this is
 
-Tom is a menu bar app for macOS that turns speech into text with
+TOM is a menu bar app for macOS that turns speech into text with
 [tinyasr](https://github.com/dkaraush/tinyasr). It writes English and Tanglish, and it writes Tamil in English
 letters. **Low memory use is the point of the app**, so measure before and after a change with `scripts/measure.sh`.
 
 ## How it works
 
-The same executable runs in three ways. `Sources/Tom/main.swift` picks one:
+The same executable runs in three ways. `Sources/TOM/main.swift` picks one:
 
 - **No arguments:** the menu bar app (`MenuBarApp.swift`). It never loads a model, opens the microphone or shows a
   window.
@@ -46,6 +46,6 @@ dictation, so use it to test without a microphone.
 ```bash
 scripts/build-engine.sh    # tinyasr, needs Rust
 scripts/fetch-models.sh    # speech models, 84 MB
-scripts/build-app.sh       # build/Tom.app
+scripts/build-app.sh       # build/TOM.app
 swift test
 ```

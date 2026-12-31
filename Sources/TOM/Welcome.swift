@@ -1,7 +1,7 @@
 import AppKit
 import AVFAudio
 
-/// Says where Tom is and how to use it, then asks for the microphone. It runs in a process of its own, so the menu
+/// Says where TOM is and how to use it, then asks for the microphone. It runs in a process of its own, so the menu
 /// bar app never holds a window in memory.
 enum Welcome {
     static func run() {
@@ -9,14 +9,14 @@ enum Welcome {
         let shortcuts = Language.allCases.map { "Hold \($0.shortcutName) and speak \($0.name)." }
 
         let alert = NSAlert()
-        alert.messageText = "Tom is in your menu bar"
+        alert.messageText = "TOM is in your menu bar"
         alert.informativeText = """
             Look for the microphone at the top of your screen.
 
             \(shortcuts.joined(separator: "\n"))
             Let go, then press ⌘V to paste the text.
 
-            Tom can also paste for you. Turn that on in its menu.
+            TOM can also paste for you. Turn that on in its menu.
             """
         alert.window.level = .floating
         NSApp.activate()

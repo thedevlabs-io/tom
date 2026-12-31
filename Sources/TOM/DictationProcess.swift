@@ -1,7 +1,7 @@
 import Foundation
 import TomCore
 
-/// Another copy of Tom that handles one dictation, as the menu bar app sees it.
+/// Another copy of TOM that handles one dictation, as the menu bar app sees it.
 final class DictationProcess {
     /// Even a long last piece takes well under a second.
     private static let longestWaitForText = 15.0
