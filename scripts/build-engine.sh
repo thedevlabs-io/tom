@@ -13,7 +13,7 @@ git -C "$source" sparse-checkout set src include
 git -C "$source" fetch -q --depth 1 --filter=blob:none origin "$commit"
 git -C "$source" checkout -q "$commit"
 
-cargo build --release --locked --features c-api --manifest-path "$source/Cargo.toml"
+cargo build --release --features c-api --manifest-path "$source/Cargo.toml"
 cp "$source/target/release/libtinyasr.a" Vendor/
 cp "$source/include/tinyasr.h" Sources/CTinyASR/
 echo "Built Vendor/libtinyasr.a"

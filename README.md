@@ -12,7 +12,8 @@ Tom is built by [The Dev Labs](https://www.thedevlabs.io). Its speech recognitio
 
 ## Install it
 
-You need a Mac with Apple silicon and macOS 15 or later.
+You need a Mac with Apple silicon and macOS 15 or later. Every release writes down a test sentence on macOS 15, 26 and 27,
+but the shortcuts, the microphone and meetings have only been tried on macOS 27.3.
 
 1. Download the newest `.dmg` from the [releases](https://github.com/thedevlabs-io/tom/releases/latest).
 2. Open it and follow "How to open Tom.txt" inside. Tom isn't registered with Apple, so macOS blocks it until you click
@@ -55,7 +56,8 @@ Point at a dictation or at something said in a meeting, and click the pencil to 
 offers to write it your way from then on.
 
 The same words are under **Vocabulary** in the window, where you can add your own. In English, Tom also listens for them. In
-a test with 22 names, that raised the ones it wrote correctly from 50 to 86 of 125.
+a test with 25 names and words, read by five of the Mac's voices, that raised the ones it wrote correctly from 50 to 86 of
+125.
 
 ## The window
 
@@ -90,7 +92,7 @@ about 45 seconds. Tom got 8.8% of the English words wrong, and 26.2% of the Tami
 coughs and typing, it took two for a word.
 
 Mixing the two is an experiment. We had the Mac's Tamil voice say 195 common English words, each inside a Tamil
-sentence, and Tom wrote 103 of them correctly.
+sentence, and Tom wrote 100 of them correctly.
 
 Some words sound the same in both languages. Tom picks the one that is likelier at work, so கோடு becomes "code" and not
 "kodu". To change a spelling, edit `Sources/TomCore/KnownWords.swift`.
@@ -121,5 +123,5 @@ security problems through the contact page, not as an issue.
 
 ## Licence
 
-Tom is under the [MIT licence](LICENSE). It includes tinyasr and its speech models, under Apache 2.0, and other software
-listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Tom is under the [MIT licence](LICENSE). It includes tinyasr, under Apache 2.0, and other software listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

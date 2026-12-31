@@ -18,8 +18,8 @@ extension Language {
         }
     }
 
-    /// How far tinyasr leans towards the hints. More than this, and it writes words that nobody said. In a test with 22
-    /// names in English, it wrote 86 of 125 correctly, against 50 without hints, and ordinary speech stayed as accurate.
+    /// How far tinyasr leans towards the hints. More than this, and it writes words that nobody said. In an English test
+    /// with 25 names and words, it wrote 86 of 125 correctly, against 50 without hints. Ordinary speech stayed as accurate.
     var lean: Float {
         switch self {
         case .english: 2.5

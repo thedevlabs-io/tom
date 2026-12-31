@@ -66,7 +66,7 @@ The window has the look of The Dev Labs, like the VS Code extensions: the colour
   their environment (`@Environment(\.accent)`).
 - The logo is `Resources/logo.svg`. `scripts/draw-icon.swift` makes the app icon from it, and `MenuBarGlyph.swift` draws it
   for the menu bar. The window replaces its orange with the chosen colour.
-- `Resources/thedevlabs.svg` is the mark of The Dev Labs, a copy of `src/app/icon.svg` in their website. Its colour stays.
+- `Resources/thedevlabs.svg` is the mark of The Dev Labs, as on their website. Its colour stays.
 
 ## Things to know
 
