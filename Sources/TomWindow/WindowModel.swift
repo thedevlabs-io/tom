@@ -4,6 +4,7 @@ import TomCore
 enum Pane: String, CaseIterable, Identifiable {
     case dictations = "Dictations"
     case meetings = "Meetings"
+    case vocabulary = "Vocabulary"
     case shortcuts = "Shortcuts"
     case settings = "Settings"
 
@@ -13,6 +14,7 @@ enum Pane: String, CaseIterable, Identifiable {
         switch self {
         case .dictations: "waveform"
         case .meetings: "person.2"
+        case .vocabulary: "character.book.closed"
         case .shortcuts: "command"
         case .settings: "slider.horizontal.3"
         }
@@ -21,7 +23,8 @@ enum Pane: String, CaseIterable, Identifiable {
 
 final class WindowModel: ObservableObject {
     static let shared = WindowModel(
-        dictations: DictationsModel(), meetings: MeetingsModel(), options: OptionsModel(), languages: LanguagesModel()
+        dictations: DictationsModel(), meetings: MeetingsModel(), vocabulary: VocabularyModel(), options: OptionsModel(),
+        languages: LanguagesModel()
     )
 
     @Published var pane = Pane.dictations
@@ -29,14 +32,20 @@ final class WindowModel: ObservableObject {
     @Published private(set) var notice: String?
     let dictations: DictationsModel
     let meetings: MeetingsModel
+    let vocabulary: VocabularyModel
     let options: OptionsModel
     let languages: LanguagesModel
 
-    init(dictations: DictationsModel, meetings: MeetingsModel, options: OptionsModel, languages: LanguagesModel) {
+    init(
+        dictations: DictationsModel, meetings: MeetingsModel, vocabulary: VocabularyModel, options: OptionsModel,
+        languages: LanguagesModel
+    ) {
         self.dictations = dictations
         self.meetings = meetings
+        self.vocabulary = vocabulary
         self.options = options
         self.languages = languages
+        vocabulary.onChange = { meetings.load() }
         signal(SIGPIPE, SIG_IGN)
         MenuBarLink.onUpdate { [weak self] update in
             switch update {

@@ -15,6 +15,8 @@ enum Theme {
     static let border = color(dark: 0x2B2B31, light: 0xDCDAD5)
     static let danger = color(dark: 0xFF8A80, light: 0xB3261E)
 
+    static let title = sans(22, .semibold)
+
     static func sans(_ size: Double, _ weight: Font.Weight = .regular) -> Font { .custom("Geist", size: size).weight(weight) }
     static func mono(_ size: Double, _ weight: Font.Weight = .regular) -> Font { .custom("Geist Mono", size: size).weight(weight) }
 

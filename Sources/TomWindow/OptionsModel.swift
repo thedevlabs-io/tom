@@ -13,7 +13,9 @@ final class OptionsModel: ObservableObject {
     @Published private(set) var historyProblem: String?
     @Published private(set) var microphoneAccess = AVAudioApplication.shared.recordPermission
     let microphones = InputDevice.all
-    let canPaste = CGPreflightPostEventAccess()
+    @Published private(set) var canPaste = CGPreflightPostEventAccess()
+    /// The user went to System Settings to let Tom paste, but macOS doesn't allow it yet.
+    @Published private(set) var isWaitingToPaste = false
 
     private let settings: Settings
     private let history = DictationHistory.standard
@@ -26,7 +28,9 @@ final class OptionsModel: ObservableObject {
         self.settings = settings
         // The user may come back from System Settings.
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) {
-            [weak self] _ in self?.microphoneAccess = AVAudioApplication.shared.recordPermission
+            [weak self] _ in
+            self?.microphoneAccess = AVAudioApplication.shared.recordPermission
+            self?.checkPasting()
         }
         // Otherwise the shortcuts would stay off while the user is in another app.
         NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) {
@@ -197,7 +201,8 @@ final class OptionsModel: ObservableObject {
                     if newValue { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
                     loginProblem = nil
                 } catch {
-                    loginProblem = "macOS didn’t change this: \(error.localizedDescription)"
+                    // macOS remembers the exact build that was turned on, and refuses every other one.
+                    loginProblem = "macOS refused this. If Tom is already in its list of login items, remove it there and try again."
                 }
             }
         }
@@ -211,6 +216,26 @@ final class OptionsModel: ObservableObject {
 
     func askToPaste() {
         MenuBarLink.send(.askToPaste)
+        isWaitingToPaste = true
+        checkPasting()
+    }
+
+    /// macOS gives a process the same answer for as long as it lives, so a new one has to ask.
+    private func checkPasting() {
+        let process = Process()
+        process.executableURL = Bundle.main.executableURL
+        process.arguments = ["--can-paste"]
+        process.terminationHandler = { [weak self] process in
+            DispatchQueue.main.async { self?.usePastingAnswer(process.terminationStatus == 0) }
+        }
+        try? process.run()
+    }
+
+    private func usePastingAnswer(_ isAllowed: Bool) {
+        canPaste = isAllowed
+        if isAllowed { isWaitingToPaste = false }
+        guard isWaitingToPaste else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.checkPasting() }
     }
 
     private func change(_ work: () -> Void) {

@@ -36,6 +36,32 @@ final class StorageTests {
         #expect(try history.all().isEmpty)
     }
 
+    @Test func changesADictation() throws {
+        let history = DictationHistory(folder: folder)
+        let wrong = dictation("midweed", daysAgo: 0)
+        for item in [wrong, dictation("other", daysAgo: 0)] { try history.add(item, keeping: .month) }
+        try history.change("midweek", of: wrong.id)
+        #expect(try history.all().map(\.text) == ["other", "midweek"])
+    }
+
+    @Test func keepsOnlyTheNewestEditOfAParagraph() throws {
+        let store = MeetingStore(folder: folder), meeting = Meeting(title: "Call", language: .english)
+        try store.save(meeting)
+        try store.add([MeetingLine(speaker: .you, start: 1, end: 2, text: "midweed")], to: meeting.id)
+        for text in ["mid week", "midweek"] {
+            let paragraphs = MeetingText.paragraphs(from: try store.lines(of: meeting.id), edits: try store.edits(of: meeting.id), in: .english)
+            try store.add(MeetingEdit(paragraphs[0], text: text), to: meeting.id)
+        }
+        #expect(try store.edits(of: meeting.id).map(\.text) == ["midweek"])
+    }
+
+    @Test func keepsTheVocabulary() throws {
+        let store = VocabularyStore(folder: folder), words = [VocabularyWord("Akhshy", insteadOf: ["actually"])]
+        #expect(try store.load().words.isEmpty)
+        try store.save(words)
+        #expect(try store.load().words == words)
+    }
+
     @Test func losesNothingWhenDictationsEndTogether() async throws {
         let history = DictationHistory(folder: folder)
         try await withThrowingTaskGroup(of: Void.self) { group in

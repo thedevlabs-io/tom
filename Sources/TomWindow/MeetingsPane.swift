@@ -9,7 +9,9 @@ struct MeetingsPane: View {
             MeetingView(model: model, meeting: meeting)
         } else {
             Page {
-                PageHeader(title: "Meetings") {}
+                PageTitle(text: "Meetings")
+                Spacer()
+            } content: {
                 RecordCard(model: model)
                 if let problem = model.problem { ProblemLabel(text: problem).padding(.top, 14) }
                 if !model.unreadable.isEmpty {

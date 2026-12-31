@@ -6,9 +6,10 @@ struct ShortcutsPane: View {
 
     var body: some View {
         Page {
-            PageHeader(title: "Shortcuts") {
-                if !model.usesDefaultShortcuts { Button("Use Defaults") { model.useDefaultShortcuts() }.buttonStyle(QuietButton()) }
-            }
+            PageTitle(text: "Shortcuts")
+            Spacer()
+            if !model.usesDefaultShortcuts { Button("Use Defaults") { model.useDefaultShortcuts() }.buttonStyle(QuietButton()) }
+        } content: {
             SettingGroup { ForEach(ShortcutAction.allCases, id: \.self, content: row) }
             Text("They work in every app. Click a key to change it. One key is enough, such as Right ⌥ or fn.")
                 .font(Theme.sans(12.5)).foregroundStyle(Theme.muted).padding(.top, 12).padding(.horizontal, 4)

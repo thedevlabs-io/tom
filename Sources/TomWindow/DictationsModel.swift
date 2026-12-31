@@ -38,6 +38,11 @@ final class DictationsModel: ObservableObject {
         attempt { try history.delete(dictation.id) }
     }
 
+    /// Without any text, there is nothing left to keep.
+    func change(_ text: String, of dictation: SavedDictation) {
+        attempt { text.isEmpty ? try history.delete(dictation.id) : try history.change(text, of: dictation.id) }
+    }
+
     func deleteAll() {
         attempt { try history.deleteAll() }
     }

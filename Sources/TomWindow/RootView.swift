@@ -24,6 +24,7 @@ struct RootView: View {
         .background(Theme.background)
         .tint(accent.fill)
         .environment(\.accent, accent)
+        .environmentObject(window.vocabulary)
         .ignoresSafeArea()
         .dismissalConfirmationDialog("A language is still downloading", shouldPresent: languages.isBusy) {
             Button("Stop and Close", role: .destructive) { languages.cancelAll() }
@@ -50,6 +51,7 @@ struct RootView: View {
         switch window.pane {
         case .dictations: DictationsPane(model: window.dictations, options: options)
         case .meetings: MeetingsPane(model: meetings)
+        case .vocabulary: VocabularyPane(model: window.vocabulary)
         case .shortcuts: ShortcutsPane(model: options)
         case .settings: SettingsPane(model: options, languages: languages)
         }

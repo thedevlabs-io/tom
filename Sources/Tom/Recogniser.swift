@@ -11,8 +11,9 @@ final class Recogniser {
 
     private let models: OpaquePointer
     private let language: Language
+    private let hints: String
 
-    init(_ language: Language) throws {
+    init(_ language: Language, vocabulary: Vocabulary) throws {
         let voiceDetector = Bundle.main.bundleURL.appending(path: "Contents/Resources/silero_vad.onnx")
         var reason = [CChar](repeating: 0, count: 512)
         guard let models = tinyasr_load_file(
@@ -22,6 +23,7 @@ final class Recogniser {
         }
         self.models = models
         self.language = language
+        hints = (language.hints + vocabulary.words.map(\.text)).joined(separator: ", ")
     }
 
     deinit {
@@ -49,9 +51,7 @@ final class Recogniser {
         }
         defer { tinyasr_file_free(recording) }
 
-        if !language.hints.isEmpty {
-            tinyasr_file_set_context(recording, language.hints.joined(separator: ", "), nil, nil, 0)
-        }
+        if !hints.isEmpty { tinyasr_file_set_context(recording, hints, nil, nil, 0) }
         tinyasr_file_push(recording, samples, samples.count)
         tinyasr_file_finish(recording)
 

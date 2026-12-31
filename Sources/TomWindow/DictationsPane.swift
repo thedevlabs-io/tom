@@ -7,12 +7,13 @@ struct DictationsPane: View {
 
     var body: some View {
         Page {
-            PageHeader(title: "Dictations") {
-                if !model.isEmpty {
-                    SearchField(prompt: "Search", text: $model.search)
-                    IconButton(name: "Delete all dictations", icon: "trash") { model.isConfirmingDeleteAll = true }
-                }
+            PageTitle(text: "Dictations")
+            Spacer(minLength: 16)
+            if !model.isEmpty {
+                InputField(icon: "magnifyingglass", prompt: "Search", text: $model.search).frame(maxWidth: 220)
+                IconButton(name: "Delete all dictations", icon: "trash") { model.isConfirmingDeleteAll = true }
             }
+        } content: {
             if let problem = model.problem { ProblemLabel(text: problem) }
             if let file = model.fileSetAside {
                 HStack {
@@ -25,7 +26,7 @@ struct DictationsPane: View {
             LazyVStack(alignment: .leading, spacing: 8) {
                 ForEach(model.days) { day in
                     Text(DayName.of(day.id)).font(Theme.sans(13, .medium)).foregroundStyle(Theme.muted).padding(.top, 10)
-                    ForEach(day.dictations) { DictationCard(dictation: $0, delete: model.delete) }
+                    ForEach(day.dictations) { DictationCard(dictation: $0, model: model) }
                 }
             }
         }
@@ -57,27 +58,39 @@ struct DictationsPane: View {
 
 private struct DictationCard: View {
     let dictation: SavedDictation
-    let delete: (SavedDictation) -> Void
+    let model: DictationsModel
+    @StateObject private var edit = TextEdit()
     @Environment(\.accent) private var accent
     @StateObject private var isHovered = Local(false)
     @StateObject private var isCopied = Local(false)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(dictation.text).font(Theme.sans(14.5)).foregroundStyle(Theme.text).lineSpacing(4).textSelection(.enabled)
+            EditableText(text: dictation.text, edit: edit)
             HStack(spacing: 9) {
                 Text(dictation.date.formatted(date: .omitted, time: .shortened)).font(Theme.mono(11.5)).foregroundStyle(Theme.muted)
                 Tag(text: dictation.language.name)
                 Spacer()
-                IconButton(name: "Delete", icon: "trash") { delete(dictation) }.opacity(isHovered.value ? 1 : 0)
+                Group {
+                    IconButton(name: "Delete", icon: "trash") { model.delete(dictation) }
+                    IconButton(name: "Correct", icon: "pencil", action: correct)
+                }
+                .opacity(isHovered.value ? 1 : 0)
                 IconButton(name: "Copy", icon: isCopied.value ? "checkmark" : "doc.on.doc", color: isCopied.value ? accent.text : Theme.muted, action: copy)
             }
             .frame(height: 22)
             .padding(.trailing, -7)
+            LearnedWords(edit: edit)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
         .onHover { isHovered.value = $0 }
+        .accessibilityAction(named: "Delete") { model.delete(dictation) }
+        .accessibilityAction(named: "Correct", correct)
+    }
+
+    private func correct() {
+        edit.begin(dictation.text) { model.change($0, of: dictation) }
     }
 
     private func copy() {

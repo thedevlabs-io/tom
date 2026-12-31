@@ -52,6 +52,18 @@ public struct MeetingStore: Sendable {
             .compactMap { try? JSONDecoder().decode(MeetingLine.self, from: $0) }
     }
 
+    public func edits(of id: Meeting.ID) throws -> [MeetingEdit] {
+        let file = folder(of: id).appending(path: Self.edits)
+        guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+        return try JSONDecoder().decode([MeetingEdit].self, from: Data(contentsOf: file))
+    }
+
+    /// Keeps the edit beside the lines, which the recording may still be adding to.
+    public func add(_ edit: MeetingEdit, to id: Meeting.ID) throws {
+        let others = try edits(of: id).filter { !edit.covers($0.speaker, at: $0.start) }
+        try JSONEncoder().encode(others + [edit]).write(to: folder(of: id).appending(path: Self.edits), options: .atomic)
+    }
+
     /// Marks the meeting as being recorded for as long as this process lives.
     public func markAsRecording(_ id: Meeting.ID) {
         flock(open(folder(of: id).appending(path: Self.recording).path, O_CREAT | O_RDWR, 0o600), LOCK_EX)
@@ -68,5 +80,6 @@ public struct MeetingStore: Sendable {
 
     private static let details = "meeting.json"
     private static let lines = "lines.jsonl"
+    private static let edits = "edits.json"
     private static let recording = "recording"
 }

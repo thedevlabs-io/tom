@@ -38,38 +38,6 @@ struct BuiltBy: View {
     }
 }
 
-struct PageHeader<Controls: View>: View {
-    let title: String
-    @ViewBuilder let controls: Controls
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Text(title).font(Theme.sans(26, .semibold)).kerning(-0.8).foregroundStyle(Theme.text).fixedSize()
-            Spacer(minLength: 16)
-            controls
-        }
-        .frame(height: 36)
-        .padding(.bottom, 22)
-    }
-}
-
-/// A page with its own scrolling, aligned with the window's top edge.
-struct Page<Content: View>: View {
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) { content }
-                .frame(maxWidth: 760, alignment: .leading)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 36)
-                .padding(.top, 40)
-                .padding(.bottom, 32)
-        }
-        .scrollIndicators(.never)
-    }
-}
-
 extension View {
     func card(padding: Double = 16) -> some View {
         self.padding(padding)
@@ -221,22 +189,22 @@ struct Dropdown<Value: Hashable>: View {
     }
 }
 
-struct SearchField: View {
+struct InputField: View {
+    var icon: String?
     let prompt: String
     @Binding var text: String
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted)
+            if let icon { Image(systemName: icon).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted) }
             TextField("", text: $text, prompt: Text(prompt).foregroundStyle(Theme.muted))
                 .textFieldStyle(.plain)
                 .font(Theme.sans(13))
                 .foregroundStyle(Theme.text)
         }
         .padding(.horizontal, 13)
-        .frame(maxWidth: 220)
         .frame(height: 34)
-        .background(Theme.card, in: .rect(cornerRadius: Corner.control))
+        .background(Theme.background, in: .rect(cornerRadius: Corner.control))
         .overlay { RoundedRectangle(cornerRadius: Corner.control).strokeBorder(Theme.border) }
     }
 }

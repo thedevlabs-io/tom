@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import TomCore
 import TomWindow
@@ -17,6 +18,8 @@ case ("--meeting", let language?):
     MeetingRecording.run(language)
 case ("--window", _):
     runWindow()
+case ("--can-paste", _):
+    exit(CGPreflightPostEventAccess() ? 0 : 1)
 case ("--file", let language?) where arguments.count == 3:
     FileTranscription.run(URL(filePath: arguments[1]), language)
 case ("--file", _):

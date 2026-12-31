@@ -15,10 +15,12 @@ final class MeetingsModel: ObservableObject {
 
     private let store: MeetingStore
     private let settings: Settings
+    private let vocabulary: VocabularyStore
 
-    init(store: MeetingStore = .standard, settings: Settings = Settings()) {
+    init(store: MeetingStore = .standard, settings: Settings = Settings(), vocabulary: VocabularyStore = .standard) {
         self.store = store
         self.settings = settings
+        self.vocabulary = vocabulary
         language = settings.meetingLanguage
         load()
     }
@@ -51,6 +53,12 @@ final class MeetingsModel: ObservableObject {
         }
     }
 
+    func change(_ text: String, of paragraph: MeetingParagraph) {
+        guard let id = open?.id else { return }
+        attempt { try store.add(MeetingEdit(paragraph, text: text), to: id) }
+        loadParagraphs()
+    }
+
     func deleteOpen() {
         guard let id = open?.id, attempt({ try store.delete(id) }) else { return }
         open = nil
@@ -72,7 +80,12 @@ final class MeetingsModel: ObservableObject {
 
     private func loadParagraphs() {
         guard let open else { return paragraphs = [] }
-        attempt { paragraphs = MeetingText.paragraphs(from: try store.lines(of: open.id), in: open.language) }
+        attempt {
+            paragraphs = MeetingText.paragraphs(
+                from: try store.lines(of: open.id), edits: try store.edits(of: open.id), in: open.language,
+                vocabulary: (try? vocabulary.load()) ?? Vocabulary()
+            )
+        }
     }
 
     @discardableResult private func attempt(_ work: () throws -> Void) -> Bool {

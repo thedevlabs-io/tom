@@ -39,6 +39,18 @@ struct MeetingTests {
         #expect(paragraphs.map(\.speaker) == [.others])
     }
 
+    @Test func showsWhatTheUserWroteInstead() throws {
+        let lines = [line(.you, 0, 2, "I almost hear."), line(.you, 2.5, 4, "I realise it midweed."), line(.others, 5, 6, "Fine.")]
+        let vocabulary = Vocabulary([VocabularyWord("Friday", insteadOf: ["fry day"])])
+        let before = MeetingText.paragraphs(from: lines, in: .english)
+        let edit = MeetingEdit(before[0], text: "I am almost here. fry day it is.")
+        let later = lines + [line(.you, 6.5, 8, "See you fry day.")]
+        let after = MeetingText.paragraphs(from: later, edits: [edit], in: .english, vocabulary: vocabulary)
+        #expect(after.map(\.text) == ["I am almost here. fry day it is.", "Fine.", "See you Friday."])
+        let removed = MeetingText.paragraphs(from: later, edits: [MeetingEdit(before[0], text: "")], in: .english)
+        #expect(removed.map(\.text) == ["Fine.", "See you fry day."])
+    }
+
     @Test func writesTamilInEnglishLetters() {
         let paragraphs = MeetingText.paragraphs(from: [line(.you, 0, 1, "நாளைக்கு client call இருக்கு.")], in: .tanglish)
         #expect(paragraphs.map(\.text) == ["Naalaikku client call irukku."])

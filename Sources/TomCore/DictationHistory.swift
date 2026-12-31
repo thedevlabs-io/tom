@@ -4,7 +4,7 @@ public struct SavedDictation: Codable, Identifiable, Equatable, Sendable {
     public let id: UUID
     public let date: Date
     public let language: Language
-    public let text: String
+    public var text: String
 
     public init(id: UUID = UUID(), date: Date = .now, language: Language, text: String) {
         self.id = id
@@ -58,6 +58,12 @@ public struct DictationHistory: Sendable {
 
     public func delete(_ id: SavedDictation.ID) throws {
         try change { $0.removeAll { $0.id == id } }
+    }
+
+    public func change(_ text: String, of id: SavedDictation.ID) throws {
+        try change { dictations in
+            for index in dictations.indices where dictations[index].id == id { dictations[index].text = text }
+        }
     }
 
     public func deleteAll() throws {

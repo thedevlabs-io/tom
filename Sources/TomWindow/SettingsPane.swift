@@ -1,3 +1,4 @@
+import ServiceManagement
 import SwiftUI
 import TomCore
 
@@ -7,7 +8,9 @@ struct SettingsPane: View {
 
     var body: some View {
         Page {
-            PageHeader(title: "Settings") {}
+            PageTitle(text: "Settings")
+            Spacer()
+        } content: {
             Text("Languages").font(Theme.sans(13, .medium)).foregroundStyle(Theme.muted).padding(.bottom, 10)
             SettingGroup { ForEach(Language.allCases, id: \.self) { LanguageRow(model: languages, language: $0) } }
             SectionTitle(text: "Dictation")
@@ -40,12 +43,15 @@ struct SettingsPane: View {
                     ColorChoice(selection: $model.accentColor)
                 }
                 SettingRow(title: "Open Tom at login", problem: model.loginProblem) {
+                    if model.loginProblem != nil {
+                        Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }.buttonStyle(QuietButton())
+                    }
                     Toggle("Open Tom at login", isOn: $model.opensAtLogin).labelsHidden().toggleStyle(.switch)
                 }
             }
-            Text("Tom \(version). Everything stays on this Mac, in \(Storage.folder.path.replacing(NSHomeDirectory(), with: "~")). Tom only goes online to download a language.")
-                .font(Theme.sans(12.5)).foregroundStyle(Theme.muted).lineSpacing(3).textSelection(.enabled)
-                .padding(.top, 18).padding(.horizontal, 4)
+            Text("Tom \(version) · Everything stays on this Mac")
+                .font(Theme.sans(12.5)).foregroundStyle(Theme.muted)
+                .frame(maxWidth: .infinity).padding(.top, 20)
         }
         .confirmationDialog(
             "Delete \(model.pendingHistory?.count ?? 0) older dictations?",
@@ -79,11 +85,13 @@ struct SettingsPane: View {
                 Label("On", systemImage: "checkmark").font(Theme.sans(13, .medium)).foregroundStyle(Theme.muted)
             }
         } else {
-            SettingRow(title: "Paste for me", detail: "Now you press ⌘V. If Tom does it, macOS lets it control your whole Mac, so only turn this on if you’re comfortable with that.") {
-                Button("Turn On") { model.askToPaste() }.buttonStyle(QuietButton())
+            SettingRow(title: "Paste for me", detail: model.isWaitingToPaste ? Self.waitingToPaste : "Now you press ⌘V. If Tom does it, macOS lets it control your whole Mac, so only turn this on if you’re comfortable with that.") {
+                Button(model.isWaitingToPaste ? "Open System Settings" : "Turn On") { model.askToPaste() }.buttonStyle(QuietButton())
             }
         }
     }
+
+    private static let waitingToPaste = "macOS doesn’t allow it yet. If Tom is already on in the list, it belongs to an older version: remove it with − and add Tom again."
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""

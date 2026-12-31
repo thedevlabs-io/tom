@@ -4,6 +4,8 @@ import TomCore
 /// Writes one dictation while it is still being spoken.
 final class Transcriber {
     private let language: Language
+    // A damaged vocabulary must not stop a dictation. The window tells the user about it.
+    private let vocabulary = (try? VocabularyStore.standard.load()) ?? Vocabulary()
     private let onFailure: (Error) -> Never
     private let recognition = DispatchQueue(label: "recognition", qos: .userInteractive)
 
@@ -15,7 +17,7 @@ final class Transcriber {
         self.language = language
         self.onFailure = onFailure
         attempt { [self] in
-            let recogniser = try Recogniser(language)
+            let recogniser = try Recogniser(language, vocabulary: vocabulary)
             pieces = PieceRecogniser(hear: recogniser.words)
         }
     }
@@ -28,7 +30,7 @@ final class Transcriber {
     func finish(_ completion: @escaping (String) -> Void) {
         attempt { [self] in
             words += try pieces?.finish() ?? []
-            completion(language.readable(Transcript.text(of: words)))
+            completion(vocabulary.corrected(language.readable(Transcript.text(of: words))))
         }
     }
 
