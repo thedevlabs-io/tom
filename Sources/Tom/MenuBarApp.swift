@@ -4,8 +4,8 @@ import TomCore
 /// The part of Tom that is always running. It only watches the shortcuts and shows an icon; dictations, meetings and
 /// the window run in processes of their own.
 final class MenuBarApp: NSObject, NSApplicationDelegate {
-    /// The dictation hands over what it has after 12 s, and may then wait up to 10 s until it can paste.
-    private static let longestWaitForText = 25.0
+    /// The dictation hands over what it has after 25 s, and may then wait up to 10 s until it can paste.
+    private static let longestWaitForText = 40.0
     private static let longestWaitForMeeting = 120.0
     /// Shorter presses of a key are accidents.
     private static let shortestHold = 0.3

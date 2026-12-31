@@ -8,8 +8,8 @@ final class Dictation: NSObject, NSApplicationDelegate {
     /// People let go of the shortcut while their last word is still sounding.
     private static let extraRecording = 0.15
     private static let longestWaitForSound = 3.0
-    /// The menu bar app ends this process a little later.
-    private static let longestWaitForText = 12.0
+    /// Enough for a slow Mac that uses a bigger model for the first time. The menu bar app ends this process a little later.
+    private static let longestWaitForText = 25.0
     /// The microphone must not stay on if macOS never reports that the shortcut was let go.
     static let longest = 300.0
 
