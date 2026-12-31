@@ -34,7 +34,8 @@ public struct CallWatcher {
             doingBothSince[activity.app] = start
             if time - start >= Self.shortestCall { callApps.insert(activity.app) }
         }
-        let isInCall = activities.contains { callApps.contains($0.app) && ($0.usesMicrophone || $0.playsSound) }
+        // The call may have moved to another app, which counts from its first moment.
+        let isInCall = activities.contains { $0.usesMicrophone && $0.playsSound || callApps.contains($0.app) && ($0.usesMicrophone || $0.playsSound) }
         guard !callApps.isEmpty, !isInCall else {
             quietSince = nil
             return false

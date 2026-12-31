@@ -17,8 +17,8 @@ public struct MeetingParagraph: Equatable, Identifiable, Sendable {
 public enum MeetingText {
     private static let longestPause = 5.0
     private static let longestParagraph = 600
-    private static let echoReach = 3.0
-    private static let fewestEchoWords = 3
+    /// The two sides time their words slightly differently.
+    private static let timingError = 0.5
     private static let echoShare = 0.6
 
     public static func paragraphs(from lines: [MeetingLine], in language: Language) -> [MeetingParagraph] {
@@ -50,16 +50,39 @@ public enum MeetingText {
 
     /// Without headphones, the microphone also hears what the Mac plays. Those lines would appear twice.
     private static func withoutEchoes(_ lines: [MeetingLine]) -> [MeetingLine] {
-        let others = lines.filter { $0.speaker == .others }
+        let others = lines.filter { $0.speaker == .others }.sorted { $0.start < $1.start }
         return lines.filter { line in
             guard line.speaker == .you else { return true }
-            let nearby = others.filter { $0.start < line.end + echoReach && $0.end > line.start - echoReach }
-            return !isEcho(words(in: line.text), of: Set(nearby.flatMap { words(in: $0.text) }))
+            let heard = words(in: line.text), played = others.filter { overlaps($0, line) }.flatMap { words(in: $0.text) }
+            return heard.isEmpty || Double(sharedWords(heard, played)) < echoShare * Double(heard.count)
+                || !isCovered(line, by: others)
         }
     }
 
-    private static func isEcho(_ words: [String], of played: Set<String>) -> Bool {
-        words.count >= fewestEchoWords && Double(words.filter(played.contains).count) >= echoShare * Double(words.count)
+    private static func overlaps(_ first: MeetingLine, _ second: MeetingLine) -> Bool {
+        first.start - timingError < second.end && first.end + timingError > second.start
+    }
+
+    /// An echo comes while the others speak. A reply that repeats their words comes after.
+    private static func isCovered(_ line: MeetingLine, by others: [MeetingLine]) -> Bool {
+        let covered = others.reduce(0.0) { sum, other in
+            sum + max(0, min(line.end, other.end + timingError) - max(line.start, other.start - timingError))
+        }
+        return covered >= 0.6 * max(line.end - line.start, 0.1)
+    }
+
+    /// How many words appear in both, in the same order.
+    private static func sharedWords(_ first: [String], _ second: [String]) -> Int {
+        var row = [Int](repeating: 0, count: second.count + 1)
+        for word in first {
+            var diagonal = 0
+            for (index, other) in second.enumerated() {
+                let above = row[index + 1]
+                row[index + 1] = word == other ? diagonal + 1 : max(above, row[index])
+                diagonal = above
+            }
+        }
+        return row[second.count]
     }
 
     private static func words(in text: String) -> [String] {

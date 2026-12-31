@@ -15,22 +15,31 @@ enum Helper {
         _exit(0)
     }
 
-    /// Runs the work once the user has allowed the microphone, and doesn't return.
-    static func runWithMicrophone(_ start: () -> AnyObject) {
+    /// Starts the work once the microphone is allowed. After asking for it, a meeting starts, but a dictation doesn't:
+    /// its key was let go long ago.
+    static func runWithMicrophone(startsAfterAsking: Bool, _ start: @escaping () -> AnyObject) {
         switch AVAudioApplication.shared.recordPermission {
         case .granted:
-            let work = start()
-            withExtendedLifetime(work) { RunLoop.main.run() }
+            work = start()
         case .undetermined:
             report(.askingForMicrophone)
             AVAudioApplication.requestRecordPermission { isAllowed in
-                if !isAllowed { report(.microphoneOff) }
-                _exit(0)
+                guard isAllowed else { end(.microphoneOff) }
+                guard startsAfterAsking else { _exit(0) }
+                DispatchQueue.main.async { work = start() }
             }
-            RunLoop.main.run()
         default:
             end(.microphoneOff)
         }
+    }
+
+    private static var work: AnyObject?
+
+    /// Only TOM itself may start a recording. Otherwise any other program could use the microphone through TOM.
+    static func requireStartedByTOM() {
+        var path = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+        proc_pidpath(getppid(), &path, UInt32(path.count))
+        guard String(cString: path) == Bundle.main.executableURL?.resolvingSymlinksInPath().path else { exit(77) }
     }
 
     /// Calls back on the main queue.

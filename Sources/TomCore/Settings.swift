@@ -8,7 +8,7 @@ public struct Settings {
         self.defaults = defaults
     }
 
-    public func shortcut(for action: ShortcutAction) -> Shortcut {
+    public func shortcut(for action: ShortcutAction) -> Shortcut? {
         defaults.data(forKey: key(for: action)).flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) }
             ?? action.defaultShortcut
     }
@@ -30,6 +30,12 @@ public struct Settings {
     public var historyLength: HistoryLength {
         get { (defaults.object(forKey: "historyDays") as? Int).flatMap(HistoryLength.init) ?? .month }
         nonmutating set { defaults.set(newValue.rawValue, forKey: "historyDays") }
+    }
+
+    /// Whether the user has been through the first steps.
+    public var isSetUp: Bool {
+        get { defaults.bool(forKey: "isSetUp") }
+        nonmutating set { defaults.set(newValue, forKey: "isSetUp") }
     }
 
     /// The chosen microphone's Core Audio identifier, or nil for the one that macOS uses.

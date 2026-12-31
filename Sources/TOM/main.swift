@@ -10,8 +10,10 @@ let language = arguments.last.flatMap(Language.init)
 
 switch (arguments.first, language) {
 case ("--dictate", let language?):
+    Helper.requireStartedByTOM()
     Dictation.run(language)
 case ("--meeting", let language?):
+    Helper.requireStartedByTOM()
     MeetingRecording.run(language)
 case ("--window", _):
     runWindow()

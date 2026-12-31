@@ -14,7 +14,7 @@ public struct Meeting: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
-public enum Speaker: String, Codable, Sendable {
+public enum Speaker: String, Codable, CaseIterable, Sendable {
     /// Whoever speaks into this Mac's microphone.
     case you
     /// Everyone the Mac plays.

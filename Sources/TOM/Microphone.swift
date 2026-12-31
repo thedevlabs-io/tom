@@ -11,7 +11,11 @@ final class Microphone {
     static let samplesPerBuffer = PieceCutter.sampleRate / 20
     private static let bufferCount = 3
 
+    /// The microphone in use, as macOS calls it.
+    private(set) var name = "The microphone"
+
     private let preferredDevice: String?
+    private var usesPreferredDevice = false
     private var queue: AudioQueueRef?
     private var isStopped = false
 
@@ -45,8 +49,17 @@ final class Microphone {
         try check(AudioQueueStart(queue, nil))
     }
 
+    /// Whether the microphone that the user chose is back after another one took over.
+    var shouldReturnToPreferred: Bool {
+        !usesPreferredDevice && preferredDevice != nil && InputDevice.all.contains { $0.id == preferredDevice }
+    }
+
     private func usePreferredDevice(with queue: AudioQueueRef) throws {
-        guard let preferredDevice, InputDevice.all.contains(where: { $0.id == preferredDevice }) else { return }
+        let devices = InputDevice.all
+        let device = devices.first { $0.id == preferredDevice }
+        usesPreferredDevice = device != nil
+        name = device?.name ?? Self.defaultDeviceName
+        guard let preferredDevice, device != nil else { return }
         try withUnsafePointer(to: preferredDevice as CFString) { id in
             let size = UInt32(MemoryLayout<CFString>.size)
             try check(AudioQueueSetProperty(queue, kAudioQueueProperty_CurrentDevice, id, size))
@@ -67,6 +80,11 @@ final class Microphone {
 
     private func check(_ status: OSStatus) throws {
         guard status == noErr else { throw Failure("The microphone didn’t start (error \(status)).") }
+    }
+
+    private static var defaultDeviceName: String {
+        AudioObjectID.system.value(kAudioHardwarePropertyDefaultInputDevice, or: AudioObjectID(kAudioObjectUnknown))?
+            .text(kAudioObjectPropertyName) ?? "The microphone"
     }
 
     private static var isConnected: Bool {

@@ -10,14 +10,18 @@ public struct MeetingStore: Sendable {
         self.folder = folder
     }
 
-    /// Newest first.
-    public func all() throws -> [Meeting] {
-        guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
-        return try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-            .map { $0.appending(path: Self.details) }
-            .filter { FileManager.default.fileExists(atPath: $0.path) }
-            .map { try JSONDecoder().decode(Meeting.self, from: Data(contentsOf: $0)) }
-            .sorted { $0.start > $1.start }
+    /// Newest first, with the folders that TOM can't read.
+    public func all() throws -> (meetings: [Meeting], unreadable: [URL]) {
+        guard FileManager.default.fileExists(atPath: folder.path) else { return ([], []) }
+        var meetings: [Meeting] = [], unreadable: [URL] = []
+        for item in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles) {
+            if let data = try? Data(contentsOf: item.appending(path: Self.details)), let meeting = try? JSONDecoder().decode(Meeting.self, from: data) {
+                meetings.append(meeting)
+            } else {
+                unreadable.append(item)
+            }
+        }
+        return (meetings.sorted { $0.start > $1.start }, unreadable)
     }
 
     /// Adds the meeting, or saves its new title.

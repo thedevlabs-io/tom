@@ -64,11 +64,34 @@ struct StorageTests {
 
         meeting.title = "Weekly call"
         try store.save(meeting)
-        #expect(try store.all().map(\.title) == ["Weekly call"])
+        #expect(try store.all().meetings.map(\.title) == ["Weekly call"])
         #expect(try store.lines(of: meeting.id) == lines)
 
         try store.delete(meeting.id)
-        #expect(try store.all().isEmpty)
+        #expect(try store.all().meetings.isEmpty)
+    }
+
+    @Test func startsAgainAfterADamagedFileAndKeepsIt() throws {
+        let history = DictationHistory(folder: folder)
+        try history.add(dictation("lost", daysAgo: 0), keeping: .month)
+        try Data("not a list".utf8).write(to: folder.appending(path: "dictations.json"))
+        #expect(try history.all().isEmpty)
+        try history.add(dictation("new", daysAgo: 0), keeping: .month)
+        #expect(try history.all().map(\.text) == ["new"])
+        let kept = try #require(history.fileSetAside)
+        #expect(try String(contentsOf: kept, encoding: .utf8) == "not a list")
+    }
+
+    @Test func oneDamagedMeetingDoesNotHideTheOthers() throws {
+        let store = MeetingStore(folder: folder)
+        let good = Meeting(title: "Good", language: .english), damaged = Meeting(title: "Damaged", language: .english)
+        try store.save(good)
+        try store.save(damaged)
+        let damagedFolder = folder.appending(path: damaged.id.uuidString)
+        try Data("{".utf8).write(to: damagedFolder.appending(path: "meeting.json"))
+        let found = try store.all()
+        #expect(found.meetings == [good])
+        #expect(found.unreadable.map(\.lastPathComponent) == [damaged.id.uuidString])
     }
 
     @Test func knowsWhichMeetingIsBeingRecorded() throws {

@@ -15,12 +15,13 @@ public enum HelperEvent: Equatable {
     case warning(String)
     case meetingSaved
     case callEnded
+    case meetingWentQuiet
 
     private static let withoutDetails: [(line: String, event: HelperEvent)] = [
         ("listening", .listening), ("asking for microphone", .askingForMicrophone), ("microphone off", .microphoneOff),
         ("pasted", .pasted), ("copied", .copied), ("nothing heard", .nothingHeard),
         ("meeting changed", .meetingChanged), ("others not heard", .othersNotHeard),
-        ("meeting saved", .meetingSaved), ("call ended", .callEnded),
+        ("meeting saved", .meetingSaved), ("call ended", .callEnded), ("meeting went quiet", .meetingWentQuiet),
     ]
     private static let problemPrefix = "problem: "
     private static let warningPrefix = "warning: "
@@ -63,9 +64,34 @@ public enum WindowRequest: String, Sendable {
     case askToPaste
 }
 
-/// What the menu bar app tells the window.
-public enum WindowUpdate: String, Sendable {
+/// What the menu bar app tells the window, one line each.
+public enum WindowUpdate: Equatable, Sendable {
     case dictationsChanged
     case meetingsChanged
     case comeToFront
+    /// The user wants to use a language that isn't downloaded yet.
+    case showLanguages
+    /// Something the user should read.
+    case notice(String)
+
+    private static let withoutDetails: [String: WindowUpdate] = [
+        "dictations changed": .dictationsChanged, "meetings changed": .meetingsChanged, "come to front": .comeToFront,
+        "show languages": .showLanguages,
+    ]
+    private static let noticePrefix = "notice: "
+
+    public init?(line: String) {
+        if let update = Self.withoutDetails[line] {
+            self = update
+        } else if line.hasPrefix(Self.noticePrefix) {
+            self = .notice(String(line.dropFirst(Self.noticePrefix.count)))
+        } else {
+            return nil
+        }
+    }
+
+    public var line: String {
+        if case .notice(let text) = self { return Self.noticePrefix + text.replacing("\n", with: " ") }
+        return Self.withoutDetails.first { $0.value == self }?.key ?? ""
+    }
 }

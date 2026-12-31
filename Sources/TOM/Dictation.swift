@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import TomCore
 
 /// One dictation, from the microphone to the pasted text. It runs in a process of its own, because tinyasr keeps
@@ -14,6 +14,7 @@ final class Dictation {
     private let settings = Settings()
     private let microphone: Microphone
     private let transcriber: Transcriber
+    private let pill = ListeningPill()
     private var isListening = false
     private var isFinishing = false
 
@@ -24,11 +25,14 @@ final class Dictation {
     }
 
     static func run(_ language: Language) {
-        Helper.runWithMicrophone {
+        Helper.runWithMicrophone(startsAfterAsking: false) {
             let dictation = Dictation(language)
             dictation.start()
             return dictation
         }
+        // The pill needs an app around it, but no Dock icon.
+        NSApplication.shared.setActivationPolicy(.accessory)
+        NSApplication.shared.run()
     }
 
     private func start() {
@@ -51,7 +55,9 @@ final class Dictation {
         if !isListening {
             isListening = true
             Helper.report(.listening)
+            pill.show()
         }
+        pill.hear(sound)
         transcriber.add(sound)
     }
 
@@ -59,6 +65,7 @@ final class Dictation {
         guard !isFinishing else { return }
         isFinishing = true
         microphone.stop()
+        pill.showWriting()
         // Sound that arrived just before the stop is still queued ahead of this.
         DispatchQueue.main.async {
             self.transcriber.finish { text in

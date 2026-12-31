@@ -20,12 +20,10 @@ final class Recogniser {
     private let language: Language
 
     init(_ language: Language) throws {
-        let folder = Bundle.main.bundleURL.appending(path: "Contents/Resources/Models")
+        let voiceDetector = Bundle.main.bundleURL.appending(path: "Contents/Resources/silero_vad.onnx")
         var reason = [CChar](repeating: 0, count: 512)
         guard let models = tinyasr_load_file(
-            folder.appending(path: language.modelFile).path,
-            folder.appending(path: "silero_vad.onnx").path,
-            &reason, reason.count
+            SpeechModel.of(language).file.path, voiceDetector.path, &reason, reason.count
         ) else {
             throw Failure("The \(language.name) model didn’t load: \(String(cString: reason))")
         }

@@ -1,12 +1,15 @@
 import Carbon.HIToolbox
 import TomCore
 
-/// The shortcuts, which work in every app. Registering them needs no permission from macOS.
+/// The shortcuts, which work in every app. macOS allows them without any permission.
 final class Shortcuts {
     var onPress: (ShortcutAction) -> Void = { _ in }
     var onRelease: (ShortcutAction) -> Void = { _ in }
+    /// The key turned out to be part of something else, such as ⌘C.
+    var onCancel: (ShortcutAction) -> Void = { _ in }
 
     private var hotKeys: [EventHotKeyRef] = []
+    private let modifierKeys = ModifierKeys()
 
     init() {
         let kinds = [kEventHotKeyPressed, kEventHotKeyReleased].map {
@@ -16,13 +19,20 @@ final class Shortcuts {
             GetApplicationEventTarget(), handleShortcut, kinds.count, kinds,
             Unmanaged.passUnretained(self).toOpaque(), nil
         )
+        modifierKeys.onPress = { [unowned self] in onPress($0) }
+        modifierKeys.onRelease = { [unowned self] in onRelease($0) }
+        modifierKeys.onCancel = { [unowned self] in onCancel($0) }
     }
 
     /// Replaces the current shortcuts. Returns the ones that macOS refused.
-    func register(_ shortcut: (ShortcutAction) -> Shortcut) -> [Shortcut] {
+    func register(_ shortcut: (ShortcutAction) -> Shortcut?) -> [Shortcut] {
         unregister()
         return ShortcutAction.allCases.enumerated().compactMap { index, action in
-            let shortcut = shortcut(action)
+            guard let shortcut = shortcut(action) else { return nil }
+            if shortcut.isSingleModifier {
+                modifierKeys.actions[UInt16(shortcut.key)] = action
+                return nil
+            }
             var hotKey: EventHotKeyRef?
             let id = EventHotKeyID(signature: 0x544F_4D20, id: UInt32(index))
             let status = RegisterEventHotKey(
@@ -37,6 +47,7 @@ final class Shortcuts {
     func unregister() {
         hotKeys.forEach { UnregisterEventHotKey($0) }
         hotKeys = []
+        modifierKeys.actions = [:]
     }
 }
 

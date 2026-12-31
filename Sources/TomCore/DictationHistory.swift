@@ -41,6 +41,7 @@ public struct DictationHistory: Sendable {
 
     private let folder: URL
     private var file: URL { folder.appending(path: "dictations.json") }
+    private var damagedFile: URL { folder.appending(path: "dictations (damaged).json") }
 
     public init(folder: URL) {
         self.folder = folder
@@ -63,6 +64,14 @@ public struct DictationHistory: Sendable {
         try change { $0.removeAll() }
     }
 
+    /// How many dictations a shorter history would delete.
+    public func countOld(keeping length: HistoryLength) throws -> Int {
+        try all().filter { !length.includes($0.date, now: .now) }.count
+    }
+
+    /// The old file, if TOM couldn't read it and had to start again.
+    public var fileSetAside: URL? { FileManager.default.fileExists(atPath: damagedFile.path) ? damagedFile : nil }
+
     public func deleteOld(keeping length: HistoryLength) throws {
         try change(keeping: length) { _ in }
     }
@@ -80,6 +89,12 @@ public struct DictationHistory: Sendable {
 
     private func read() throws -> [SavedDictation] {
         guard FileManager.default.fileExists(atPath: file.path) else { return [] }
-        return try JSONDecoder().decode([SavedDictation].self, from: Data(contentsOf: file))
+        let data = try Data(contentsOf: file)
+        do {
+            return try JSONDecoder().decode([SavedDictation].self, from: data)
+        } catch is DecodingError {
+            _ = try FileManager.default.replaceItemAt(damagedFile, withItemAt: file)
+            return []
+        }
     }
 }

@@ -6,7 +6,9 @@ import TomCore
 final class SystemSound {
     var onSound: ([Float]) -> Void = { _ in }
     /// Stays false while macOS doesn't allow TOM to hear other apps: it then delivers silence.
-    private(set) var hasHeardSound = false
+    private(set) var hasHeardSound: Bool
+    /// Headphones can change the format while they play, for example when their microphone opens.
+    var onFormatChange: () -> Void = {}
 
     private let delivery = DispatchQueue(label: "system sound", qos: .userInitiated)
     private let control = DispatchQueue(label: "system sound control")
@@ -14,6 +16,10 @@ final class SystemSound {
     private var tap = AudioObjectID(kAudioObjectUnknown)
     private var device = AudioObjectID(kAudioObjectUnknown)
     private var callback: AudioDeviceIOProcID?
+
+    init(hasHeardSound: Bool = false) {
+        self.hasHeardSound = hasHeardSound
+    }
 
     /// Core Audio may wait for an app to play something before it starts, so this doesn't block. Calls back on the main
     /// queue if it fails.
@@ -40,6 +46,7 @@ final class SystemSound {
               let wanted = AVAudioFormat(standardFormatWithSampleRate: Double(PieceCutter.sampleRate), channels: 1),
               let converter = AVAudioConverter(from: played, to: wanted)
         else { throw Failure("macOS delivers the sound of other apps in a format TOM can’t use.") }
+        watchFormat()
 
         let settings: [String: Any] = [
             kAudioAggregateDeviceNameKey: "TOM",
@@ -55,6 +62,11 @@ final class SystemSound {
             self?.deliver(input, converter)
         })
         try check(AudioDeviceStart(device, callback))
+    }
+
+    private func watchFormat() {
+        var address = AudioObjectID.address(kAudioTapPropertyFormat)
+        AudioObjectAddPropertyListenerBlock(tap, &address, .main) { [weak self] _, _ in self?.onFormatChange() }
     }
 
     private func close() {

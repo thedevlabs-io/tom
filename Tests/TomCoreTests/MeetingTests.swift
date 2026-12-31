@@ -22,6 +22,18 @@ struct MeetingTests {
         ])
     }
 
+    @Test func keepsAReplyThatRepeatsTheQuestion() {
+        let paragraphs = MeetingText.paragraphs(from: [
+            line(.others, 0, 3, "Can we release on Wednesday after the review?"), line(.you, 3.6, 5.5, "Yes, we can release on Wednesday."),
+        ], in: .english)
+        #expect(paragraphs.map(\.speaker) == [.others, .you])
+    }
+
+    @Test func leavesOutAShortEcho() {
+        let paragraphs = MeetingText.paragraphs(from: [line(.others, 0, 1, "Okay, thanks."), line(.you, 0.1, 1.1, "Okay thanks.")], in: .english)
+        #expect(paragraphs.map(\.speaker) == [.others])
+    }
+
     @Test func writesTamilInEnglishLetters() {
         let paragraphs = MeetingText.paragraphs(from: [line(.you, 0, 1, "நாளைக்கு client call இருக்கு.")], in: .tanglish)
         #expect(paragraphs.map(\.text) == ["Naalaikku client call irukku."])
@@ -51,6 +63,16 @@ struct MeetingTests {
         let afterwards = [200.0, 225, 230].map { watcher.hasCallEnded([music], at: $0) }
         #expect(!(inCall + whileMuted).contains(true))
         #expect(afterwards == [false, false, true])
+    }
+
+    @Test func followsACallToAnotherApp() {
+        var watcher = CallWatcher()
+        let first = CallWatcher.Activity(app: 1, usesMicrophone: true, playsSound: true)
+        let second = CallWatcher.Activity(app: 2, usesMicrophone: true, playsSound: true)
+        let before = stride(from: 0.0, to: 60, by: 5).map { watcher.hasCallEnded([first], at: $0) }
+        let between = stride(from: 60.0, to: 80, by: 5).map { watcher.hasCallEnded([], at: $0) }
+        let after = stride(from: 80.0, to: 200, by: 5).map { watcher.hasCallEnded([second], at: $0) }
+        #expect(!(before + between + after).contains(true))
     }
 
     @Test func doesNotTakeADictationForACall() {
