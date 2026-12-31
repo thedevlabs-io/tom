@@ -24,15 +24,18 @@ dictation, so use it to test without a microphone.
 
 `Sources/TomCore` has the logic that needs no Mac frameworks, and the unit tests cover it:
 
-- `PieceCutter.swift` cuts long speech at its quietest point. tinyasr's memory grows with the length of the audio it
-  gets: a 52 second clip peaked at 236 MB whole and at 123 MB in pieces.
-- `Transcript.swift` joins tinyasr's words into text.
+- `PieceCutter.swift` cuts long speech into pieces, between sentences if it can. tinyasr's memory grows with the length
+  of the audio it gets: a 52 second clip peaked at 218 MB whole and at 131 MB in pieces.
+- `Transcript.swift` joins the pieces into text.
 - `Tanglish.swift` writes Tamil in English letters. `KnownWords.swift` lists words with a fixed spelling, mostly
   English words that tinyasr writes in Tamil letters. `TamilSpelling.swift` spells the rest by sound.
 
 ## Things to know
 
 - tinyasr takes one language per recording, which is why each language has its own shortcut.
+- tinyasr sometimes finds no words in clear speech, mostly Tamil. `Recogniser.swift` then tries a simpler search.
+- The dictated text stays on the clipboard. Putting the old contents back lost text when a paste failed, and copying a
+  large picture took hundreds of megabytes.
 - The Tamil model also knows English. The English model does not know Tamil.
 - macOS ties permissions to the app's signature. Without `TOM_SIGN_IDENTITY`, every build loses them.
 - Since macOS 27.3, pressing ⌘V for the user needs System & App Protection Override. `CGPreflightPostEventAccess`

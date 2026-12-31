@@ -14,18 +14,19 @@ dictation ends.
 | | Memory |
 |---|---|
 | Waiting for a shortcut | 14 MB |
-| A 4 second dictation, at its peak | 88 MB more |
-| A 1 minute dictation, at its peak | 137 MB more |
+| A 4 second dictation, at its peak | 82 MB more |
+| A 1 minute dictation, at its peak | 131 MB more |
+| A 5 minute dictation, at its peak | 158 MB more |
 
-Measured on an M4 Pro with macOS 27.3.
+Measured on an M4 Pro with macOS 27.3. The dictations came from recordings, so the microphone's share is missing.
 
 ## Use it
 
 - Hold **⌃⇧Space** and speak English.
 - Hold **⌃⇧T** and speak Tanglish.
 
-The microphone in the menu bar turns red when Tom is listening. When you let go, the text goes to the clipboard, and
-you press ⌘V to paste it.
+The microphone in the menu bar turns red when Tom is listening. When you let go, the text replaces what is on the
+clipboard, and you press ⌘V to paste it.
 
 Tom can press ⌘V for you. Choose **Let Tom Paste for You…** in its menu, then allow Tom under System & App Protection
 Override. [Apple warns](https://support.apple.com/en-us/149699) that an app with this permission can control your Mac.
@@ -35,12 +36,14 @@ A dictation can be up to five minutes long. The text appears when you let go, no
 
 ## Accuracy
 
-English is the stronger of the two. tinyasr's authors report 7.8% wrong words on a standard English test.
+We joined recordings of real speakers from the [FLEURS](https://huggingface.co/datasets/google/fleurs) test into
+dictations of about 45 seconds. Tom got 6.8% of the English words wrong, and 22.6% of the Tamil words.
 
-Tanglish is an experiment. We had the Mac's Tamil voice say 195 common English words, each inside a Tamil sentence, and
-Tom wrote 103 of them correctly. Pure Tamil comes out better than mixed speech.
+Mixing the two is an experiment. We had the Mac's Tamil voice say 195 common English words, each inside a Tamil
+sentence, and Tom wrote 103 of them correctly.
 
-To correct a spelling, add it to `Sources/TomCore/KnownWords.swift`.
+Some words sound the same in both languages. Tom picks the one that is likelier at work, so கோடு becomes "code" and not
+"kodu". To change a spelling, edit `Sources/TomCore/KnownWords.swift`.
 
 ## Build it
 
