@@ -175,7 +175,7 @@ mod tests {
                 header.iter().find_map(|line| line.strip_prefix("range: bytes=")?.strip_suffix('-')?.parse().ok());
             tell.send(start).unwrap();
             let Answer { status, body, announced_length } = answer(start);
-            let length = announced_length.map(|length| format!("Content-Length: {length}\r\n")).unwrap_or_default();
+            let length = announced_length.map_or_default(|length| format!("Content-Length: {length}\r\n"));
             write!(connection, "HTTP/1.1 {status} X\r\n{length}Connection: close\r\n\r\n").unwrap();
             drop(connection.write_all(&body));
         });

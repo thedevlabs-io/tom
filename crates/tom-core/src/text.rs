@@ -20,7 +20,7 @@ pub(crate) fn with_small_letter(word: &str) -> String {
 
 fn changing_first_letter(word: &str, change: impl Fn(char) -> String) -> String {
     let mut letters = word.chars();
-    letters.next().map(|first| change(first) + letters.as_str()).unwrap_or_default()
+    letters.next().map_or_default(|first| change(first) + letters.as_str())
 }
 
 /// Single spaces between the words, and none around them.

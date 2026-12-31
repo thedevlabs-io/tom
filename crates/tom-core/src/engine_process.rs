@@ -1,0 +1,132 @@
+use std::io;
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread;
+use std::time::Duration;
+
+use crate::engine_pipe::{self, EngineAnswer, EngineStart};
+use crate::failure::Failure;
+use crate::resources;
+use crate::speech_model::SpeechModel;
+use crate::transcript::RecognisedWord;
+use crate::vocabulary::Vocabulary;
+
+/// A slow computer may need 20 s for a difficult piece. A model that takes longer hangs.
+const LONGEST_ANSWER: Duration = Duration::from_secs(60);
+/// The first time, the system prepares the model's code for the graphics processor.
+const LONGEST_PREPARATION: Duration = Duration::from_mins(5);
+
+/// The program that runs one of the bigger models. It ends when this process does.
+pub struct EngineProcess {
+    start: EngineStart,
+    connection: Connection,
+}
+
+impl EngineProcess {
+    /// Whether this copy of Tom can run the bigger models.
+    pub fn is_available() -> bool {
+        resources::engine().is_file()
+    }
+
+    /// Uses the model once, which takes a few seconds the first time: macOS prepares the code for the graphics processor and
+    /// remembers it. It also shows whether the model works on this computer.
+    pub fn prepare(model: &SpeechModel) -> Result<(), Failure> {
+        let start = EngineStart { warms_up: true, ..engine_start(model, &Vocabulary::default()) };
+        Connection::open(&start, LONGEST_PREPARATION).map(drop)
+    }
+
+    pub fn new(model: &SpeechModel, vocabulary: &Vocabulary) -> Result<Self, Failure> {
+        let start = engine_start(model, vocabulary);
+        Ok(Self { connection: Connection::open(&start, LONGEST_ANSWER)?, start })
+    }
+
+    pub fn words(&mut self, samples: &[f32]) -> Result<Vec<RecognisedWord>, Failure> {
+        self.connection.words(samples).or_else(|_| {
+            // It crashed, or was ended because the computer ran out of memory. A new one gets the same sound once more.
+            self.connection = Connection::open(&self.start, LONGEST_ANSWER)?;
+            self.connection.words(samples)
+        })
+    }
+}
+
+fn engine_start(model: &SpeechModel, vocabulary: &Vocabulary) -> EngineStart {
+    EngineStart {
+        model: model.file(),
+        voice_detector: resources::folder().join("silero-vad-v6.2-F32.gguf"),
+        language: model.language,
+        vocabulary: vocabulary.words().iter().map(|word| word.text.clone()).collect(),
+        warms_up: false,
+    }
+}
+
+struct Connection {
+    process: Child,
+    to_engine: ChildStdin,
+    answers: Receiver<EngineAnswer>,
+}
+
+impl Connection {
+    /// Tries it again if the engine crashes or hangs while it loads the model.
+    fn open(start: &EngineStart, limit: Duration) -> Result<Self, Failure> {
+        Self::attempt(start, limit).or_else(|_| Self::attempt(start, limit))?
+    }
+
+    /// The outer failure is worth another try. The inner one is what the engine itself says is wrong.
+    fn attempt(start: &EngineStart, limit: Duration) -> Result<Result<Self, Failure>, Failure> {
+        let mut connection = Self::start_engine()?;
+        engine_pipe::write(start, &mut connection.to_engine)?;
+        Ok(match connection.answer(limit)? {
+            EngineAnswer::Problem(problem) => Err(cannot_work(&problem)),
+            _ => Ok(connection),
+        })
+    }
+
+    fn start_engine() -> Result<Self, Failure> {
+        let mut process = Command::new(resources::engine())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let (Some(to_engine), Some(from_engine)) = (process.stdin.take(), process.stdout.take()) else {
+            return Err(Failure::new("The model has no connection to Tom."));
+        };
+        let (sender, answers) = mpsc::channel();
+        thread::spawn(move || pass_on_answers(from_engine, &sender));
+        Ok(Self { process, to_engine, answers })
+    }
+
+    fn words(&mut self, samples: &[f32]) -> Result<Vec<RecognisedWord>, Failure> {
+        engine_pipe::write_sound(samples, &mut self.to_engine)?;
+        match self.answer(LONGEST_ANSWER)? {
+            EngineAnswer::Words(words) => Ok(words),
+            EngineAnswer::Problem(problem) => Err(cannot_work(&problem)),
+            EngineAnswer::Ready => Err(Failure::new("The model gave an unexpected answer.")),
+        }
+    }
+
+    fn answer(&self, limit: Duration) -> Result<EngineAnswer, Failure> {
+        self.answers.recv_timeout(limit).map_err(|_| {
+            Failure::new("The model stopped unexpectedly. Your computer may not have enough free memory for it.")
+        })
+    }
+}
+
+impl Drop for Connection {
+    /// It may hang, so it isn't asked to end.
+    fn drop(&mut self) {
+        drop(self.process.kill());
+        drop(self.process.wait());
+    }
+}
+
+fn pass_on_answers(mut from_engine: ChildStdout, answers: &Sender<EngineAnswer>) {
+    while let Ok(Some(answer)) = engine_pipe::read(&mut io::BufReader::new(&mut from_engine)) {
+        if answers.send(answer).is_err() {
+            return;
+        }
+    }
+}
+
+fn cannot_work(problem: &str) -> Failure {
+    Failure(format!("The model can’t work: {problem}"))
+}

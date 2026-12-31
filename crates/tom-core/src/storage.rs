@@ -30,7 +30,7 @@ fn usual_folder() -> PathBuf {
 }
 
 fn home(variable: &str) -> PathBuf {
-    env::var_os(variable).map(PathBuf::from).unwrap_or_default()
+    env::var_os(variable).map_or_default(PathBuf::from)
 }
 
 pub(crate) fn create_folder(folder: &Path) -> Result<(), Failure> {

@@ -38,7 +38,7 @@ pub struct Settings {
     pub badge_shows_time: bool,
     pub badge_shows_stop_button: bool,
     pub sidebar_width: f32,
-    /// Whether Tom presses the keys to paste where the system asks for no permission. macOS has a list for that instead.
+    /// Whether Tom presses the keys to paste. Some systems ask for a permission as well.
     pub pastes: bool,
 }
 
@@ -80,7 +80,7 @@ impl Default for Settings {
             badge_shows_time: false,
             badge_shows_stop_button: false,
             sidebar_width: USUAL_SIDEBAR_WIDTH,
-            pastes: false,
+            pastes: true,
         }
     }
 }

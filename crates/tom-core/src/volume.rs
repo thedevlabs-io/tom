@@ -16,7 +16,7 @@ pub fn loudness(samples: &[f32]) -> f32 {
 pub fn raised(samples: &[f32]) -> Vec<f32> {
     let mut levels: Vec<f32> = samples.chunks(FRAME).map(loudness).collect();
     levels.sort_by(|first, second| second.total_cmp(first));
-    let level = levels.iter().take(LOUD_FRAMES).last().copied().unwrap_or(0.0);
+    let level = levels.iter().take(LOUD_FRAMES).next_back().copied().unwrap_or(0.0);
     if level <= 0.0 || level >= WANTED {
         return samples.to_vec();
     }
