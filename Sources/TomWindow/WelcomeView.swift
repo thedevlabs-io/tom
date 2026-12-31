@@ -4,7 +4,7 @@ import TomCore
 /// The first steps: get a language, allow the microphone, and try it.
 struct WelcomeView: View {
     @ObservedObject var options: OptionsModel
-    @ObservedObject var languages: LanguagesModel
+    @ObservedObject var models: ModelsModel
 
     var body: some View {
         ScrollView {
@@ -14,8 +14,8 @@ struct WelcomeView: View {
                 Text("It works in every app. What you say never leaves this Mac.")
                     .font(Theme.sans(15)).foregroundStyle(Theme.muted).padding(.top, 8).padding(.bottom, 30)
                 VStack(alignment: .leading, spacing: 0) {
-                    step("Choose your languages", isDone: languages.hasLanguage) {
-                        SettingGroup { ForEach(Language.allCases, id: \.self) { LanguageRow(model: languages, language: $0) } }
+                    step("Choose your languages", isDone: models.hasModel) {
+                        SettingGroup { ForEach(Language.allCases, id: \.self, content: row) }
                     }
                     step("Let Tom hear you", isDone: options.microphoneAccess == .granted) { microphone }
                 }
@@ -34,7 +34,14 @@ struct WelcomeView: View {
         .scrollIndicators(.never)
     }
 
-    private var isReady: Bool { languages.hasLanguage && options.microphoneAccess == .granted }
+    /// The first steps only offer the lightest model of each language. The page with all of them comes later.
+    @ViewBuilder private func row(_ language: Language) -> some View {
+        if let model = SpeechModel.of(language).first {
+            ModelRow(models: models, model: model, title: language.name, detail: language.summary)
+        }
+    }
+
+    private var isReady: Bool { models.hasModel && options.microphoneAccess == .granted }
 
     private var hint: String {
         let english = options.shortcut(for: .dictateEnglish)?.name ?? "", tanglish = options.shortcut(for: .dictateTanglish)?.name ?? ""

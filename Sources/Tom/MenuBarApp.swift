@@ -74,7 +74,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
 
     /// The key of a language that isn't downloaded stays free. People press the right ⌘ for other reasons too.
     private func usableShortcut(for action: ShortcutAction) -> Shortcut? {
-        if let language = action.language, !SpeechModel.of(language).isInstalled { return nil }
+        if let language = action.language, settings.usableModel(for: language) == nil { return nil }
         return settings.shortcut(for: action)
     }
 
@@ -247,8 +247,8 @@ final class MenuBarApp: NSObject, NSApplicationDelegate {
 
     /// Without the language, the window opens where the user can download it.
     private func hasModel(for language: Language) -> Bool {
-        if SpeechModel.of(language).isInstalled { return true }
-        openWindow(showing: .showSettings)
+        if settings.usableModel(for: language) != nil { return true }
+        openWindow(showing: .showModels)
         return false
     }
 

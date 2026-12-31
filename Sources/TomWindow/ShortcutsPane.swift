@@ -34,8 +34,8 @@ struct ShortcutsPane: View {
     }
 
     private func detail(of action: ShortcutAction) -> String {
-        if let language = action.language, !SpeechModel.of(language).isInstalled {
-            return "Download \(language.name) in the settings first."
+        if let language = action.language, Settings().usableModel(for: language) == nil {
+            return "Download a model for \(language.name) first."
         }
         return switch action {
         case .dictateEnglish: "Tom writes what you say in English."

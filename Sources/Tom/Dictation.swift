@@ -25,7 +25,7 @@ final class Dictation {
         self.language = language
         self.isBesideMeeting = isBesideMeeting
         microphone = Microphone(preferring: settings.microphone)
-        transcriber = Transcriber(language) { Helper.end(.problem($0.localizedDescription)) }
+        transcriber = Transcriber(language, model: settings.usableModel(for: language)) { Helper.end(.problem($0.localizedDescription)) }
     }
 
     static func run(_ language: Language, isBesideMeeting: Bool) {

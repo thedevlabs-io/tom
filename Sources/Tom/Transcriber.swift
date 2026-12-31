@@ -13,11 +13,12 @@ final class Transcriber {
     private var pieces: PieceRecogniser?
     private var words: [RecognisedWord] = []
 
-    init(_ language: Language, onFailure: @escaping (Error) -> Never) {
+    init(_ language: Language, model: SpeechModel?, onFailure: @escaping (Error) -> Never) {
         self.language = language
         self.onFailure = onFailure
         attempt { [self] in
-            let recogniser = try Recogniser(language, vocabulary: vocabulary)
+            guard let model else { throw Failure("Download a model for \(language.name) in Tom first.") }
+            let recogniser = try Recogniser(model, vocabulary: vocabulary)
             pieces = PieceRecogniser(hear: recogniser.words)
         }
     }

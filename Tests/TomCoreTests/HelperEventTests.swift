@@ -10,7 +10,7 @@ struct HelperEventTests {
         #expect(HelperEvent(line: event.line) == event)
     }
 
-    @Test(arguments: [WindowUpdate.dictationsChanged, .meetingsChanged, .comeToFront, .showSettings, .notice("Saved.")])
+    @Test(arguments: [WindowUpdate.dictationsChanged, .meetingsChanged, .comeToFront, .showModels, .notice("Saved.")])
     func survivesTheTripToTheWindow(update: WindowUpdate) {
         #expect(WindowUpdate(line: update.line) == update)
     }

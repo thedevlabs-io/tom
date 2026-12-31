@@ -20,9 +20,13 @@ case ("--window", _):
 case ("--permissions", _):
     Permissions.answer()
 case ("--file", let language?) where arguments.count == 3:
-    FileTranscription.run(URL(filePath: arguments[1]), language)
+    FileTranscription.run(URL(filePath: arguments[1]), language, model: nil)
+case ("--file", nil) where arguments.count == 3 && SpeechModel.with(id: arguments[2]) != nil:
+    let model = SpeechModel.with(id: arguments[2])!
+    FileTranscription.run(URL(filePath: arguments[1]), model.language, model: model)
 case ("--file", _):
-    FileHandle.standardError.write(Data("Usage: Tom --file recording.wav en|ta\n".utf8))
+    let models = SpeechModel.all.map(\.id).joined(separator: "|")
+    FileHandle.standardError.write(Data("Usage: Tom --file recording.wav en|ta|\(models)\n".utf8))
     exit(64)
 default:
     MenuBarApp.run()

@@ -64,6 +64,16 @@ public struct Settings {
         nonmutating set { defaults.set(newValue.rawValue, forKey: "accentColor") }
     }
 
+    /// The model that the user chose for the language. Without its file, another one that is there takes over.
+    public func usableModel(for language: Language) -> SpeechModel? {
+        let models = SpeechModel.of(language).filter(\.isInstalled)
+        return models.first { $0.id == defaults.string(forKey: key(for: language)) } ?? models.first
+    }
+
+    public func use(_ model: SpeechModel) {
+        defaults.set(model.id, forKey: key(for: model.language))
+    }
+
     public static let usualSidebarWidth = 212.0
 
     public var sidebarWidth: Double {
@@ -94,6 +104,7 @@ public struct Settings {
     }
 
     private func key(for action: ShortcutAction) -> String { "shortcut." + action.rawValue }
+    private func key(for language: Language) -> String { "model." + language.rawValue }
 }
 
 /// Whether the window is light or dark.

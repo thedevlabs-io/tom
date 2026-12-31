@@ -5,7 +5,7 @@ struct RootView: View {
     @ObservedObject var window: WindowModel
     @ObservedObject var meetings: MeetingsModel
     @ObservedObject var options: OptionsModel
-    @ObservedObject var languages: LanguagesModel
+    @ObservedObject var models: ModelsModel
 
     var body: some View {
         Group {
@@ -17,7 +17,7 @@ struct RootView: View {
                     page.frame(maxWidth: .infinity, maxHeight: .infinity).overlay(alignment: .bottom) { notice }
                 }
             } else {
-                WelcomeView(options: options, languages: languages)
+                WelcomeView(options: options, models: models)
             }
         }
         .animation(.snappy(duration: 0.25), value: window.notice)
@@ -26,8 +26,8 @@ struct RootView: View {
         .environment(\.accent, accent)
         .environmentObject(window.vocabulary)
         .ignoresSafeArea()
-        .dismissalConfirmationDialog("A language is still downloading", shouldPresent: languages.isBusy) {
-            Button("Stop and Close", role: .destructive) { languages.cancelAll() }
+        .dismissalConfirmationDialog("A model is still downloading", shouldPresent: models.isBusy) {
+            Button("Stop and Close", role: .destructive) { models.cancelAll() }
             Button("Keep Downloading", role: .cancel) {}
         } message: {
             Text("If you close Tom’s window now, the download stops.")
@@ -52,8 +52,9 @@ struct RootView: View {
         case .dictations: DictationsPane(model: window.dictations, options: options)
         case .meetings: MeetingsPane(model: meetings)
         case .vocabulary: VocabularyPane(model: window.vocabulary)
+        case .models: ModelsPane(models: models)
         case .shortcuts: ShortcutsPane(model: options)
-        case .settings: SettingsPane(model: options, languages: languages)
+        case .settings: SettingsPane(model: options)
         }
     }
 }

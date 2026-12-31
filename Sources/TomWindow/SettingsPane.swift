@@ -4,16 +4,13 @@ import TomCore
 
 struct SettingsPane: View {
     @ObservedObject var model: OptionsModel
-    @ObservedObject var languages: LanguagesModel
 
     var body: some View {
         Page {
             PageTitle(text: "Settings")
             Spacer()
         } content: {
-            Text("Languages").font(Theme.sans(13, .medium)).foregroundStyle(Theme.muted).padding(.bottom, 10)
-            SettingGroup { ForEach(Language.allCases, id: \.self) { LanguageRow(model: languages, language: $0) } }
-            SectionTitle(text: "Dictation")
+            Text("Dictation").font(Theme.sans(13, .medium)).foregroundStyle(Theme.muted).padding(.bottom, 10)
             SettingGroup {
                 SettingRow(title: "Microphone", detail: nil) { Dropdown(selection: $model.microphone, options: microphones) }
                 if model.microphoneAccess != .granted { microphoneAccess }

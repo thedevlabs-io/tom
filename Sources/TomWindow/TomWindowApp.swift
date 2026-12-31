@@ -13,7 +13,7 @@ struct TomWindowApp: App {
 
     var body: some Scene {
         Window("Tom", id: "main") {
-            RootView(window: window, meetings: window.meetings, options: window.options, languages: window.languages)
+            RootView(window: window, meetings: window.meetings, options: window.options, models: window.models)
                 .frame(minWidth: 780, minHeight: 540)
         }
         .windowStyle(.hiddenTitleBar)
@@ -36,9 +36,9 @@ final class WindowDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard WindowModel.shared.languages.isBusy else { return .terminateNow }
+        guard WindowModel.shared.models.isBusy else { return .terminateNow }
         let alert = NSAlert()
-        alert.messageText = "A language is still downloading"
+        alert.messageText = "A model is still downloading"
         alert.informativeText = "If you close Tom’s window now, the download stops."
         alert.addButton(withTitle: "Keep Downloading")
         alert.addButton(withTitle: "Stop and Close")

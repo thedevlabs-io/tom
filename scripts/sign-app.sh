@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+codesign --force --options runtime --identifier io.thedevlabs.tom.engine --sign "${TOM_SIGN_IDENTITY:--}" build/Tom.app/Contents/MacOS/TomEngine
 # The hardened runtime keeps other programs from putting their code into Tom and using its permissions.
 codesign --force --options runtime --entitlements Resources/Tom.entitlements --sign "${TOM_SIGN_IDENTITY:--}" build/Tom.app
 codesign --verify --strict build/Tom.app

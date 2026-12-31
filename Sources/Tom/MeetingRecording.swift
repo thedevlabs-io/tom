@@ -58,7 +58,8 @@ final class MeetingRecording: NSObject, NSApplicationDelegate {
         try store.save(meeting)
         store.markAsRecording(meeting.id)
         attempt { [self] in
-            let recogniser = try Recogniser(language, vocabulary: (try? VocabularyStore.standard.load()) ?? Vocabulary())
+            guard let model = Settings().usableModel(for: language) else { throw Failure("Download a model for \(language.name) in Tom first.") }
+            let recogniser = try Recogniser(model, vocabulary: (try? VocabularyStore.standard.load()) ?? Vocabulary())
             for speaker in Speaker.allCases { tracks[speaker] = MeetingTrack(speaker: speaker, hear: recogniser.words) }
         }
         recordSystemSound()

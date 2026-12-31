@@ -5,6 +5,7 @@ enum Pane: String, CaseIterable, Identifiable {
     case dictations = "Dictations"
     case meetings = "Meetings"
     case vocabulary = "Vocabulary"
+    case models = "Models"
     case shortcuts = "Shortcuts"
     case settings = "Settings"
 
@@ -15,6 +16,7 @@ enum Pane: String, CaseIterable, Identifiable {
         case .dictations: "waveform"
         case .meetings: "person.2"
         case .vocabulary: "character.book.closed"
+        case .models: "cpu"
         case .shortcuts: "command"
         case .settings: "slider.horizontal.3"
         }
@@ -24,7 +26,7 @@ enum Pane: String, CaseIterable, Identifiable {
 final class WindowModel: ObservableObject {
     static let shared = WindowModel(
         dictations: DictationsModel(), meetings: MeetingsModel(), vocabulary: VocabularyModel(), options: OptionsModel(),
-        languages: LanguagesModel()
+        models: ModelsModel()
     )
 
     @Published var pane = Pane.dictations
@@ -34,17 +36,17 @@ final class WindowModel: ObservableObject {
     let meetings: MeetingsModel
     let vocabulary: VocabularyModel
     let options: OptionsModel
-    let languages: LanguagesModel
+    let models: ModelsModel
 
     init(
         dictations: DictationsModel, meetings: MeetingsModel, vocabulary: VocabularyModel, options: OptionsModel,
-        languages: LanguagesModel
+        models: ModelsModel
     ) {
         self.dictations = dictations
         self.meetings = meetings
         self.vocabulary = vocabulary
         self.options = options
-        self.languages = languages
+        self.models = models
         vocabulary.onChange = { meetings.load() }
         signal(SIGPIPE, SIG_IGN)
         MenuBarLink.onUpdate { [weak self] update in
@@ -52,8 +54,8 @@ final class WindowModel: ObservableObject {
             case .dictationsChanged: dictations.load()
             case .meetingsChanged: meetings.load()
             case .comeToFront: NSApp.activate()
-            case .showSettings:
-                self?.pane = .settings
+            case .showModels:
+                self?.pane = .models
                 NSApp.activate()
             case .notice(let text): self?.show(text)
             }

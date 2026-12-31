@@ -1,5 +1,5 @@
-/// One word as tinyasr reports it, with times in seconds.
-public struct RecognisedWord: Decodable, Equatable, Sendable {
+/// One word as a model reports it, with times in seconds.
+public struct RecognisedWord: Codable, Equatable, Sendable {
     public var text: String
     public var start: Double
     public var end: Double

@@ -56,14 +56,17 @@ struct SectionTitle: View {
 
 struct Tag: View {
     let text: String
+    var isHighlighted = false
+    @Environment(\.accent) private var accent
 
     var body: some View {
         Text(text)
             .font(Theme.mono(11))
-            .foregroundStyle(Theme.muted)
+            .foregroundStyle(isHighlighted ? accent.text : Theme.muted)
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
-            .background(Theme.raised, in: .rect(cornerRadius: Corner.mark))
+            .background(isHighlighted ? accent.soft : Theme.raised, in: .rect(cornerRadius: Corner.mark))
+            .fixedSize()
     }
 }
 
@@ -220,6 +223,7 @@ struct ProblemLabel: View {
 /// A row in a settings card: a title, an explanation, and something to change it with.
 struct SettingRow<Control: View>: View {
     let title: String
+    var tag: String?
     var detail: String?
     var problem: String?
     @ViewBuilder let control: Control
@@ -227,7 +231,10 @@ struct SettingRow<Control: View>: View {
     var body: some View {
         HStack(alignment: .center, spacing: 20) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(Theme.sans(14, .medium)).foregroundStyle(Theme.text)
+                HStack(spacing: 8) {
+                    Text(title).font(Theme.sans(14, .medium)).foregroundStyle(Theme.text)
+                    if let tag { Tag(text: tag, isHighlighted: true) }
+                }
                 if let detail { Text(detail).font(Theme.sans(12.5)).foregroundStyle(Theme.muted).lineSpacing(2) }
                 if let problem { ProblemLabel(text: problem) }
             }

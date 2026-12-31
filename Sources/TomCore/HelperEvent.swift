@@ -76,14 +76,14 @@ public enum WindowUpdate: Equatable, Sendable {
     case dictationsChanged
     case meetingsChanged
     case comeToFront
-    /// Something is missing that the user can add there, such as a language.
-    case showSettings
+    /// The user wants to use a language without a model.
+    case showModels
     /// Something the user should read.
     case notice(String)
 
     private static let withoutDetails: [String: WindowUpdate] = [
         "dictations changed": .dictationsChanged, "meetings changed": .meetingsChanged, "come to front": .comeToFront,
-        "show settings": .showSettings,
+        "show models": .showModels,
     ]
     private static let noticePrefix = "notice: "
 

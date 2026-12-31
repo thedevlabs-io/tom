@@ -4,8 +4,8 @@ import TomCore
 
 /// Transcribes a recording the way a live dictation would, to test and measure without a microphone.
 enum FileTranscription {
-    static func run(_ file: URL, _ language: Language) {
-        let transcriber = Transcriber(language, onFailure: fail)
+    static func run(_ file: URL, _ language: Language, model: SpeechModel?) {
+        let transcriber = Transcriber(language, model: model ?? Settings().usableModel(for: language), onFailure: fail)
         do { try readSound(in: file, into: transcriber) } catch { fail(error) }
         transcriber.finish { text in
             print(text)
