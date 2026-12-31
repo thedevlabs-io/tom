@@ -13,7 +13,7 @@ final class BadgePanel {
         view = NSView(frame: frame)
         view.wantsLayer = true
         view.layer?.backgroundColor = NSColor(red: 0.055, green: 0.055, blue: 0.063, alpha: 0.97).cgColor
-        view.layer?.cornerRadius = 10
+        view.layer?.cornerRadius = Corner.control
         view.layer?.borderWidth = 1
         view.layer?.borderColor = NSColor(white: 1, alpha: 0.16).cgColor
         panel.contentView = view

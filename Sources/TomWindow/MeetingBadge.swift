@@ -4,11 +4,11 @@ import TomCore
 /// Floats on the screen for as long as a meeting is recorded: a blinking dot and the voices. The time and a stop button
 /// are there if the user wants them.
 public final class MeetingBadge: NSObject {
-    private static let width = 112.0
-    private static let endOfVoice = 94.0
+    private static let width = 73.0
+    private static let endOfVoice = 63.0
 
     private let panel = BadgePanel(width: width)
-    private lazy var voice = VoiceBars(count: 7, startingAt: 44, interval: 0.2, in: panel.view)
+    private lazy var voice = VoiceBars(count: 7, startingAt: 24, interval: 0.2, in: panel.view)
     private let dot = CALayer()
     private let time = NSTextField(labelWithString: "0:00")
     private let button = StopButton()
@@ -23,10 +23,10 @@ public final class MeetingBadge: NSObject {
         self.onStop = onStop
         position = settings.badgePosition
         super.init()
-        dot.frame = CGRect(x: 17, y: 15.5, width: 9, height: 9)
-        dot.cornerRadius = 4.5
+        dot.frame = CGRect(x: 10, y: 9, width: 6, height: 6)
+        dot.cornerRadius = 3
         panel.view.layer?.addSublayer(dot)
-        time.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
+        time.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
         time.textColor = .white
         panel.view.addSubview(time)
         button.target = self
@@ -88,10 +88,10 @@ public final class MeetingBadge: NSObject {
     /// Puts the visible parts beside the voices, and makes the badge wide enough for them.
     private func arrange() {
         time.sizeToFit()
-        time.setFrameOrigin(NSPoint(x: Self.endOfVoice + 12, y: 12))
+        time.setFrameOrigin(NSPoint(x: Self.endOfVoice + 7, y: (BadgePosition.height - time.frame.height) / 2))
         let end = time.isHidden ? Self.endOfVoice : time.frame.maxX
-        button.frame = NSRect(x: end + 12, y: 6, width: 28, height: 28)
-        panel.width = button.isHidden ? end + 18 : button.frame.maxX + 6
+        button.frame = NSRect(x: end + 7, y: 3, width: 18, height: 18)
+        panel.width = button.isHidden ? end + 10 : button.frame.maxX + 3
     }
 
     @objc private func stop() { onStop() }
@@ -109,11 +109,11 @@ private final class StopButton: NSButton {
         isBordered = false
         title = ""
         image = NSImage(systemSymbolName: "stop.fill", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 11, weight: .bold))
+            .withSymbolConfiguration(.init(pointSize: 8, weight: .bold))
         contentTintColor = .white
         wantsLayer = true
         layer?.backgroundColor = NSColor(white: 1, alpha: 0.14).cgColor
-        layer?.cornerRadius = Corner.control
+        layer?.cornerRadius = Corner.mark
         toolTip = "Stop recording and save the meeting"
         setAccessibilityLabel("Stop recording")
     }

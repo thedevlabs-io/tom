@@ -15,7 +15,7 @@ struct BadgePositionTests {
     }
 
     @Test func isAtTheTopRightCorner() {
-        #expect(BadgePosition.topRight.origin(width: 200, in: area, row: 0) == CGPoint(x: 2784, y: 644))
+        #expect(BadgePosition.topRight.origin(width: 200, in: area, row: 0) == CGPoint(x: 2788, y: 664))
     }
 
     @Test(arguments: BadgePosition.allCases)

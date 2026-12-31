@@ -2,10 +2,10 @@ import TomCore
 
 /// Floats on the screen during a dictation. The voice becomes text when it ends.
 public final class DictationBadge {
-    private static let width = 116.0
+    private static let width = 73.0
 
     private let panel = BadgePanel(width: width)
-    private lazy var voice = VoiceBars(count: 9, startingAt: 26, interval: 0.08, in: panel.view)
+    private lazy var voice = VoiceBars(count: 9, startingAt: 11, interval: 0.08, in: panel.view)
 
     public init() {}
 

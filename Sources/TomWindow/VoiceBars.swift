@@ -3,21 +3,23 @@ import TomCore
 
 /// The voice from Tom's logo, moving with the sound.
 final class VoiceBars {
-    private static let spacing = 8.0
+    private static let thickness = 3.0
+    private static let spacing = 6.0
+    private static let highest = 14.0
 
     private let bars: [CALayer]
     private var levels: [Double]
     private var loudest = 0.0
     private var timer: Timer?
 
-    /// `interval` is the time between two movements, in seconds.
+    /// `x` is the left end, and `interval` the time between two movements, in seconds.
     init(count: Int, startingAt x: Double, interval: Double, in view: NSView) {
         levels = [Double](repeating: 0, count: count)
         bars = (0..<count).map { index in
             let bar = CALayer()
-            bar.bounds = CGRect(x: 0, y: 0, width: 4, height: 4)
-            bar.position = CGPoint(x: x + Double(index) * Self.spacing, y: view.bounds.midY)
-            bar.cornerRadius = 2
+            bar.bounds = CGRect(x: 0, y: 0, width: Self.thickness, height: Self.thickness)
+            bar.position = CGPoint(x: x + Self.thickness / 2 + Double(index) * Self.spacing, y: view.bounds.midY)
+            bar.cornerRadius = Self.thickness / 2
             view.layer?.addSublayer(bar)
             return bar
         }
@@ -42,11 +44,11 @@ final class VoiceBars {
     /// The voice becomes two lines of text in the middle of the badge, as in the logo.
     func becomeText(inWidth width: Double) {
         stop()
-        let lines = [(y: 24.0, width: 52.0), (y: 16.0, width: 34.0)], left = (width - 52) / 2
+        let lines = [(y: 15.0, width: 34.0), (y: 9.0, width: 22.0)], left = (width - 34) / 2
         for (index, bar) in bars.enumerated() {
             guard index < lines.count else { bar.opacity = 0; continue }
             bar.backgroundColor = NSColor(red: 0.957, green: 0.953, blue: 0.945, alpha: 1).cgColor
-            bar.bounds.size = CGSize(width: lines[index].width, height: 4)
+            bar.bounds.size = CGSize(width: lines[index].width, height: Self.thickness)
             bar.position = CGPoint(x: left + lines[index].width / 2, y: lines[index].y)
         }
     }
@@ -57,7 +59,7 @@ final class VoiceBars {
         levels.append(loudest)
         loudest = 0
         withoutAnimation {
-            for (bar, level) in zip(bars, levels) { bar.bounds.size.height = 4 + 18 * level }
+            for (bar, level) in zip(bars, levels) { bar.bounds.size.height = Self.thickness + (Self.highest - Self.thickness) * level }
         }
     }
 }

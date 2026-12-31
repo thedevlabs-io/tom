@@ -4,9 +4,9 @@ import CoreGraphics
 public enum BadgePosition: String, CaseIterable, Sendable {
     case topLeft, top, topRight, bottomLeft, bottom, bottomRight
 
-    public static let height = 40.0
-    private static let margin = 16.0
-    private static let gap = 8.0
+    public static let height = 24.0
+    private static let margin = 12.0
+    private static let gap = 6.0
 
     public var name: String {
         switch self {
