@@ -5,7 +5,7 @@ All notable changes to Tom are documented here. This project follows
 
 ## [Unreleased]
 
-## [0.6.0] - 2026-12-31
+## [0.6.0] - 2027-01-01
 
 The first public version.
 

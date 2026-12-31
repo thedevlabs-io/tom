@@ -101,7 +101,7 @@ that memory back when they end.
 | A dictation of 4 seconds, at its peak | 82 to 94 MB more |
 | A dictation of 1 minute, at its peak | 122 to 135 MB more |
 | A meeting | 140 to 187 MB more |
-| The open window | about 30 MB more |
+| The open window | 30 to 45 MB more |
 
 These are the figures with TinyASR. A bigger model runs in one more process, for as long as you speak or the meeting lasts,
 and needs what the table above says.
