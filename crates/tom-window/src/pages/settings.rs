@@ -34,7 +34,10 @@ pub fn show(ui: &mut Ui, app: &mut App) {
             section_title(ui, "General");
             setting_group(ui, |rows| show_general(rows, options));
             section_title(ui, "Experiments");
-            setting_group(ui, |rows| super::agents::show_switch(rows, agents, options));
+            setting_group(ui, |rows| {
+                super::agents::show_switch(rows, agents, options);
+                super::agents::show_transcription_switch(rows, options);
+            });
             ui.add_space(20.0);
             ui.vertical_centered(|ui| {
                 let text = format!("Everything stays on this {COMPUTER}");

@@ -2,11 +2,10 @@ use crate::failure::Failure;
 use crate::meeting::{MeetingLine, Speaker};
 use crate::piece_cutter::seconds;
 use crate::piece_recogniser::{Hear, PieceRecogniser};
-use crate::transcript::{RecognisedWord, text_of};
+use crate::transcript::{RecognisedWord, sentences, text_of};
 
 /// Sound stops arriving while nothing plays or a device changes.
 const LONGEST_DELAY: f64 = 1.0;
-const LONGEST_PAUSE_IN_SENTENCE: f64 = 1.5;
 /// Between the starts of two sentences.
 const SHORTEST_STEP: f64 = 0.01;
 
@@ -50,10 +49,8 @@ impl MeetingTrack {
     }
 
     fn sentences(&mut self, words: &[RecognisedWord]) -> Vec<MeetingLine> {
-        let sentences =
-            words.chunk_by(|word, next| !word.ends_sentence() && next.start - word.end < LONGEST_PAUSE_IN_SENTENCE);
         let mut lines = Vec::new();
-        for sentence in sentences {
+        for sentence in sentences(words) {
             // An earlier start must not put a sentence before the ones that are already written, or at the same time: what the
             // user corrects is found again by its start.
             let earliest = self.last_start.map_or(0.0, |last| last + SHORTEST_STEP);

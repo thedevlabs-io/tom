@@ -136,6 +136,44 @@ Parakeet Unified. Cohere Transcribe 2 was only tried on 25 of them.
 Parakeet v3 knows 25 languages and can take a short answer for another one: it wrote 2 of 100 short English sentences in
 Russian letters.
 
+## Write down a video
+
+Tom also writes down videos and other recordings, and says when each sentence and each word begins and ends. This runs on your
+computer too, and needs no other program. On an M4 Pro, a video of 12 minutes in Tanglish took 21 seconds and 300 MB of memory.
+
+Your coding agent can ask for it. Turn on **Let coding agents transcribe** under **Settings**, copy the prompt on the page
+**Agents** and give it to Claude Code, Codex or any other agent that knows [MCP](https://modelcontextprotocol.io). Then ask, for
+example: "Transcribe this video with Tom, it is in Tanglish." The agent decides whether it needs the times, can save those of
+every word in a file, and can choose one of the models that you have downloaded.
+
+You can also run it yourself. On a Mac, `tom` is `/Applications/Tom.app/Contents/MacOS/Tom`:
+
+```bash
+tom --transcribe talk.mp4 ta            # the text. en is for English, ta for Tanglish
+tom --transcribe talk.mp4 ta --times    # with the start and end of every sentence, in seconds
+tom --transcribe talk.mp4 ta --json     # with the start and end of every word
+```
+
+Instead of the language, you can name a model: `tinyasr-en`, `cohere-2-nano`, `cohere-2`, `parakeet-unified`, `parakeet-3`,
+`whisper-turbo` or `tinyasr-ta`. Without one, Tom takes the model with the most exact times, or for the text alone the one with
+the fewest mistakes. This is how far off the start of a word usually was in our test:
+
+| Model | Usual error |
+|---|---|
+| Cohere Transcribe 2, and 2 Nano | 0.03 s |
+| TinyASR, in English and Tanglish | 0.06 s |
+| Parakeet v3 | 0.06 s |
+| Whisper Large v3 Turbo | 0.14 s |
+| Parakeet Unified | 0.27 s, always too late |
+
+That is good enough for captions and for finding a moment. To cut a video on the exact picture, look at the sound as well. We
+compared 2,900 words in Tanglish and Tamil and 1,400 in English with the times of a
+[forced alignment](https://docs.pytorch.org/audio/stable/generated/torchaudio.pipelines.MMS_FA.html), which is given the right text
+and only looks for its place. 19 of 20 words in Tanglish began within 0.2 seconds of it.
+
+Tom reads most MP4, MOV, MKV, M4A, MP3, WAV, AIFF, CAF, FLAC and OGG files. It can't read Opus, which most WebM files have, or AAC
+with more than two channels. If it can't read a file, it says so. Turn that into a WAV file first.
+
 ## Let coding agents talk to you
 
 This is an experiment, and off until you want it. Under **Settings**, download the voice, which is 65 MB. Then copy the prompt on
@@ -154,7 +192,7 @@ start a dictation. You can read later what you missed.
 
 The voice is [Phonon 31M](https://huggingface.co/gradium/phonon-31m-en) by Gradium. It runs on your computer, and its memory is
 free again before you hear it. To get rid of everything, turn the experiment off, click the bin beside it, and tell your agents to
-remove the MCP server called tom.
+remove the MCP server called tom. They also need it to transcribe.
 
 ## The window
 

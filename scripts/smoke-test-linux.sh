@@ -60,6 +60,9 @@ understands() {
   says_the_sentence <<< "$text"
 }
 understands tom --file build/test/speech.wav tinyasr-en
+times=$(inside tom --transcribe build/test/speech.wav en --times)
+echo "With times: $times"
+grep -qE '^\[[0-9.]+-(9|10|11)\.[0-9]+\] .*your country' <<< "$times"
 # Alpine Linux has another C library, which these don't work with.
 if [ "$distribution" != alpine-latest ]; then
   understands tom --file build/test/speech.wav cohere-2-nano

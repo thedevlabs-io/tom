@@ -35,6 +35,8 @@ The same program runs in several ways, each in its own process. `crates/tom/src/
 - **`--speak <id>`:** one message of an agent (`speech.rs`). `--say <text>` says any text while agents may speak, to hear how the
   voice reads it.
 - **`--voice`:** turns a text into sound for the one that speaks (`voice.rs`), and has ended before the sound begins.
+- **`--transcribe <file> en|ta|<model>`:** writes down a video or another recording (`media_transcription.rs`). `--times` adds the
+  times of the sentences, and `--json` those of the words. `--mcp` starts it for an agent, with a line for every percent.
 
 Dictations and meetings show a small badge (`badge.rs`). It must never take the focus, or the text is pasted into nothing. The
 window changes the settings in its own process, and tells the waiting app about it. That passes the news on to a meeting.
@@ -68,8 +70,28 @@ Four habits of these models need care in `engine.rs`:
 - Whisper only says when a sentence starts and ends. `word_times.rs` works out the times of its words, which
   `piece_recogniser.rs` needs to join two pieces.
 
-`tom --file recording.wav en|ta` transcribes a 16 kHz mono recording and prints the text. It runs the same code as a live
-dictation, so use it to test without a microphone. With the id of a model, such as `cohere-2-nano`, it uses that one.
+`tom --file recording.wav en|ta` prints the text of a recording. It runs the same code as a live dictation, so use it to test
+without a microphone. With the id of a model, such as `cohere-2-nano`, it uses that one.
+
+`--transcribe` is for long recordings, and its times have to be right:
+
+- `section_cutter.rs` cuts the recording into sections of about a minute, and four of them are written at once, with one copy of
+  the model. The bigger models take one at a time, because each run uses the whole graphics processor. Only one recording is
+  written down at a time on a computer, whoever asks.
+- `media_file.rs` reads the sound with [Symphonia](https://github.com/pdeljanov/Symphonia), and `resampler.rs` turns it into 16 kHz.
+  Symphonia doesn't know about cuts in a video, or the silence that most encoders put before the sound, 44 ms on an iPhone. Players
+  leave both out. So `video_index.rs` reads them from the index of the file, and `media_timeline.rs` puts the sound where a player
+  has it. It also fills gaps and leaves out overlaps, which clips have that were joined without encoding them again. But it only
+  believes a time that the next three seconds agree with: many recorders note down a clock that jitters, and following every time
+  cut words out of their sound.
+- `video_index.rs` also hides the pictures from Symphonia, which would read every byte of them, and tells it how long a download
+  that stopped early should have been. Otherwise, it wouldn't read such a file at all.
+- When more than about a second is damaged or cut off, the answer has to say so. `next_part` in `media_file.rs` then fails, but only
+  after everything that could be read.
+- TinyASR assumes that it writes every word 0.32 s after hearing it. In Tamil that is too much, and the words came 0.2 s too early.
+  `tiny_asr.rs` sets the right number, only for `--transcribe`. Dictations and meetings don't show times that exact.
+- `time_error` in `speech_model.rs` is how far off a model usually is, and decides which one Tom takes when nobody chose. Measure it
+  for a new model.
 
 Agents don't need the waiting app, and it doesn't know about them. Their processes read the settings again for every message, and
 leave a list of messages for the window, which looks for a new one every second. Everybody waits for a lock before speaking.
@@ -82,8 +104,9 @@ the whole program, which would then not start on older processors. So there, it 
 
 In `tom-core`:
 
-- `agent_talk.rs` holds what agents are told, and refuses what nobody wants to listen to. Agents read those texts in every
-  conversation, so keep them short. `agent_server.rs` speaks their protocol, in its versions with and without a handshake.
+- `agent_talk.rs` holds what agents are told, and refuses what nobody wants to listen to. `agent_transcription.rs` does the same for
+  recordings. Agents read those texts in every conversation, so keep them short. `agent_server.rs` speaks their protocol, in its
+  versions with and without a handshake.
 - `piece_recogniser.rs` hears long speech in pieces, and `piece_cutter.rs` cuts them, between sentences if it can. TinyASR's
   memory grows with the length of the audio it gets: a clip of 52 seconds peaked at 218 MB whole and at 131 MB in pieces.
 - `meeting_track.rs` gives the sentences of one side their times. Sound can arrive late, but never too early.

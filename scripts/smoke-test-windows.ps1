@@ -52,6 +52,10 @@ foreach ($model in "tinyasr-en", "cohere-2-nano") {
     if ($text -notmatch $sentence) { throw "That isn't what the recording says." }
 }
 
+$times = & $tom --transcribe build/test/speech.wav en --times | Out-String
+"With times: $times"
+if ($times -notmatch "\[[0-9.]+-(9|10|11)\.[0-9]+\] .*your country") { throw "The times aren't right." }
+
 $app = Start-Process $tom -PassThru
 Wait-Until "Tom's window" { Get-Process Tom | Where-Object MainWindowTitle -eq "Tom" }
 Start-Sleep 2

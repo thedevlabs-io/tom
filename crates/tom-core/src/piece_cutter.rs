@@ -46,7 +46,7 @@ fn last_gap_between_sentences(words: &[RecognisedWord]) -> Option<Range<usize>> 
         .rfind(|gap| gap.end >= gap.start + PAUSE)
 }
 
-fn quietest_moment(piece: &[f32], range: Range<usize>) -> usize {
+pub(crate) fn quietest_moment(piece: &[f32], range: Range<usize>) -> usize {
     let quietest = (range.start..=range.end - PAUSE)
         .step_by(STEP)
         .min_by(|&first, &second| loudness(piece, first).total_cmp(&loudness(piece, second)));

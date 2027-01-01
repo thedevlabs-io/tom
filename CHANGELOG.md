@@ -5,6 +5,12 @@ All notable changes to Tom are documented here. This project follows
 
 ## [Unreleased]
 
+### Added
+
+- **Tom writes down videos and other recordings,** and says when each sentence and each word
+  begins and ends. Let your coding agent ask for it, with a new switch under Settings, or run
+  `tom --transcribe`. The agent chooses a model and whether it needs the times.
+
 ## [0.7.0] - 2027-01-01
 
 Tom now also runs on Windows and Linux.
