@@ -1,5 +1,5 @@
 use std::fs::{self, File};
-use std::io::{self, ErrorKind, Read, Write};
+use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -56,13 +56,14 @@ impl FileDownload {
 }
 
 fn download(wanted: &Wanted, is_stopped: &AtomicBool, on_progress: &impl Fn(f32)) -> Result<(), Failure> {
-    let mut file = File::options().append(true).create(true).open(&wanted.part).map_err(readable)?;
-    let received = file.metadata()?.len();
+    // Windows wouldn't let Tom empty a file that is only open for adding to it.
+    let mut file = File::options().write(true).create(true).truncate(false).open(&wanted.part).map_err(readable)?;
+    let received = file.seek(SeekFrom::End(0))?;
     if received >= wanted.size {
         return Ok(());
     }
-    let (mut sound, received) = open(wanted, received, &file)?;
-    let received = copy(&mut sound, &mut file, received, is_stopped, |received| {
+    let (mut rest, received) = open(wanted, received, &mut file)?;
+    let received = copy(&mut rest, &mut file, received, is_stopped, |received| {
         on_progress((received as f64 / wanted.size as f64).min(1.0) as f32);
     })?;
     if received == wanted.size {
@@ -73,7 +74,7 @@ fn download(wanted: &Wanted, is_stopped: &AtomicBool, on_progress: &impl Fn(f32)
 }
 
 /// Asks for the rest of the file. Returns it with the place where it starts.
-fn open(wanted: &Wanted, received: u64, file: &File) -> Result<(impl Read + use<>, u64), Failure> {
+fn open(wanted: &Wanted, received: u64, file: &mut File) -> Result<(impl Read + use<>, u64), Failure> {
     let mut request = agent().get(&wanted.source);
     if received > 0 {
         request = request.header("Range", format!("bytes={received}-"));
@@ -86,6 +87,7 @@ fn open(wanted: &Wanted, received: u64, file: &File) -> Result<(impl Read + use<
         // place of what is there.
         200 if length == Some(wanted.size) || length.is_none() && received == 0 => {
             file.set_len(0)?;
+            file.rewind()?;
             0
         }
         _ => return Err(Failure::new("The server didn’t send the file. Please try again later.")),
