@@ -33,9 +33,11 @@ const LONGEST_SILENCE: Duration = Duration::from_mins(10);
 const MOST_WAITING_SAMPLES: usize = 2 * 60 * SAMPLE_RATE;
 
 enum Event {
-    You(SoundEvent),
+    /// What the microphone reports, and how long after the start. Starting a microphone again can keep this thread busy for
+    /// seconds, so the time has to come with the sound.
+    You(Duration, SoundEvent),
     /// From the recording of the others with this number. An older one has nothing to say any more.
-    Others(u32, SoundEvent),
+    Others(u32, Duration, SoundEvent),
     Check,
     /// The model has done a piece of its work.
     PieceHeard,
@@ -100,7 +102,7 @@ impl MeetingRecording {
         let settings = Settings::load();
         let start = ContinuousInstant::now();
         let title = call_activity::call_app_name().map_or_else(|| "Meeting".to_owned(), |app| format!("{app} call"));
-        let microphone = start_microphone(&settings, mailbox)?;
+        let microphone = start_microphone(&settings, mailbox, start)?;
         let store = MeetingStore::standard();
         let meeting = Meeting::new(title, Moment::now(), language);
         store.save(&meeting)?;
@@ -138,12 +140,12 @@ impl MeetingRecording {
 
     fn handle(&mut self, event: Event) {
         match event {
-            Event::You(SoundEvent::Sound(sound)) => {
+            Event::You(time, SoundEvent::Sound(sound)) => {
                 self.has_heard_microphone = true;
-                self.add(&sound, Speaker::You);
+                self.add(&sound, Speaker::You, time);
             }
-            Event::You(SoundEvent::Interrupted | SoundEvent::Failed(_)) => self.microphone = None,
-            Event::Others(number, event) if number == self.system_sound_number => self.handle_others(event),
+            Event::You(_, SoundEvent::Interrupted | SoundEvent::Failed(_)) => self.microphone = None,
+            Event::Others(number, time, event) if number == self.system_sound_number => self.handle_others(event, time),
             Event::Check if !self.is_finishing => self.check(),
             // A slow model may take long, and the next meeting has a badge of its own.
             Event::Check => self.badge = None,
@@ -161,14 +163,14 @@ impl MeetingRecording {
         }
     }
 
-    fn handle_others(&mut self, event: SoundEvent) {
+    fn handle_others(&mut self, event: SoundEvent, time: Duration) {
         match event {
             SoundEvent::Sound(sound) => {
                 self.has_heard_others |= sound.iter().any(|&sample| sample != 0.0);
                 if std::mem::replace(&mut self.has_warned_about_others, false) {
                     helper::report(&HelperEvent::Warning("Tom hears the others again.".to_owned()));
                 }
-                self.add(&sound, Speaker::Others);
+                self.add(&sound, Speaker::Others, time);
             }
             SoundEvent::Interrupted => self.record_system_sound(),
             SoundEvent::Failed(reason) => {
@@ -182,11 +184,12 @@ impl MeetingRecording {
         }
     }
 
-    fn add(&self, sound: &[f32], speaker: Speaker) {
+    /// `end` is when the sound arrived, so it began a little earlier.
+    fn add(&self, sound: &[f32], speaker: Speaker, end: Duration) {
         if let Some(badge) = &self.badge {
             badge.hear(sound);
         }
-        let time = self.start.elapsed().as_secs_f64() - seconds(sound.len());
+        let time = end.as_secs_f64() - seconds(sound.len());
         self.notes.waiting_samples.fetch_add(sound.len(), Ordering::Relaxed);
         self.notes.send(Work::Hear(speaker, WaitingSound::new(sound), time));
     }
@@ -244,7 +247,7 @@ impl MeetingRecording {
     }
 
     fn restart_microphone(&mut self) {
-        self.microphone = start_microphone(&self.settings, &self.mailbox).ok();
+        self.microphone = start_microphone(&self.settings, &self.mailbox, self.start).ok();
         if let Some(microphone) = &self.microphone {
             self.has_warned_about_microphone = false;
             helper::report(&HelperEvent::Warning(format!("Tom now hears you through “{}”.", microphone.name)));
@@ -269,15 +272,21 @@ impl MeetingRecording {
             return;
         }
         self.system_sound_number += 1;
-        let (number, mailbox) = (self.system_sound_number, self.mailbox.clone());
+        let (number, mailbox, start) = (self.system_sound_number, self.mailbox.clone(), self.start);
         self.system_sound = None;
-        self.system_sound = Some(SystemSound::start(move |event| mailbox.send(Event::Others(number, event))));
+        let report = move |event| mailbox.send(Event::Others(number, start.elapsed(), event));
+        self.system_sound = Some(SystemSound::start(report));
     }
 }
 
-fn start_microphone(settings: &Settings, mailbox: &Mailbox<Event>) -> Result<Microphone, Failure> {
+fn start_microphone(
+    settings: &Settings,
+    mailbox: &Mailbox<Event>,
+    start: ContinuousInstant,
+) -> Result<Microphone, Failure> {
     let mailbox = mailbox.clone();
-    Microphone::start(settings.microphone.as_deref(), move |event| mailbox.send(Event::You(event)))
+    let report = move |event| mailbox.send(Event::You(start.elapsed(), event));
+    Microphone::start(settings.microphone.as_deref(), report)
 }
 
 enum Work {
