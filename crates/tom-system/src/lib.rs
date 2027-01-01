@@ -26,7 +26,7 @@ pub use system::earlier_settings::earlier_settings;
 pub use system::keyboard_libraries;
 #[cfg(target_os = "macos")]
 pub use system::system_sound;
-pub use system::{call_activity, clipboard, microphone};
+pub use system::{call_activity, clipboard, microphone, speakers};
 
 pub mod shortcuts {
     use std::collections::HashMap;

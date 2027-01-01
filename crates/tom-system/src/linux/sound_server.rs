@@ -2,30 +2,33 @@
 
 use std::ffi::CString;
 use std::fs;
-use std::io::{self, BufReader, IoSlice, Read, Write};
+use std::io::{self, BufRead, BufReader, ErrorKind, IoSlice, Read, Write};
 use std::mem::MaybeUninit;
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
 use pulseaudio::protocol::{
-    self, AuthParams, AuthReply, ChannelMap, Command, CommandReply, CreateRecordStreamReply, Prop, Props,
-    ProtocolError, RecordStreamParams, SampleFormat, SampleSpec, SetClientNameReply, stream::BufferAttr,
-    stream::StreamFlags,
+    self, AuthParams, AuthReply, ChannelMap, Command, CommandReply, CreatePlaybackStreamReply, CreateRecordStreamReply,
+    PlaybackStreamParams, Prop, Props, ProtocolError, RecordStreamParams, SampleFormat, SampleSpec, SetClientNameReply,
+    stream::BufferAttr, stream::StreamFlags,
 };
 use rustix::net::{self, SendAncillaryBuffer, SendAncillaryMessage, SendFlags, UCred};
 use rustix::process;
 use tom_core::Failure;
 use tom_core::piece_cutter::SAMPLE_RATE;
 
-use crate::sound::SoundEvent;
+use crate::sound::{SoundEvent, TIME_BETWEEN_LOOKS, no_speakers, sixteen_bits};
 
 const BYTES_PER_SAMPLE: usize = size_of::<f32>();
 /// 50 milliseconds.
 const BYTES_AT_ONCE: u32 = (SAMPLE_RATE / 20 * BYTES_PER_SAMPLE) as u32;
+/// Sound goes to the server in pieces of this many bytes.
+const PIECE: usize = 1 << 16;
 /// Programs that show their user need no cookie, but PipeWire insists on one of the right length.
 const COOKIE_LENGTH: usize = 256;
 /// One that doesn't answer must not keep Tom from stopping.
@@ -41,8 +44,9 @@ pub struct Connection {
 
 impl Connection {
     pub fn open() -> Result<Self, Failure> {
-        let missing = || Failure::new("Tom can’t find PulseAudio or PipeWire, which it needs to hear you.");
-        let path = pulseaudio::socket_path_from_env().ok_or_else(missing)?;
+        let missing = || Failure::new("Tom can’t find PulseAudio or PipeWire, which it needs for sound.");
+        // Codex starts Tom without the variables that lead there.
+        let path = pulseaudio::socket_path_from_env().unwrap_or_else(usual_socket);
         let socket = UnixStream::connect(path).map_err(|_| missing())?;
         socket.set_read_timeout(Some(LONGEST_ANSWER))?;
         socket.set_write_timeout(Some(LONGEST_ANSWER))?;
@@ -108,6 +112,55 @@ impl Connection {
         Ok(Recording { socket, is_stopped })
     }
 
+    /// Returns when the sound server has played everything, or as soon as `must_stop` says so.
+    pub fn play(mut self, samples: &[f32], sample_rate: u32, must_stop: impl Fn() -> bool) -> Result<(), Failure> {
+        let sound: Vec<u8> = samples.iter().flat_map(|&sample| sixteen_bits(sample)).collect();
+        // There is room for the whole sound at the server, so nobody has to bring more of it in time.
+        let whole = BufferAttr { max_length: u32::MAX, target_length: sound.len() as u32, ..BufferAttr::default() };
+        let stream = self.ask::<CreatePlaybackStreamReply>(&Command::CreatePlaybackStream(PlaybackStreamParams {
+            sample_spec: SampleSpec { format: SampleFormat::S16Le, channels: 1, sample_rate },
+            channel_map: ChannelMap::mono(),
+            buffer_attr: whole,
+            ..PlaybackStreamParams::default()
+        }));
+        let channel = stream.map_err(|_| no_speakers())?.channel;
+        for piece in sound.chunks(PIECE) {
+            protocol::write_memblock(self.socket.get_mut(), channel, piece, 0).map_err(failure)?;
+        }
+        // The server answers this at the end of the sound.
+        self.last_request += 1;
+        let request = Command::DrainPlaybackStream(channel);
+        protocol::write_command_message(self.socket.get_mut(), self.last_request, &request, self.version)
+            .map_err(failure)?;
+        while !must_stop() {
+            match self.next_message().map_err(failure)? {
+                Some((request, Command::Reply)) if request == self.last_request => break,
+                Some((_, Command::Error(_) | Command::PlaybackStreamKilled(_))) => return Err(no_speakers()),
+                _ => {}
+            }
+        }
+        // What is left of the sound ends with the connection.
+        Ok(())
+    }
+
+    /// Waits only for a moment. Messages that Tom doesn't know count as none.
+    fn next_message(&mut self) -> Result<Option<(u32, Command)>, ProtocolError> {
+        self.socket.get_ref().set_read_timeout(Some(TIME_BETWEEN_LOOKS))?;
+        let arrived = match self.socket.fill_buf() {
+            Err(error) if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => return Ok(None),
+            arrived => arrived?,
+        };
+        if arrived.is_empty() {
+            return Err(io::Error::from(ErrorKind::UnexpectedEof).into());
+        }
+        // The rest of a message follows at once.
+        self.socket.get_ref().set_read_timeout(None)?;
+        let next = protocol::read_descriptor(&mut self.socket)?;
+        let mut content = vec![0; next.length as usize];
+        self.socket.read_exact(&mut content)?;
+        Ok(Command::read_tag_prefixed(&mut content.as_slice(), self.version).ok())
+    }
+
     /// Returns whether the recording goes on.
     fn pass_on(&mut self, on_event: &impl Fn(SoundEvent)) -> Result<bool, ProtocolError> {
         let next = protocol::read_descriptor(&mut self.socket)?;
@@ -122,6 +175,10 @@ impl Connection {
         // Tom doesn't know every message, and most of them don't matter here.
         Ok(!matches!(message, Ok((_, Command::RecordStreamKilled(_)))))
     }
+}
+
+fn usual_socket() -> PathBuf {
+    PathBuf::from(format!("/run/user/{}/pulse/native", process::getuid()))
 }
 
 /// Dropping it stops the recording.

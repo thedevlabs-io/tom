@@ -6,7 +6,7 @@ use std::process::Command;
 use std::thread;
 
 use tom_core::moment::Moment;
-use tom_core::{Failure, storage};
+use tom_core::{Failure, process, storage};
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, FILETIME, GetLastError, HWND, LPARAM, SYSTEMTIME, WPARAM};
 use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_ITIME};
 use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
@@ -21,12 +21,14 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_MOUSE, SendInput}
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, FindWindowW, GetWindowThreadProcessId, PostMessageW, SW_SHOWNORMAL, SetForegroundWindow,
+    WINDOW_EX_STYLE, WM_CLOSE, WM_QUERYENDSESSION, WS_OVERLAPPED,
 };
 use windows::core::{PCWSTR, PWSTR, w};
 
 use super::main_loop::{OPEN, WAITING_CLASS};
 use super::registry;
 use super::wide::{Wide, fill, text};
+use super::window::{self, Message};
 use crate::desktop::{Pasting, Setting};
 use crate::local_time::{Day, LocalTime};
 use crate::permissions::Permissions;
@@ -134,6 +136,19 @@ pub fn bring_to_front(window: isize) {
         SendInput(&[movement], size_of::<INPUT>() as i32);
         drop(SetForegroundWindow(HWND(window as *mut _)).ok());
     }
+}
+
+/// For a process without a window. Windows can only ask windows to close, so Tom's installer would wait for it forever.
+pub fn end_when_asked() {
+    thread::spawn(|| {
+        let handler = |message: Message| match message.id {
+            WM_CLOSE | WM_QUERYENDSESSION => process::end_at_once(),
+            _ => None,
+        };
+        if window::create("io.thedevlabs.tom.agent", WS_OVERLAPPED, WINDOW_EX_STYLE(0), handler).is_ok() {
+            window::run();
+        }
+    });
 }
 
 /// A program without a console can still write into the one that it was started from.

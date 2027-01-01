@@ -9,6 +9,7 @@ mod picture;
 mod recording;
 mod registry;
 pub mod shortcuts;
+pub mod speakers;
 pub mod tray;
 mod wide;
 mod window;

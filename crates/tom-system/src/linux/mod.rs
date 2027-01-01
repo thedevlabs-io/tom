@@ -12,6 +12,7 @@ mod portal;
 mod session;
 pub mod shortcuts;
 mod sound_server;
+pub mod speakers;
 pub mod tray;
 mod virtual_keyboard;
 mod x11;
