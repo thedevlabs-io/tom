@@ -1,6 +1,6 @@
 //! How agents ask for what is said in a video or another recording.
 
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -99,7 +99,9 @@ impl TranscriptionRequest {
 /// Never replaces a file.
 fn save(transcription: &Transcription, file: &Path) -> Result<(), Failure> {
     let json = transcription.json()?;
-    Ok(File::create_new(file)?.write_all(json.as_bytes())?)
+    let written = File::create_new(file)?.write_all(json.as_bytes());
+    // Half a file would be in the way of the next try.
+    Ok(written.inspect_err(|_| drop(fs::remove_file(file)))?)
 }
 
 /// The agent may have another working folder than Tom.

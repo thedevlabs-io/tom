@@ -4,6 +4,7 @@ use std::collections::VecDeque;
 use std::fs::File;
 use std::io::ErrorKind;
 use std::ops::RangeInclusive;
+use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
 
 use symphonia::core::audio::GenericAudioBufferRef;
@@ -24,29 +25,42 @@ use crate::video_index::{SoundOfVideo, VideoIndex};
 
 /// How many samples a second can have. Anything else is a damaged file, and would take a lot of memory.
 const RATES: RangeInclusive<u32> = 4_000..=384_000;
-/// So many damaged packets are about a second of sound. With more of them, somebody has to know about it.
-const MOST_DAMAGED: usize = 40;
+/// When more sound is missing than this, somebody has to know about it. In seconds.
+const MOST_LOST: f64 = 1.0;
+/// Not every file says how long a packet is, and most are about as long as this one. In seconds.
+const USUAL_PACKET: f64 = 0.02;
 
 pub struct MediaFile {
     name: String,
     format: Box<dyn FormatReader>,
-    sound: SoundTrack,
+    sound: ChosenTrack,
     timeline: MediaTimeline,
     /// What has been read and comes next.
     pieces: VecDeque<Piece>,
     /// Is gone after the end.
     resampler: Option<Resampler>,
-    /// How many packets couldn't be read.
-    damaged: usize,
+    /// How long all sound is that couldn't be read, in seconds.
+    damaged: f64,
+    /// Whether the index knows that the end of the file is missing.
+    is_cut_off: bool,
+    /// Why there is nothing more, once everything has been read.
+    ending: Option<Ending>,
+}
+
+enum Ending {
+    Complete,
+    Problem(String),
 }
 
 /// The track that Tom listens to.
-struct SoundTrack {
+struct ChosenTrack {
     id: u32,
     decoder: Box<dyn AudioDecoder>,
     /// How many samples a second has.
     rate: u32,
     time_base: TimeBase,
+    /// Whether its length was measured, and isn't a guess.
+    has_exact_length: bool,
 }
 
 impl MediaFile {
@@ -73,14 +87,16 @@ impl MediaFile {
             return Err(silent());
         }
         // A phone can write the same sound twice, for its own speakers and for everybody else.
-        let sound = format.tracks().iter().find_map(SoundTrack::new).ok_or_else(|| unreadable(&name))?;
+        let sound = format.tracks().iter().find_map(ChosenTrack::new).ok_or_else(|| unreadable(&name))?;
         let mut edits = index.edits(sound.id);
         if let Some(silence) = silence_before_sound(&mut *format).filter(|_| edits.is_empty()) {
             let silence = sound.time_base.calc_duration_saturating(Duration::new(silence.into()));
             edits.push(Edit::without_beginning(silence.as_secs_f64()));
         }
-        let (timeline, resampler) = (MediaTimeline::new(sound.rate, edits), Some(Resampler::new(sound.rate)));
-        Ok(Self { name, format, sound, timeline, pieces: VecDeque::new(), resampler, damaged: 0 })
+        let timeline = MediaTimeline::new(sound.rate, edits).ok_or_else(|| unreadable(&name))?;
+        let (resampler, is_cut_off) = (Some(Resampler::new(sound.rate)), index.is_cut_off());
+        let pieces = VecDeque::new();
+        Ok(Self { name, format, sound, timeline, pieces, resampler, damaged: 0.0, is_cut_off, ending: None })
     }
 
     /// How long it is in seconds, if the file says so. A recording that was interrupted doesn't.
@@ -95,80 +111,99 @@ impl MediaFile {
         self.timeline.length()
     }
 
-    /// Returns the next part of the sound, in 16 kHz and with one channel, or nothing after the end. After a failure, there is
-    /// nothing more.
+    /// Returns the next part of the sound, in 16 kHz and with one channel, or nothing after the end. If something is missing, it fails
+    /// after the last part.
     pub fn next_part(&mut self) -> Result<Option<Vec<f32>>, Failure> {
-        while let Some(resampler) = &mut self.resampler {
-            match self.pieces.pop_front() {
-                Some(Piece::Sound(samples)) => return Ok(Some(resampler.add(&samples))),
-                // It can last for hours, so it comes in parts of a second.
-                Some(Piece::Silence(length)) => {
-                    let part = length.min(self.sound.rate.into());
-                    if length > part {
-                        self.pieces.push_front(Piece::Silence(length - part));
-                    }
-                    return Ok(Some(resampler.add(&vec![0.0; part as usize])));
+        while self.pieces.is_empty() && self.ending.is_none() {
+            self.read_on();
+        }
+        let samples = match self.pieces.pop_front() {
+            Some(Piece::Sound(samples)) => samples,
+            // It can last for hours, so it comes in parts of a second.
+            Some(Piece::Silence(length)) => {
+                let part = length.min(self.sound.rate.into());
+                if length > part {
+                    self.pieces.push_front(Piece::Silence(length - part));
                 }
-                None => match self.next_packet()? {
-                    Some(packet) => self.read(packet)?,
-                    None => return Ok(self.resampler.take().map(Resampler::finish)),
-                },
+                vec![0.0; part as usize]
             }
-        }
-        Ok(None)
-    }
-
-    fn next_packet(&mut self) -> Result<Option<Packet>, Failure> {
-        let problem = match self.format.next_packet() {
-            Ok(Some(packet)) => return Ok(Some(packet)),
-            Ok(None) => None,
-            Err(Error::IoError(error)) if error.kind() == ErrorKind::UnexpectedEof => {
-                // Without a length, nobody knows where the end should be.
-                let is_too_early = self.duration().is_some_and(|duration| duration - self.length() > 1.0);
-                is_too_early.then(|| "it ends too early".to_owned())
+            None => {
+                let rest = self.resampler.take().map(Resampler::finish);
+                return match self.ending.replace(Ending::Complete) {
+                    Some(Ending::Problem(problem)) => {
+                        Err(Failure(format!("Tom couldn’t read all of {}: {problem}.", self.name)))
+                    }
+                    _ => Ok(rest),
+                };
             }
-            Err(Error::ResetRequired) => Some("another recording begins in it".to_owned()),
-            Err(error) => Some(error.to_string()),
         };
-        match problem {
-            Some(problem) => Err(self.broken_off(&problem)),
-            None if self.damaged > MOST_DAMAGED => Err(self.broken_off("a part of it is damaged")),
-            None => Ok(None),
-        }
+        Ok(self.resampler.as_mut().map(|resampler| resampler.add(&samples)))
     }
 
-    fn read(&mut self, mut packet: Packet) -> Result<(), Failure> {
-        let Some(moment) = self.moment(&packet) else { return Ok(()) };
+    fn read_on(&mut self) {
+        // The library crashes over some damaged files, which must not take the text with it that was written until then.
+        let next = panic::catch_unwind(AssertUnwindSafe(|| self.format.next_packet()));
+        let problem = match next.unwrap_or(Err(Error::DecodeError("damaged"))) {
+            Ok(Some(packet)) => match self.read(packet) {
+                Ok(()) => return,
+                Err(error) => Some(error),
+            },
+            Ok(None) => None,
+            Err(error) => Some(error),
+        };
+        self.pieces.extend(self.timeline.finish());
+        self.ending = Some(self.what_is_missing(problem).map_or(Ending::Complete, Ending::Problem));
+    }
+
+    fn read(&mut self, mut packet: Packet) -> Result<(), Error> {
+        let Some(time_base) =
+            self.format.tracks().iter().find(|track| track.id == packet.track_id).and_then(|track| track.time_base)
+        else {
+            return Ok(());
+        };
+        let seconds = |duration| time_base.calc_duration_saturating(duration).as_secs_f64();
+        // The decoder leaves out what the packet wants to be left out.
+        let moment = time_base.calc_time_saturating(packet.pts).as_secs_f64() + seconds(packet.trim_start);
         if packet.track_id != self.sound.id {
             self.timeline.notice(moment);
             return Ok(());
         }
+        let length = seconds(packet.block_dur());
         // An MP3 that was joined from others only knows the length of the first one, and everything after it would be left out.
         packet.trim_end = Duration::ZERO;
         match self.sound.decoder.decode(&packet) {
-            Ok(sound) => self.pieces.extend(self.timeline.add(moment, &with_one_channel(&sound))),
+            Ok(sound) => self.pieces.extend(self.timeline.add(moment, with_one_channel(&sound))),
             // The next one then leaves a gap for it.
-            Err(Error::DecodeError(_) | Error::IoError(_) | Error::Unsupported(_)) => self.damaged += 1,
-            Err(error) => return Err(self.broken_off(&error.to_string())),
+            Err(Error::DecodeError(_) | Error::IoError(_) | Error::Unsupported(_)) => {
+                self.damaged += length.max(USUAL_PACKET);
+            }
+            Err(error) => return Err(error),
         }
         Ok(())
     }
 
-    /// When the packet begins, in the time of the file.
-    fn moment(&self, packet: &Packet) -> Option<f64> {
-        let time_base = self.format.tracks().iter().find(|track| track.id == packet.track_id)?.time_base?;
-        // The decoder leaves out what the packet wants to be left out.
-        let left_out = time_base.calc_duration_saturating(packet.trim_start).as_secs_f64();
-        Some(time_base.calc_time_saturating(packet.pts).as_secs_f64() + left_out)
-    }
-
-    fn broken_off(&mut self, problem: &str) -> Failure {
-        self.resampler = None;
-        Failure(format!("Tom couldn’t read all of {}: {problem}.", self.name))
+    /// To be called after the last packet, with the reason why there are no more, if there is one.
+    fn what_is_missing(&self, reason: Option<Error>) -> Option<String> {
+        let should_go_on = match reason {
+            // Most files know where they end. An MP3 just stops.
+            None => self.is_cut_off || self.sound.has_exact_length,
+            Some(Error::IoError(error)) if error.kind() == ErrorKind::UnexpectedEof => true,
+            Some(Error::ResetRequired) => return Some("another recording begins in it".to_owned()),
+            Some(error) => return Some(error.to_string()),
+        };
+        // What was written into a pipe doesn't know its length, and nothing has to be missing there.
+        let is_too_short = self.duration().map_or(self.is_cut_off, |duration| duration - self.length() > MOST_LOST);
+        if should_go_on && is_too_short {
+            return Some("it ends too early".to_owned());
+        }
+        if self.damaged > MOST_LOST {
+            return Some("a part of it is damaged".to_owned());
+        }
+        (self.length() == 0.0).then(|| "there is no sound in it".to_owned())
     }
 }
 
-impl SoundTrack {
+impl ChosenTrack {
     fn new(track: &Track) -> Option<Self> {
         let mut sound = track.codec_params.as_ref()?.audio()?.clone();
         if let Some(plain) = sound.extra_data.as_deref().and_then(plain_sound) {
@@ -178,7 +213,8 @@ impl SoundTrack {
             symphonia::default::get_codecs().make_audio_decoder(&sound, &AudioDecoderOptions::default()).ok()?;
         // The file can say how many there would be with the part that the decoder leaves out.
         let rate = decoder.codec_params().sample_rate.filter(|rate| RATES.contains(rate))?;
-        Some(Self { id: track.id, decoder, rate, time_base: track.time_base? })
+        // Whoever has noted down how much silence there is at the start has also counted the rest.
+        Some(Self { id: track.id, decoder, rate, time_base: track.time_base?, has_exact_length: track.delay.is_some() })
     }
 }
 
@@ -298,6 +334,9 @@ mod tests {
         let (sound, failure) = heard("damaged.m4a", &damaged);
         assert_eq!((sound.len(), failure), (whole.len(), None));
         assert!(loudest(&sound[16_000 * 13 / 10..]) > 0.2);
+        damaged[end - 950..].fill(0x48);
+        let failure = heard("damaged.m4a", &damaged).1.unwrap();
+        assert!(failure.ends_with("a part of it is damaged."), "{failure}");
     }
 
     #[test]
@@ -306,10 +345,12 @@ mod tests {
         assert_eq!(failure, None);
         assert!(sound.len() > 15_000);
 
-        let download = recording("tone.m4a");
-        let (sound, failure) = heard("download.m4a", &download[..download.len() - 700]);
-        assert!(failure.unwrap().ends_with("it ends too early."));
-        assert!(sound.len() > 14_000);
+        let (video, music) = (recording("tone.m4a"), recording("tone.mp3"));
+        for (name, download) in [("video.m4a", &video[..video.len() - 700]), ("music.mp3", &music[..music.len() / 2])] {
+            let (sound, failure) = heard(name, download);
+            assert!(failure.unwrap().ends_with("it ends too early."), "{name}");
+            assert!(sound.len() > 14_000, "{name}: {}", sound.len());
+        }
     }
 
     #[test]
@@ -318,5 +359,6 @@ mod tests {
         assert!(failure("tests/sounds/nothing.mp4").starts_with("Tom can’t open nothing.mp4: "));
         assert!(failure("Cargo.toml").contains("the sound of Cargo.toml"));
         assert!(heard("slow.wav", &wav(1, Some(4), &[0, 0])).1.unwrap().contains("the sound of "));
+        assert!(heard("empty.wav", &wav(16_000, Some(0), &[])).1.unwrap().ends_with("there is no sound in it."));
     }
 }

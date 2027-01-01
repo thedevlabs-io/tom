@@ -9,6 +9,8 @@ use std::ops::Range;
 use symphonia::core::io::MediaSource;
 use tom_core::media_timeline::Edit;
 
+/// Where an edit begins in the track if it shows nothing of it.
+const NOTHING: i64 = -1;
 /// More than any of the small entries that count here.
 const MOST_BYTES: u64 = 1 << 16;
 
@@ -18,8 +20,9 @@ pub struct VideoIndex {
     sound: Vec<SoundTrack>,
     /// Where the other tracks say that they are tracks.
     others: Vec<u64>,
-    /// How long the file should be. A download or a recording that stopped early is shorter.
+    /// How long the file should be, and how long it is. A download or a recording that stopped early is shorter.
     length: u64,
+    real_length: u64,
 }
 
 struct SoundTrack {
@@ -42,7 +45,8 @@ impl VideoIndex {
         let complete = entries(file, &whole)?;
         let rest = complete.last().map_or(0, |part| part.content.end)..whole.end;
         let stopped = entry_at(file, &rest)?.filter(|part| part.kind == *b"mdat");
-        let mut index = Self { length: stopped.map_or(whole.end, |part| part.content.end), ..Self::default() };
+        let length = stopped.map_or(whole.end, |part| part.content.end);
+        let mut index = Self { length, real_length: whole.end, ..Self::default() };
         let Some(movie) = complete.into_iter().find(|part| part.kind == *b"moov") else { return Ok(index) };
         let ticks = entry(file, &movie.content, *b"mvhd")?.map(|header| ticks(file, &header)).transpose()?;
         let parts = entries(file, &movie.content)?;
@@ -50,7 +54,13 @@ impl VideoIndex {
         let has_fragments = parts.iter().any(|part| part.kind == *b"mvex");
         for track in parts.iter().filter(|part| part.kind == *b"trak") {
             match sound_track(file, track, ticks.unwrap_or(1.0))? {
-                Some(sound) => index.sound.push(sound),
+                Some(mut sound) => {
+                    // While such a file was being written, nobody knew its length yet.
+                    if let Some(last) = sound.edits.last_mut().filter(|_| has_fragments) {
+                        last.to = f64::INFINITY;
+                    }
+                    index.sound.push(sound);
+                }
                 None if has_fragments => {}
                 None => index.others.push(track.kind_position),
             }
@@ -60,6 +70,10 @@ impl VideoIndex {
 
     pub fn has_only_pictures(&self) -> bool {
         self.sound.is_empty() && !self.others.is_empty()
+    }
+
+    pub fn is_cut_off(&self) -> bool {
+        self.length > self.real_length
     }
 
     /// What players show of the track. Without any edits, that is all of it.
@@ -90,19 +104,26 @@ fn sound_track(file: &mut (impl Read + Seek), track: &Entry, movie_ticks: f64) -
 /// Every edit says how long it is, and where it begins in the track. An empty one delays what comes after it.
 fn edits(list: &[u8], movie_ticks: f64, media_ticks: f64) -> Vec<Edit> {
     let size = if list.first() == Some(&1) { 8 } else { 4 };
-    // Minus one, in as many bytes as there are.
-    let nothing = u64::MAX >> (64 - 8 * size);
     let mut edits = Vec::new();
     let mut start = 0.0;
     for edit in list.get(8..).unwrap_or_default().chunks_exact(2 * size + 4) {
         let Some((length, from)) = number(edit, 0, size).zip(number(edit, size, size)) else { break };
         let length = length as f64 / movie_ticks;
-        if from != nothing {
-            let from = from as f64 / media_ticks;
+        // It has a sign, in as many bytes as there are.
+        let from = (from as i64) << (64 - 8 * size) >> (64 - 8 * size);
+        if from != NOTHING {
+            let from = from.max(0) as f64 / media_ticks;
             edits.push(Edit { from, to: from + length, start });
         }
         start += length;
     }
+    // A file that isn't finished yet shows everything, and doesn't know how long that will be.
+    if let [only] = &mut edits[..]
+        && only.to <= only.from
+    {
+        only.to = f64::INFINITY;
+    }
+    edits.retain(|edit| edit.to > edit.from);
     edits
 }
 
@@ -247,6 +268,13 @@ mod tests {
         let expected = [Edit { from: 3.0, to: 5.0, start: 1.0 }, Edit { from: 10.0, to: 15.0, start: 3.0 }];
         assert_eq!(edits(&short, 1000.0, 1000.0), expected);
         assert_eq!(edits(&long, 1000.0, 1000.0), expected);
+        // Without a length, and from before the start.
+        let odd = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0, 0, 1, 0, 0];
+        assert_eq!(edits(&odd, 1000.0, 1000.0), [Edit::without_beginning(0.0)]);
+        // The first one has no length, and there are others.
+        short[8..16].fill(0);
+        let expected = [Edit { from: 3.0, to: 5.0, start: 0.0 }, Edit { from: 10.0, to: 15.0, start: 2.0 }];
+        assert_eq!(edits(&short, 1000.0, 1000.0), expected);
     }
 
     #[test]
@@ -259,12 +287,15 @@ mod tests {
 
     #[test]
     fn knows_how_long_the_file_should_be() {
-        let length = |file: &[u8]| VideoIndex::read(&mut Cursor::new(file)).unwrap().length;
-        assert_eq!(length(VIDEO), VIDEO.len() as u64);
+        let length = |file: &[u8]| {
+            let index = VideoIndex::read(&mut Cursor::new(file)).unwrap();
+            (index.length, index.is_cut_off())
+        };
+        assert_eq!(length(VIDEO), (VIDEO.len() as u64, false));
         // Everything before the index, and then half of it.
         let sound_end = 2681;
-        assert_eq!(length(&VIDEO[..1000]), sound_end);
-        assert_eq!(length(&VIDEO[..3000]), 3000);
-        assert_eq!(length(b"RIFF\x24\0\0\0WAVEfmt "), 16);
+        assert_eq!(length(&VIDEO[..1000]), (sound_end, true));
+        assert_eq!(length(&VIDEO[..3000]), (3000, false));
+        assert_eq!(length(b"RIFF\x24\0\0\0WAVEfmt "), (16, false));
     }
 }

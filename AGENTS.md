@@ -81,7 +81,9 @@ without a microphone. With the id of a model, such as `cohere-2-nano`, it uses t
 - `media_file.rs` reads the sound with [Symphonia](https://github.com/pdeljanov/Symphonia), and `resampler.rs` turns it into 16 kHz.
   Symphonia doesn't know about cuts in a video, or the silence that most encoders put before the sound, 44 ms on an iPhone. Players
   leave both out. So `video_index.rs` reads them from the index of the file, and `media_timeline.rs` puts the sound where a player
-  has it. It also fills gaps and leaves out overlaps, which clips have that were joined without encoding them again.
+  has it. It also fills gaps and leaves out overlaps, which clips have that were joined without encoding them again. But it only
+  believes a time that the next three seconds agree with: many recorders note down a clock that jitters, and following every time
+  cut words out of their sound.
 - `video_index.rs` also hides the pictures from Symphonia, which would read every byte of them, and tells it how long a download
   that stopped early should have been. Otherwise, it wouldn't read such a file at all.
 - When more than about a second is damaged or cut off, the answer has to say so. `next_part` in `media_file.rs` then fails, but only
