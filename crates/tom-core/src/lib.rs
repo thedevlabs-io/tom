@@ -1,6 +1,9 @@
 //! Everything that Tom does without a microphone, a window or a certain system.
 
 pub mod accent_color;
+pub mod agent_messages;
+pub mod agent_server;
+pub mod agent_talk;
 pub mod badge_position;
 pub mod call_watcher;
 pub mod clock;
@@ -38,7 +41,9 @@ mod testing;
 mod text;
 pub mod transcript;
 pub mod vocabulary;
+pub mod voice_files;
 pub mod volume;
+pub mod word_pieces;
 pub mod word_times;
 
 pub use failure::Failure;

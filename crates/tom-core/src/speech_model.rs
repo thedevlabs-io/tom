@@ -110,7 +110,7 @@ impl SpeechModel {
     }
 }
 
-fn folder() -> PathBuf {
+pub(crate) fn folder() -> PathBuf {
     storage::folder().join("Models")
 }
 
@@ -126,7 +126,7 @@ fn unpack(part: &Path, ready: &Path) -> Result<(), Failure> {
     })
 }
 
-fn checksum(file: &Path) -> Result<String, Failure> {
+pub(crate) fn checksum(file: &Path) -> Result<String, Failure> {
     let mut file = File::open(file)?;
     let mut hash = Sha256::new();
     let mut part = vec![0; 1 << 20];

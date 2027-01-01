@@ -57,7 +57,8 @@ impl FileDownload {
     }
 }
 
-fn download(wanted: &Wanted, is_stopped: &AtomicBool, on_progress: &impl Fn(f32)) -> Result<(), Failure> {
+/// Returns when the file is complete, and with a failure when it is stopped before.
+pub(crate) fn download(wanted: &Wanted, is_stopped: &AtomicBool, on_progress: &impl Fn(f32)) -> Result<(), Failure> {
     // Windows wouldn't let Tom empty a file that is only open for adding to it.
     let mut file = File::options().write(true).create(true).truncate(false).open(&wanted.part).map_err(readable)?;
     if is_stopped.load(Ordering::SeqCst) {

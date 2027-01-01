@@ -6,6 +6,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::accent_color::AccentColor;
+use crate::agent_talk::AgentSettings;
 use crate::badge_position::BadgePosition;
 use crate::dictation_history::HistoryLength;
 use crate::failure::Failure;
@@ -43,6 +44,7 @@ pub struct Settings {
     pub window_place: Option<WindowPlace>,
     /// Whether Tom presses the keys to paste. Some systems ask for a permission as well.
     pub pastes: bool,
+    pub agents: AgentSettings,
 }
 
 /// A key that only a later version knows must not take the other shortcuts with it.
@@ -103,6 +105,7 @@ impl Default for Settings {
             sidebar_width: USUAL_SIDEBAR_WIDTH,
             window_place: None,
             pastes: true,
+            agents: AgentSettings::default(),
         }
     }
 }

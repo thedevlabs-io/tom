@@ -1,5 +1,6 @@
 use std::path::PathBuf;
-use std::{env, io};
+use std::time::Duration;
+use std::{env, io, thread};
 
 /// The file of this program. On Linux, an update puts a new file in its place while this process runs, and the path then says
 /// that the old one is gone.
@@ -22,4 +23,13 @@ pub fn lasting_program() -> io::Result<PathBuf> {
 pub fn end_at_once() -> ! {
     // SAFETY: it takes no pointers and never returns.
     unsafe { libc::_exit(0) }
+}
+
+/// Ends this process if it is still there by then. Whatever it waits for may hang.
+pub fn end_after(limit: Duration) {
+    thread::spawn(move || {
+        thread::sleep(limit);
+        // SAFETY: it takes no pointers and never returns.
+        unsafe { libc::_exit(2) }
+    });
 }
