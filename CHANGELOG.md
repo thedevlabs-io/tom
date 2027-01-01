@@ -13,13 +13,18 @@ Tom now also runs on Windows and Linux.
 
 - **Windows.** Tom sits next to the clock. Hold the right Ctrl key and speak English, or the
   right Alt key and speak Tanglish. Tom types the text for you.
-- **Linux.** There are packages for Debian, Ubuntu, Fedora, openSUSE and Arch Linux, and an
-  AppImage for others. Tom works with X11 and Wayland.
+- **Linux.** There are packages for Debian, Ubuntu, Fedora, openSUSE, Arch and Alpine Linux, and
+  an AppImage for others. Tom works with X11 and Wayland.
 
 ### Changed
 
 - **Tom is a new program inside.** It is now written in Rust instead of Swift, and does the
   same things as before. Your dictations, meetings, words, models and settings stay.
+
+### Fixed
+
+- If Tom can't record the others during a meeting, it keeps trying. Until now, they could be
+  missing from then on.
 
 ## [0.6.0] - 2027-01-01
 

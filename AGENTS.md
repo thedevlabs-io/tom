@@ -27,15 +27,17 @@ The same program runs in several ways, each in its own process. `crates/tom/src/
 - **`--dictate en|ta`:** one dictation (`dictation.rs`). It saves the text, pastes it and exits. `--beside-meeting` leaves
   room for the badge of the meeting.
 - **`--meeting en|ta`:** one meeting (`meeting_recording.rs`). It records the microphone and everything the computer plays,
-  and saves each sentence as soon as it is recognised.
+  and saves each sentence as soon as it is recognised. A slow model may need long after the stop, and the next meeting can
+  start meanwhile.
 - **`--window`:** the window. Closing it ends the process.
 
 Dictations and meetings show a small badge (`badge.rs`). It must never take the focus, or the text is pasted into nothing. The
 window changes the settings in its own process, and tells the waiting app about it. That passes the news on to a meeting.
 
 The waiting app starts the others and talks to them through their standard input and output, one line per message
-(`helper_event.rs`). Dictations and meetings stop when their input closes. Don't use something that any program can send to,
-such as distributed notifications: any app could then make Tom record.
+(`helper_event.rs`). Dictations and meetings stop when their input closes, and then say `writing` after every piece that their
+model has done. The waiting app ends one that says nothing for too long: it hangs, and could keep the microphone on. Don't use
+something that any program can send to, such as distributed notifications: any app could then make Tom record.
 
 Recording has its own process because only the end of a process gives all of its memory back.
 
@@ -75,8 +77,8 @@ In `tom-core`:
   `dictionary.rs` knows ordinary words, so that "Will" in the vocabulary doesn't change every "will". `hints.rs`, in the
   program, tells TinyASR which words to listen for. Measure before you change `lean`: a little more, and TinyASR writes words
   that nobody said.
-- `storage.rs` says where the files are. The lines of a meeting are never changed. What the user corrected is in a file beside
-  them, because the recording may still be adding lines.
+- `storage.rs` says where the files are, and replaces them in one step, one process at a time. The lines of a meeting are never
+  changed. What the user corrected is in a file beside them, because the recording may still be adding lines.
 - `speech_model.rs` lists the models, each with a fixed version and a checksum. The window downloads them (`models.rs`), and
   `file_download.rs` continues a download that was interrupted. Only the voice detectors come with the app. Before you add a
   model, run it through the pipeline with `--file`, also with quiet speech and noise, and write down its mistakes and memory.
@@ -102,6 +104,10 @@ The window has the look of The Dev Labs, like the VS Code extensions: the colour
 - TinyASR takes one language per recording, which is why each language has its own shortcut. The Tamil model also knows
   English. The English model doesn't know Tamil.
 - TinyASR sometimes finds no words in clear speech, mostly Tamil. `tiny_asr.rs` then tries a simpler search.
+- Windows and Linux record each output on its own, and a call may be on another one than the usual. `system_sound.rs` records
+  all that are in use, and adds them up.
+- Alt alone opens the menu of many apps, and would take the focus away from where the text goes. So Tom presses a key that
+  doesn't exist while the user holds Alt (`Keys::take_menu_key`).
 - The dictated text stays on the clipboard. Putting the old contents back lost text when a paste failed, and copying a large
   picture took hundreds of megabytes.
 - The first use of a bigger model takes a few seconds, because the graphics processor needs its code prepared. The window does

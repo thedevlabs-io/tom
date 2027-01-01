@@ -92,6 +92,9 @@ stop button to it.
 Click **Stop Recording** when you are done. Tom also stops by itself about 30 seconds after the call ends, and after 10
 minutes without a word. While it records, it writes down other sounds that your computer plays too, such as a video.
 
+If you chose a bigger model and your computer is too slow for it, Tom writes the rest after the meeting. It says "Still
+writing" until then. You can already record the next meeting.
+
 Tell the others that you're recording. In some places the law requires it.
 
 ## Teach it your words
@@ -119,9 +122,9 @@ bigger ones, which make fewer mistakes but need more memory while you speak:
 | Whisper Large v3 Turbo, the best with a vocabulary, but slower | 620 MB | 6.1% | 0.9 GB |
 
 The words come from 104 dictations of about 45 seconds, joined from recordings of real speakers. The bigger models have only
-been measured on an M4 Pro with macOS 27.3. On Windows and Linux they use the graphics card if it supports Vulkan, and the
-processor if not. They don't run on Alpine Linux. None of them understands Tamil words in an English sentence. For Tanglish, TinyASR
-is the only one: Whisper got three of four Tamil words wrong.
+been measured on an M4 Pro with macOS 27.3. On Windows and Linux they use the graphics card if it supports Vulkan. If not, they
+use the processor, and may then write more slowly than you speak. They don't run on Alpine Linux. None of them understands Tamil
+words in an English sentence. For Tanglish, TinyASR is the only one: Whisper got three of four Tamil words wrong.
 
 If a bigger model gets stuck, Tom writes "[…]" in that place. Now and then, a model leaves out a sentence, or part of one,
 without any mark. In 75 more dictations, that happened three times with Whisper, twice with Parakeet v3 and once with
