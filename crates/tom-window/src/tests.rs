@@ -233,11 +233,11 @@ fn takes_a_picture_of_all_settings() {
 }
 
 #[test]
-fn has_room_for_the_version_in_the_narrowest_sidebar() {
+fn shows_the_version_in_the_middle_of_the_sidebar() {
     let window = TestWindow::new(&Settings { sidebar_width: NARROWEST_SIDEBAR, ..set_up() });
     window.save_picture("dark-narrow-sidebar");
     let version = window.harness.get_by_label(concat!("v", env!("CARGO_PKG_VERSION"))).rect();
-    assert!(version.right() < NARROWEST_SIDEBAR);
+    assert!((version.center().x - NARROWEST_SIDEBAR / 2.0).abs() < 1.0);
 }
 
 #[test]

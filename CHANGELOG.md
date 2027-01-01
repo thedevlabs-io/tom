@@ -21,6 +21,7 @@ Tom now also runs on Windows and Linux.
 
 - **Tom is a new program inside.** It is now written in Rust instead of Swift, and does the
   same things as before. Your dictations, meetings, words, models and settings stay.
+- The sidebar no longer shows the keys. You find them under Shortcuts.
 
 ### Fixed
 

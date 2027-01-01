@@ -10,11 +10,9 @@ use tom_core::dictation_history::DictationHistory;
 use tom_core::helper_event::{WindowRequest, WindowUpdate};
 use tom_core::meeting_store::MeetingStore;
 use tom_core::settings::{Appearance, SettingsStore, USUAL_SIDEBAR_WIDTH};
-use tom_core::shortcut::ShortcutAction;
 use tom_core::vocabulary::VocabularyStore;
-use tom_system::shortcuts::KeyWatcher;
 
-use crate::components::{Answer, built_by, card, confirmation, line};
+use crate::components::{Answer, built_by, confirmation, line};
 use crate::dictations::Dictations;
 use crate::meetings::Meetings;
 use crate::models::Models;
@@ -22,7 +20,7 @@ use crate::options::Options;
 use crate::pages;
 use crate::pictures;
 use crate::shapes;
-use crate::theme::{CARD_CORNER, CONTROL_CORNER, NARROWEST_SIDEBAR, Theme, WIDEST_SIDEBAR, mono, sans};
+use crate::theme::{CARD_CORNER, CONTROL_CORNER, NARROWEST_SIDEBAR, Theme, WIDEST_SIDEBAR, sans};
 use crate::updates::{Update, Updater, tell_waiting_app};
 use crate::vocabulary::Words;
 
@@ -30,7 +28,6 @@ use crate::vocabulary::Words;
 const NOTICE_TIME: f64 = 6.0;
 /// On a Mac, the buttons of the window are above the sidebar.
 const TOP_OF_SIDEBAR: f32 = if cfg!(target_os = "macos") { 58.0 } else { 26.0 };
-const HINTS_HEIGHT: f32 = 98.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pane {
@@ -292,21 +289,13 @@ impl App {
             }
             upper.add_space(4.0);
         }
-        let maker = Rect::from_min_size(pos2(inside.left() + 8.0, place.bottom() - 52.0), vec2(130.0, 36.0));
+        let maker = Rect::from_min_size(pos2(inside.left() + 8.0, place.bottom() - 68.0), vec2(130.0, 36.0));
         built_by(&mut ui.new_child(UiBuilder::new().id_salt("maker").max_rect(maker)));
-        // Beside "Built by", where even the narrowest sidebar has room for it.
-        let version = Rect::from_min_max(maker.min, pos2(inside.right() - 8.0, maker.top() + 19.0));
-        let layout = Layout::right_to_left(Align::Center);
-        let mut beside = ui.new_child(UiBuilder::new().id_salt("version").max_rect(version).layout(layout));
-        line(&mut beside, concat!("v", env!("CARGO_PKG_VERSION")), mono(11.0), theme.muted);
-        let hints = Rect::from_min_size(
-            pos2(inside.left(), maker.top() - 14.0 - HINTS_HEIGHT),
-            vec2(inside.width(), HINTS_HEIGHT),
-        );
-        // A low window has no room for them.
-        if hints.top() > upper.min_rect().bottom() {
-            self.show_hints(&mut ui.new_child(UiBuilder::new().id_salt("hints").max_rect(hints)));
-        }
+        let version = inside.with_min_y(place.bottom() - 22.0);
+        let layout = Layout::top_down(Align::Center);
+        let mut bottom = ui.new_child(UiBuilder::new().id_salt("version").max_rect(version).layout(layout));
+        let ink = theme.muted.gamma_multiply(0.75);
+        line(&mut bottom, concat!("v", env!("CARGO_PKG_VERSION")), sans(10.0).letters(0.4), ink);
     }
 
     fn show_item(&self, ui: &mut Ui, pane: Pane) -> bool {
@@ -331,30 +320,6 @@ impl App {
             ui.painter().circle_filled(place.right_center() - vec2(13.5, 0.0), 3.5, theme.accent);
         }
         response.clicked()
-    }
-
-    /// Reminds the user of their keys.
-    fn show_hints(&self, ui: &mut Ui) {
-        let theme = Theme::of(ui);
-        let title = match self.options.settings.holds_to_talk {
-            _ if matches!(self.options.key_watcher, KeyWatcher::Commands(_)) => "Commands for your keys",
-            true => "Hold and speak",
-            false => "Press and speak",
-        };
-        card(ui, 14, |ui| {
-            line(ui, title, sans(12.0), theme.muted);
-            for action in ShortcutAction::ALL {
-                let Some(language) = action.language() else { continue };
-                ui.add_space(10.0);
-                ui.horizontal(|ui| {
-                    line(ui, language.name(), sans(13.0), theme.text);
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let key = self.options.key_name(action).unwrap_or_default();
-                        line(ui, &key, sans(12.0).medium(), theme.muted);
-                    });
-                });
-            }
-        });
     }
 
     /// The line beside the sidebar. Dragging it changes the width, and a double click brings back the usual one.
