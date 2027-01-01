@@ -7,6 +7,8 @@ use crate::transcript::{RecognisedWord, text_of};
 /// Sound stops arriving while nothing plays or a device changes.
 const LONGEST_DELAY: f64 = 1.0;
 const LONGEST_PAUSE_IN_SENTENCE: f64 = 1.5;
+/// Between the starts of two sentences.
+const SHORTEST_STEP: f64 = 0.01;
 
 /// One side of a meeting. Turns its sound into sentences that know when they were said.
 pub struct MeetingTrack {
@@ -15,12 +17,12 @@ pub struct MeetingTrack {
     start: f64,
     length: usize,
     /// Where the last sentence began.
-    last_start: f64,
+    last_start: Option<f64>,
 }
 
 impl MeetingTrack {
     pub fn new(speaker: Speaker) -> Self {
-        Self { speaker, pieces: PieceRecogniser::default(), start: 0.0, length: 0, last_start: 0.0 }
+        Self { speaker, pieces: PieceRecogniser::default(), start: 0.0, length: 0, last_start: None }
     }
 
     /// `time` is when the sound began, in seconds since the meeting started. Returns the sentences that are final now.
@@ -52,15 +54,13 @@ impl MeetingTrack {
             words.chunk_by(|word, next| !word.ends_sentence() && next.start - word.end < LONGEST_PAUSE_IN_SENTENCE);
         let mut lines = Vec::new();
         for sentence in sentences {
-            // An earlier start must not put a sentence before the ones that are already written.
-            self.last_start = self.last_start.max(self.start + sentence[0].start);
-            let end = self.start + sentence[sentence.len() - 1].end;
-            lines.push(MeetingLine {
-                speaker: self.speaker,
-                start: self.last_start,
-                end: end.max(self.last_start),
-                text: text_of(sentence),
-            });
+            // An earlier start must not put a sentence before the ones that are already written, or at the same time: what the
+            // user corrects is found again by its start.
+            let earliest = self.last_start.map_or(0.0, |last| last + SHORTEST_STEP);
+            let start = earliest.max(self.start + sentence[0].start);
+            let end = start.max(self.start + sentence[sentence.len() - 1].end);
+            self.last_start = Some(start);
+            lines.push(MeetingLine { speaker: self.speaker, start, end, text: text_of(sentence) });
         }
         lines
     }
@@ -119,7 +119,7 @@ mod tests {
         let mut lines: Vec<MeetingLine> =
             arrivals.flat_map(|time| track.add(&second, time, &mut hear).unwrap()).collect();
         lines.extend(track.finish(&mut hear).unwrap());
-        assert!(lines.is_sorted_by(|line, next| line.start <= next.start), "{lines:?}");
+        assert!(lines.is_sorted_by(|line, next| line.start < next.start), "{lines:?}");
         assert_eq!(lines.len(), 30);
         assert!((lines[29].start - 29.1).abs() < 0.001, "{}", lines[29].start);
     }
