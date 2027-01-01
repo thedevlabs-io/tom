@@ -1,10 +1,10 @@
 //! What happens outside the window: on other threads, and in the waiting app that opened it.
 
 use std::io::{self, Write};
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 
-use egui::Context;
 use tom_core::Failure;
 use tom_core::helper_event::{Message, WindowRequest, WindowUpdate};
 use tom_core::speech_model::SpeechModel;
@@ -35,18 +35,18 @@ pub enum DownloadUpdate {
 #[derive(Clone)]
 pub struct Updater {
     updates: Sender<Update>,
-    context: Context,
+    wake: Arc<dyn Fn() + Send + Sync>,
 }
 
 impl Updater {
-    pub fn new(context: Context) -> (Self, Receiver<Update>) {
+    pub fn new(wake: impl Fn() + Send + Sync + 'static) -> (Self, Receiver<Update>) {
         let (updates, receiver) = mpsc::channel();
-        (Self { updates, context }, receiver)
+        (Self { updates, wake: Arc::new(wake) }, receiver)
     }
 
     pub fn send(&self, update: Update) {
         drop(self.updates.send(update));
-        self.context.request_repaint();
+        (self.wake)();
     }
 
     pub fn listen_to_waiting_app(&self) {

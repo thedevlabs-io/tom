@@ -109,8 +109,9 @@ pub enum WindowAction {
 }
 
 impl App {
-    pub fn new(context: &Context, stores: Stores) -> (Self, Updater) {
-        let (updater, receiver) = Updater::new(context.clone());
+    /// `wake` is called from other threads when there is something for `take_updates`.
+    pub fn new(wake: impl Fn() + Send + Sync + 'static, stores: Stores) -> (Self, Updater) {
+        let (updater, receiver) = Updater::new(wake);
         let options = Options::new(stores.settings, stores.history.clone(), updater.clone());
         let app = Self {
             pane: Pane::Dictations,

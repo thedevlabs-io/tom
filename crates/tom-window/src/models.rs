@@ -184,7 +184,7 @@ mod tests {
     #[test]
     fn follows_a_download() {
         let model = SpeechModel::with_id("tinyasr-en").unwrap();
-        let (updater, _updates) = Updater::new(egui::Context::default());
+        let (updater, _updates) = Updater::new(|| {});
         let mut models = Models::new(updater);
         models.states.insert(model.id, ModelState::Missing);
         // Without a download, late news about an old one changes nothing.

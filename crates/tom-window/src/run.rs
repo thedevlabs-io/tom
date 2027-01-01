@@ -8,7 +8,7 @@ use tom_core::process;
 use tom_core::settings::{Appearance, WindowPlace};
 use tom_system::clipboard;
 use winit::application::ApplicationHandler;
-use winit::dpi::{LogicalSize, PhysicalPosition};
+use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, Position};
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{NativeKeyCode, PhysicalKey};
@@ -22,7 +22,7 @@ use crate::window_look;
 
 const USUAL_SIZE: LogicalSize<f64> = LogicalSize::new(960.0, 660.0);
 const SMALLEST_SIZE: LogicalSize<f64> = LogicalSize::new(780.0, 540.0);
-/// In pixels. The user has to be able to take hold of the window.
+/// In pixels, or in points on a Mac. The user has to be able to take hold of the window.
 const SMALLEST_VISIBLE_PART: i32 = 100;
 /// The letters that are on the screen are kept in one picture, which is this wide.
 const LARGEST_TEXTURE: usize = 2048;
@@ -30,6 +30,9 @@ const LARGEST_TEXTURE: usize = 2048;
 enum Event {
     /// Something wants to be drawn, now or then.
     Repaint(Instant),
+    /// Something happened outside the window. This doesn't come with `Repaint`, because Windows draws nothing of a minimised
+    /// window, and the toolkit asks only once until something is drawn.
+    Updated,
     Accessibility(accesskit_winit::Event),
     /// The fn key of a Mac went down or up.
     FnKey(bool),
@@ -56,7 +59,8 @@ pub fn run() -> ! {
     });
     let keys = proxy.clone();
     window_look::watch_fn_key(move |is_down| drop(keys.send_event(Event::FnKey(is_down))));
-    let (app, updater) = App::new(&context, Stores::standard());
+    let window = proxy.clone();
+    let (app, updater) = App::new(move || drop(window.send_event(Event::Updated)), Stores::standard());
     updater.listen_to_waiting_app();
     let mut runner = Runner {
         context,
@@ -82,6 +86,22 @@ struct Runner {
     modifiers: Vec<Key>,
     next_repaint: Option<Instant>,
     start: Instant,
+}
+
+/// How many pixels are one unit of the places that count for all screens together. Those of a Mac may have different densities,
+/// so macOS counts in points.
+fn unit(screen_scale: f64) -> f64 {
+    if cfg!(target_os = "macos") { screen_scale } else { 1.0 }
+}
+
+fn is_on_a_screen(event_loop: &ActiveEventLoop, (x, y): (i32, i32)) -> bool {
+    event_loop.available_monitors().any(|screen| {
+        let unit = unit(screen.scale_factor());
+        let corner: LogicalPosition<i32> = screen.position().to_logical(unit);
+        let size: LogicalSize<i32> = screen.size().to_logical(unit);
+        (corner.x..corner.x + size.width - SMALLEST_VISIBLE_PART).contains(&x)
+            && (corner.y..corner.y + size.height - SMALLEST_VISIBLE_PART).contains(&y)
+    })
 }
 
 /// The name of a key in the web standard. The toolkit uses the same ones, but has none for the key with the § of a Mac.
@@ -123,15 +143,12 @@ impl ApplicationHandler<Event> for Runner {
         if let Some(place) = self.app.options.settings.window_place {
             attributes = attributes.with_inner_size(LogicalSize::new(place.width, place.height));
             // A screen that isn't there any more must not take the window with it.
-            let is_on_screen = |&(x, y): &(i32, i32)| {
-                event_loop.available_monitors().any(|screen| {
-                    let (corner, size) = (screen.position(), screen.size().cast::<i32>());
-                    (corner.x..corner.x + size.width - SMALLEST_VISIBLE_PART).contains(&x)
-                        && (corner.y..corner.y + size.height - SMALLEST_VISIBLE_PART).contains(&y)
-                })
-            };
-            if let Some((x, y)) = place.corner.filter(is_on_screen) {
-                attributes = attributes.with_position(PhysicalPosition::new(x, y));
+            if let Some((x, y)) = place.corner.filter(|corner| is_on_a_screen(event_loop, *corner)) {
+                attributes = attributes.with_position(if cfg!(target_os = "macos") {
+                    Position::from(LogicalPosition::new(x, y))
+                } else {
+                    Position::from(PhysicalPosition::new(x, y))
+                });
             }
         }
         self.open(event_loop, window_look::with_look(attributes));
@@ -139,10 +156,10 @@ impl ApplicationHandler<Event> for Runner {
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Event) {
         match event {
-            Event::Repaint(time) => {
-                // Not while drawing: Windows draws nothing of a minimised window, which has to hear of them too.
+            Event::Repaint(time) => self.repaint_at(event_loop, time),
+            Event::Updated => {
                 let actions = self.app.take_updates(self.now());
-                self.repaint_at(event_loop, time);
+                self.request_redraw();
                 self.perform(event_loop, &actions);
             }
             Event::Accessibility(event) => self.handle_accessibility(event),
@@ -329,7 +346,10 @@ impl OpenWindow {
             && self.window.fullscreen().is_none()
             && self.window.is_minimized() != Some(true)
             && size.width >= SMALLEST_SIZE.width;
-        let corner = self.window.outer_position().ok().map(|corner| (corner.x, corner.y));
+        let corner = self.window.outer_position().ok().map(|corner| {
+            let corner: LogicalPosition<i32> = corner.to_logical(unit(self.window.scale_factor()));
+            (corner.x, corner.y)
+        });
         is_usual.then_some(WindowPlace { corner, width: size.width, height: size.height })
     }
 }

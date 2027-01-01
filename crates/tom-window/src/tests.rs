@@ -58,7 +58,8 @@ impl TestWindow {
         let painter = Rc::new(RefCell::new(Painter::default()));
         let path = folder.path().to_owned();
         let show = move |ui: &mut egui::Ui, app: &mut Option<App>| {
-            let app = app.get_or_insert_with(|| App::new(ui.ctx(), stores(&path)).0);
+            let context = ui.ctx().clone();
+            let app = app.get_or_insert_with(|| App::new(move || context.request_repaint(), stores(&path)).0);
             app.take_updates(ui.input(|input| input.time));
             // The harness leaves a margin that a window doesn't have.
             let whole = ui.ctx().content_rect();
@@ -321,6 +322,19 @@ fn escape_loses_nothing_by_accident() {
     window.harness.key_press(egui::Key::Escape);
     window.harness.run_ok();
     assert!(window.app().dictations.edit.draft.is_none() && window.has("Ask car thick."));
+}
+
+#[test]
+fn puts_the_cursor_into_a_text_every_time() {
+    let folder = with_dictations(&[("Ask car thick.", 0.0, Language::English)]);
+    let mut window = TestWindow::open(folder, &set_up(), 960.0, 660.0);
+    for _ in 0..2 {
+        window.harness.get_by_label("Correct").click_accesskit();
+        window.harness.run_ok();
+        assert!(window.harness.get_by_role_and_label(Role::MultilineTextInput, "Text").is_focused());
+        window.go_to(Pane::Settings);
+        window.go_to(Pane::Dictations);
+    }
 }
 
 #[test]

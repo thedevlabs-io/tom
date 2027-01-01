@@ -34,11 +34,12 @@ pub fn show(ui: &mut Ui, id: Id, draft: &mut String) -> Option<EditAction> {
             .layouter(&mut layouter),
     );
     name_field(ui, &field, "Text");
-    let is_new = Id::unique("the correction is open");
-    if ui.data(|data| data.get_temp::<Id>(is_new)) != Some(id) {
-        ui.data_mut(|data| data.insert_temp(is_new, id));
+    // It may have closed in any way, so what counts is whether it was there just before.
+    let (last_shown, now) = (id.with("last shown"), ui.ctx().cumulative_pass_nr());
+    if ui.data(|data| data.get_temp::<u64>(last_shown)).is_none_or(|last| last + 1 < now) {
         field.request_focus();
     }
+    ui.data_mut(|data| data.insert_temp(last_shown, now));
     if field.has_focus() && ui.input(|input| input.key_pressed(Key::Enter) && !input.modifiers.shift) {
         action = Some(EditAction::Save);
     }
@@ -56,9 +57,6 @@ pub fn show(ui: &mut Ui, id: Id, draft: &mut String) -> Option<EditAction> {
             action = Some(EditAction::Cancel);
         }
     });
-    if action.is_some() {
-        ui.data_mut(|data| data.remove::<Id>(is_new));
-    }
     action
 }
 

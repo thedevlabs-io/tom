@@ -54,7 +54,8 @@ fn known_shortcuts<'de, D: Deserializer<'de>>(values: D) -> Result<BTreeMap<Stri
         .collect())
 }
 
-/// Where the window was when it closed. The corner is in the pixels of all screens together, and not every desktop tells it.
+/// Where the window was when it closed. The corner counts for all screens together, in pixels, or in points on a Mac. Not every
+/// desktop tells it.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WindowPlace {
     pub corner: Option<(i32, i32)>,
