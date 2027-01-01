@@ -16,7 +16,7 @@ use crate::theme::{CONTROL_CORNER, TITLE, Theme, sans};
 
 pub fn show(ui: &mut Ui, app: &mut App) {
     let theme = Theme::of(ui);
-    let App { options, meetings, .. } = app;
+    let App { options, meetings, agents, .. } = app;
     let is_recording = meetings.is_recording();
     Page::new("settings").show(
         ui,
@@ -33,6 +33,8 @@ pub fn show(ui: &mut Ui, app: &mut App) {
             setting_group(ui, |rows| show_badge(rows, options, is_recording));
             section_title(ui, "General");
             setting_group(ui, |rows| show_general(rows, options));
+            section_title(ui, "Experiments");
+            setting_group(ui, |rows| super::agents::show_switch(rows, agents, options));
             ui.add_space(20.0);
             ui.vertical_centered(|ui| {
                 let text = format!("Everything stays on this {COMPUTER}");
@@ -41,6 +43,7 @@ pub fn show(ui: &mut Ui, app: &mut App) {
         },
     );
     confirm_shorter_history(ui, app);
+    super::agents::confirm_removal(ui, &mut app.agents);
 }
 
 fn confirm_shorter_history(ui: &Ui, app: &mut App) {

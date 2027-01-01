@@ -11,6 +11,8 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, TestRenderer};
 use tom_core::Language;
 use tom_core::accent_color::AccentColor;
+use tom_core::agent_messages::{AgentMessage, AgentMessages};
+use tom_core::agent_talk::{AgentSettings, MessageLength};
 use tom_core::dictation_history::{DictationHistory, HistoryLength, SavedDictation};
 use tom_core::meeting::{Meeting, MeetingLine, Speaker};
 use tom_core::meeting_store::MeetingStore;
@@ -18,12 +20,15 @@ use tom_core::moment::{DAY, Moment};
 use tom_core::settings::{Appearance, Settings, SettingsStore};
 use tom_core::shortcut::ShortcutAction;
 use tom_core::vocabulary::VocabularyStore;
+use tom_core::voice_files::VoiceFiles;
 use tom_system::shortcuts::KeyWatcher;
 
+use crate::agents::VoiceState;
 use crate::app::{App, Pane, Stores};
 use crate::painter::{Canvas, Painter};
 use crate::testing::TemporaryFolder;
 use crate::theme::{NARROWEST_SIDEBAR, install_fonts};
+use crate::updates::{Update, VoiceUpdate};
 
 /// Keeps the letters and icons that egui makes, so that a picture can be painted at any time.
 struct Screen(Rc<RefCell<Painter>>);
@@ -97,6 +102,12 @@ impl TestWindow {
         self.harness.run_ok();
     }
 
+    /// Something that happens outside the window.
+    fn update(&mut self, update: Update) {
+        self.app().take_now(update);
+        self.harness.run_ok();
+    }
+
     fn has(&self, text: &str) -> bool {
         self.harness.query_all_by_label_contains(text).next().is_some()
     }
@@ -133,6 +144,8 @@ fn stores(folder: &Path) -> Stores {
         history: DictationHistory::new(folder),
         meetings: MeetingStore::new(folder.join("Meetings")),
         vocabulary: VocabularyStore::new(folder),
+        agent_messages: AgentMessages::new(folder),
+        voice: VoiceFiles::new(folder.join("Phonon")),
     }
 }
 
@@ -465,6 +478,158 @@ fn asks_before_a_shorter_history_deletes_anything() {
         let stores = stores(window.folder.path());
         assert_eq!((stores.settings.load().history_length, stores.history.all().unwrap().len()), (length, count));
     }
+}
+
+/// Puts empty files in place of the voice.
+fn with_voice() -> TemporaryFolder {
+    let folder = TemporaryFolder::new();
+    let voice = stores(folder.path()).voice;
+    fs::create_dir(voice.model().parent().unwrap()).unwrap();
+    for file in [voice.config(), voice.tokenizer(), voice.speaker(), voice.model()] {
+        fs::write(file, "").unwrap();
+    }
+    folder
+}
+
+#[test]
+fn keeps_agents_away_until_the_user_wants_them() {
+    let mut window = TestWindow::with_size(&set_up(), 960.0, 1400.0);
+    window.click("Settings");
+    assert!(window.has("Let coding agents talk to you") && window.has("Download 65 MB") && !window.has("Agents"));
+    window.save_picture("dark-experiments");
+    let mut window = TestWindow::open(with_voice(), &set_up(), 960.0, 1400.0);
+    window.click("Settings");
+    window.click("Let coding agents talk to you");
+    assert!(stores(window.folder.path()).settings.load().agents.may_speak);
+    window.click("Agents");
+    assert!(window.has("Copy Prompt") && window.has("Nothing yet."));
+    stores(window.folder.path()).agent_messages.add(AgentMessage::new("Codex", None, "Hello.")).unwrap();
+    wait_for(&mut window, "Hello.");
+    window.click("Settings");
+    window.click("Let coding agents talk to you");
+    assert!(!window.has("Agents"));
+    window.click("Remove the voice and all messages");
+    window.save_picture("dark-remove-voice");
+    window.click("Remove");
+    assert!(window.has("Download 65 MB") && !window.has("Remove the voice"));
+    let stores = stores(window.folder.path());
+    assert!(!stores.voice.exist() && !stores.agent_messages.file().exists());
+}
+
+/// Agents speak whenever they want, and the window looks for it once in a while.
+fn wait_for(window: &mut TestWindow, text: &str) {
+    for _ in 0..50 {
+        if window.has(text) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        window.harness.run_ok();
+    }
+    panic!("“{text}” doesn't appear");
+}
+
+#[test]
+fn turns_agents_on_when_the_voice_has_arrived() {
+    let mut window = TestWindow::with_size(&set_up(), 960.0, 1400.0);
+    window.click("Settings");
+    window.app().agents.voice = VoiceState::Downloading(0.4);
+    window.harness.run_ok();
+    window.save_picture("dark-voice-download");
+    assert!(window.has("Cancel") && !window.app().may_close());
+    window.harness.run_ok();
+    assert!(window.has("The voice isn’t ready yet"));
+    window.click("Keep the Window Open");
+    window.update(Update::Voice(VoiceUpdate::Ended(Ok(()))));
+    assert!(window.has("Agents") && stores(window.folder.path()).settings.load().agents.may_speak);
+    // Late news of a download that was cancelled.
+    window.app().agents.voice = VoiceState::Missing;
+    window.update(Update::Voice(VoiceUpdate::Ended(Ok(()))));
+    assert_eq!(window.app().agents.voice, VoiceState::Missing);
+}
+
+#[test]
+fn keeps_what_the_user_wrote_when_the_window_closes() {
+    let settings = Settings { agents: AgentSettings { may_speak: true, ..Default::default() }, ..set_up() };
+    let mut window = TestWindow::with_size(&settings, 780.0, 1100.0);
+    window.click("Agents");
+    window.write_into("Anything else", "Be dry.");
+    assert!(window.app().may_close());
+    assert_eq!(stores(window.folder.path()).settings.load().agents.wishes, "Be dry.");
+}
+
+#[test]
+fn can_always_turn_agents_off() {
+    // Somebody may delete the voice by hand, and still has to be able to turn it off.
+    let settings = Settings { agents: AgentSettings { may_speak: true, ..Default::default() }, ..set_up() };
+    let mut window = TestWindow::with_size(&settings, 960.0, 1400.0);
+    window.click("Settings");
+    assert!(window.has("Download 65 MB"));
+    window.click("Let coding agents talk to you");
+    assert!(!stores(window.folder.path()).settings.load().agents.may_speak);
+}
+
+#[test]
+fn shows_what_agents_said() {
+    let folder = with_voice();
+    let messages = stores(folder.path()).agent_messages;
+    let quiet = AgentMessage::new("Codex", Some("gpt-5.5-codex".into()), "I need your decision about the database.");
+    for message in [
+        quiet.clone(),
+        AgentMessage::new("Visual Studio Code Insiders", Some("m".repeat(40)), "This one has long names."),
+        AgentMessage::new("Claude Code", Some("claude-opus-5-6".into()), "The release is out, and all the tests pass."),
+    ] {
+        messages.add(message).unwrap();
+    }
+    messages.finish(&quiet.id, Some("You may have missed this. The microphone was in use.")).unwrap();
+    let settings = Settings { agents: AgentSettings { may_speak: true, ..Default::default() }, ..set_up() };
+    let mut window = TestWindow::open(folder, &settings, 780.0, 1400.0);
+    window.click("Agents");
+    assert!(
+        window.has("The release is out") && window.has("claude-opus-5-6") && window.has("The microphone was in use.")
+    );
+    window.save_picture("dark-agents");
+    let (model, button) =
+        (window.harness.get_by_label(&"m".repeat(40)).rect(), window.harness.get_by_label("Copy Prompt").rect());
+    assert!(model.right() < button.right(), "long names stay inside the card");
+    window.click("Delete all messages");
+    window.click("Delete All");
+    assert!(window.has("Nothing yet.") && stores(window.folder.path()).agent_messages.all().unwrap().is_empty());
+}
+
+#[test]
+fn lets_the_user_say_how_agents_talk() {
+    let settings = Settings { agents: AgentSettings { may_speak: true, ..Default::default() }, ..set_up() };
+    let mut window = TestWindow::with_size(&settings, 960.0, 1250.0);
+    window.click("Agents");
+    window.click("A few");
+    window.write_into("Your name", "Akhshy");
+    window.harness.key_press(egui::Key::Enter);
+    window.harness.run_ok();
+    let saved = stores(window.folder.path()).settings.load().agents;
+    assert_eq!((saved.length, saved.user_name.as_str()), (MessageLength::FewSentences, "Akhshy"));
+    window.write_into("Anything else", "Be dry.");
+    window.click("Dictations");
+    assert_eq!(stores(window.folder.path()).settings.load().agents.wishes, "Be dry.");
+    window.click("Agents");
+    window.write_into("Word", "Akhshy");
+    window.write_into("Sounds like", "ˈʌkʃeɪ");
+    window.click("Add");
+    assert!(window.has("ordinary English letters"));
+    window.app().agents.word.clear();
+    window.app().agents.sound.clear();
+    window.harness.run_ok();
+    assert!(!window.has("ordinary English letters"));
+    for (word, sound) in [("Akhshy", "Akshay"), ("nginx", "engine x")] {
+        window.write_into("Word", word);
+        window.write_into("Sounds like", sound);
+        window.click("Add");
+    }
+    window.save_picture("dark-agents-words");
+    assert!(window.has("Sounds like Akshay") && window.has("Sounds like engine x"));
+    window.harness.get_all_by_label("Delete").next().unwrap().click();
+    window.harness.run_ok();
+    let known = stores(window.folder.path()).settings.load().agents;
+    assert_eq!(known.pronounced("Akhshy, nginx is up."), "Akshay, nginx is up.");
 }
 
 #[test]

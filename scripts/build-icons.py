@@ -11,10 +11,10 @@ from pathlib import Path
 
 ICONS = {
     "ALERT": "circle-alert", "ARROW_DOWN": "arrow-down", "ARROW_RIGHT": "arrow-right", "ARROW_UP": "arrow-up",
-    "BOOK": "book-a", "CHECK": "check", "CHEVRON_DOWN": "chevron-down", "CHEVRON_RIGHT": "chevron-right",
+    "BOOK": "book-a", "BOT": "bot", "CHECK": "check", "CHEVRON_DOWN": "chevron-down", "CHEVRON_RIGHT": "chevron-right",
     "CIRCLE": "circle", "CIRCLE_CHECK": "circle-check", "COMMAND": "command", "COPY": "copy", "CPU": "cpu",
     "CROSS": "x", "DOWNLOAD": "download", "PENCIL": "pencil", "PEOPLE": "users", "SEARCH": "search",
-    "SLIDERS": "sliders-horizontal", "TRASH": "trash-2", "WAVEFORM": "audio-lines",
+    "SLIDERS": "sliders-horizontal", "SPEAKER": "volume-2", "TRASH": "trash-2", "WAVEFORM": "audio-lines",
 }
 LOGOS = {"LOGO": "logo.svg", "THE_DEV_LABS": "thedevlabs.svg"}
 ROUND = 0.5522847498

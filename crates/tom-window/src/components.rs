@@ -42,6 +42,12 @@ pub fn problem_label(ui: &mut Ui, text: &str) {
     });
 }
 
+const TAG_MARGIN: i8 = 7;
+
+pub fn tag_width(ui: &Ui, text: &str) -> f32 {
+    ui.painter().layout_job(mono(11.0).job(text, Color32::PLACEHOLDER)).size().x + 2.0 * f32::from(TAG_MARGIN)
+}
+
 pub fn tag(ui: &mut Ui, text: &str, is_highlighted: bool) {
     let theme = Theme::of(ui);
     let (ink, surface) =
@@ -49,7 +55,7 @@ pub fn tag(ui: &mut Ui, text: &str, is_highlighted: bool) {
     Frame::new()
         .fill(surface)
         .corner_radius(MARK_CORNER)
-        .inner_margin(Margin::symmetric(7, 2))
+        .inner_margin(Margin::symmetric(TAG_MARGIN, 2))
         .show(ui, |ui| line(ui, text, mono(11.0), ink));
 }
 

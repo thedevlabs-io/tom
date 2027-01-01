@@ -1,5 +1,6 @@
 //! Tom's window. It runs in a process of its own, and gives all of its memory back when it closes.
 
+mod agents;
 mod app;
 mod components;
 mod dictations;

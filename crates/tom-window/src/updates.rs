@@ -1,16 +1,23 @@
 //! What happens outside the window: on other threads, and in the waiting app that opened it.
 
 use std::io::{self, Write};
+use std::path::PathBuf;
+use std::process::Command;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::thread;
+use std::time::Duration;
+use std::{fs, thread};
 
 use tom_core::Failure;
 use tom_core::helper_event::{Message, WindowRequest, WindowUpdate};
+use tom_core::process::own_program;
 use tom_core::speech_model::SpeechModel;
 use tom_system::desktop;
 use tom_system::permissions::Permissions;
 use tom_system::shortcuts::{KeyWatcher, key_watcher};
+
+/// How often the window looks for something new from the agents.
+const TIME_BETWEEN_LOOKS: Duration = Duration::from_secs(1);
 
 pub enum Update {
     WaitingApp(WindowUpdate),
@@ -21,6 +28,14 @@ pub enum Update {
     PrefersDark(bool),
     KeyWatcher(KeyWatcher),
     Download(&'static SpeechModel, DownloadUpdate),
+    Voice(VoiceUpdate),
+    /// An agent said something.
+    AgentsSpoke,
+}
+
+pub enum VoiceUpdate {
+    Progress(f32),
+    Ended(Result<(), Failure>),
 }
 
 pub enum DownloadUpdate {
@@ -78,6 +93,38 @@ impl Updater {
             let watcher = key_watcher();
             if watcher != KeyWatcher::Tom {
                 updater.send(Update::KeyWatcher(watcher));
+            }
+        });
+    }
+
+    /// Shows what was in the way, if the user can't hear it.
+    pub fn say(&self, text: String) {
+        let updater = self.clone();
+        thread::spawn(move || {
+            let result = own_program().and_then(|tom| Command::new(tom).args(["--say", &text]).output());
+            let problem = result.map_or_else(
+                |error| error.to_string(),
+                |output| String::from_utf8_lossy(&output.stdout).trim().to_owned(),
+            );
+            if !problem.is_empty() {
+                updater.send(Update::WaitingApp(WindowUpdate::Notice(problem)));
+            }
+        });
+    }
+
+    /// Agents start their own processes of Tom, which don't know the window. So it looks at the file.
+    pub fn watch_agents(&self, file: PathBuf) {
+        let updater = self.clone();
+        let last_change = move || fs::metadata(&file).and_then(|file| file.modified()).ok();
+        thread::spawn(move || {
+            let mut known = last_change();
+            loop {
+                thread::sleep(TIME_BETWEEN_LOOKS);
+                let newest = last_change();
+                if newest != known {
+                    known = newest;
+                    updater.send(Update::AgentsSpoke);
+                }
             }
         });
     }

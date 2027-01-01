@@ -1,3 +1,4 @@
+pub mod agents;
 pub mod dictations;
 pub mod meetings;
 pub mod models;

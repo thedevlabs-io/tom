@@ -6,12 +6,15 @@ use egui::{
     WidgetInfo, pos2, vec2,
 };
 use tom_core::accent_color::AccentColor;
+use tom_core::agent_messages::AgentMessages;
 use tom_core::dictation_history::DictationHistory;
 use tom_core::helper_event::{WindowRequest, WindowUpdate};
 use tom_core::meeting_store::MeetingStore;
 use tom_core::settings::{Appearance, SettingsStore, USUAL_SIDEBAR_WIDTH};
 use tom_core::vocabulary::VocabularyStore;
+use tom_core::voice_files::VoiceFiles;
 
+use crate::agents::Agents;
 use crate::components::{Answer, built_by, confirmation, line};
 use crate::dictations::Dictations;
 use crate::meetings::Meetings;
@@ -34,20 +37,30 @@ pub enum Pane {
     Dictations,
     Meetings,
     Vocabulary,
+    /// Only while the user lets agents speak.
+    Agents,
     Models,
     Shortcuts,
     Settings,
 }
 
 impl Pane {
-    const ALL: [Self; 6] =
-        [Self::Dictations, Self::Meetings, Self::Vocabulary, Self::Models, Self::Shortcuts, Self::Settings];
+    const ALL: [Self; 7] = [
+        Self::Dictations,
+        Self::Meetings,
+        Self::Vocabulary,
+        Self::Agents,
+        Self::Models,
+        Self::Shortcuts,
+        Self::Settings,
+    ];
 
     fn name(self) -> &'static str {
         match self {
             Self::Dictations => "Dictations",
             Self::Meetings => "Meetings",
             Self::Vocabulary => "Vocabulary",
+            Self::Agents => "Agents",
             Self::Models => "Models",
             Self::Shortcuts => "Shortcuts",
             Self::Settings => "Settings",
@@ -59,6 +72,7 @@ impl Pane {
             Self::Dictations => shapes::WAVEFORM,
             Self::Meetings => shapes::PEOPLE,
             Self::Vocabulary => shapes::BOOK,
+            Self::Agents => shapes::BOT,
             Self::Models => shapes::CPU,
             Self::Shortcuts => shapes::COMMAND,
             Self::Settings => shapes::SLIDERS,
@@ -72,6 +86,8 @@ pub struct Stores {
     pub history: DictationHistory,
     pub meetings: MeetingStore,
     pub vocabulary: VocabularyStore,
+    pub agent_messages: AgentMessages,
+    pub voice: VoiceFiles,
 }
 
 impl Stores {
@@ -81,6 +97,8 @@ impl Stores {
             history: DictationHistory::standard(),
             meetings: MeetingStore::standard(),
             vocabulary: VocabularyStore::standard(),
+            agent_messages: AgentMessages::standard(),
+            voice: VoiceFiles::standard(),
         }
     }
 }
@@ -91,6 +109,7 @@ pub struct App {
     pub dictations: Dictations,
     pub meetings: Meetings,
     pub words: Words,
+    pub agents: Agents,
     pub models: Models,
     pub options: Options,
     /// Shown for a moment at the bottom of the window, until this time.
@@ -118,6 +137,7 @@ impl App {
             dictations: Dictations::new(stores.history, options.settings.history_length),
             meetings: Meetings::new(stores.meetings, stores.vocabulary.clone()),
             words: Words::new(stores.vocabulary),
+            agents: Agents::new(stores.voice, stores.agent_messages, &options.settings, updater.clone()),
             models: Models::new(updater.clone()),
             options,
             notice: None,
@@ -132,6 +152,7 @@ impl App {
     pub fn save_drafts(&mut self) {
         self.dictations.leave_edit();
         self.meetings.leave_edit();
+        self.agents.save_manners(&mut self.options);
     }
 
     pub fn go_to(&mut self, pane: Pane) {
@@ -145,7 +166,7 @@ impl App {
     /// Whether the window may close now. Otherwise it asks the user.
     pub fn may_close(&mut self) -> bool {
         self.save_drafts();
-        self.is_confirming_close = self.models.is_busy();
+        self.is_confirming_close = self.models.is_busy() || self.agents.is_downloading();
         !self.is_confirming_close
     }
 
@@ -157,6 +178,11 @@ impl App {
             actions.extend(self.take(update, now));
         }
         actions
+    }
+
+    #[cfg(test)]
+    pub fn take_now(&mut self, update: Update) {
+        self.take(update, 0.0);
     }
 
     pub fn show_notice_since(&mut self, text: String, now: f64) {
@@ -181,6 +207,14 @@ impl App {
             Update::Permissions(permissions) => self.options.use_permissions(permissions),
             Update::PrefersDark(is_dark) => self.prefers_dark = Some(is_dark),
             Update::KeyWatcher(watcher) => self.options.key_watcher = watcher,
+            Update::AgentsSpoke => self.agents.load(),
+            Update::Voice(update) => {
+                if self.agents.handle(update) {
+                    // Whoever downloads the voice wants to hear it.
+                    self.options.change(|settings| settings.agents.may_speak = true);
+                    self.agents.watch();
+                }
+            }
             Update::Download(model, update) => {
                 if let Some(ready) = self.models.handle(model, update) {
                     // Whoever downloads a model wants to use it.
@@ -239,6 +273,7 @@ impl App {
             Pane::Dictations => pages::dictations::show(ui, self),
             Pane::Meetings => pages::meetings::show(ui, self),
             Pane::Vocabulary => pages::vocabulary::show(ui, self),
+            Pane::Agents => pages::agents::show(ui, self),
             Pane::Models => pages::models::show(ui, self),
             Pane::Shortcuts => pages::shortcuts::show(ui, self),
             Pane::Settings => pages::settings::show(ui, self),
@@ -250,7 +285,8 @@ impl App {
             return false;
         }
         let text = "If you close Tom’s window now, the download stops. You can continue it later.";
-        let answer = confirmation(ui, "A model isn’t ready yet", text, "Keep the Window Open", "Stop and Close");
+        let title = if self.models.is_busy() { "A model isn’t ready yet" } else { "The voice isn’t ready yet" };
+        let answer = confirmation(ui, title, text, "Keep the Window Open", "Stop and Close");
         self.is_confirming_close = answer.is_none();
         answer == Some(Answer::No)
     }
@@ -284,7 +320,8 @@ impl App {
         let mut upper = ui.new_child(UiBuilder::new().max_rect(top).layout(Layout::top_down(Align::Min)));
         show_name(&mut upper, self.options.settings.accent_color);
         upper.add_space(22.0);
-        for pane in Pane::ALL {
+        let may_agents_speak = self.options.settings.agents.may_speak;
+        for pane in Pane::ALL.into_iter().filter(|&pane| pane != Pane::Agents || may_agents_speak) {
             if self.show_item(&mut upper, pane) {
                 self.go_to(pane);
             }
