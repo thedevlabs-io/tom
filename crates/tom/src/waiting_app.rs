@@ -22,9 +22,9 @@ use crate::dictation;
 use crate::helper_process::HelperProcess;
 use crate::menu::{Menu, MenuAction};
 
-/// Dictations and meetings say all the time that they are still writing. To replace a model that hangs takes up to 24 minutes, and
-/// up to four more if it has only just started.
-const LONGEST_SILENCE: Duration = Duration::from_mins(30);
+/// Dictations and meetings say all the time that they are still writing. They give up by themselves when their model has done
+/// nothing for half an hour, and need up to 24 minutes more to notice it.
+const LONGEST_SILENCE: Duration = Duration::from_hours(1);
 /// Shorter presses of a key are accidents.
 const SHORTEST_HOLD: Duration = Duration::from_millis(300);
 /// Someone who wants to stop may press the key just after Tom stopped by itself. That must not start again.
@@ -433,7 +433,7 @@ impl WaitingApp {
             HelperEvent::MeetingSaved => self.tell_window(&WindowUpdate::Notice("The meeting is saved.".into())),
             HelperEvent::CallEnded => self.notify_own_stop("The call ended, so Tom stopped recording."),
             HelperEvent::MeetingWentQuiet => {
-                self.notify_own_stop("Nobody spoke for 10 minutes, so Tom stopped recording.");
+                self.notify_own_stop("Tom heard no words for 10 minutes, so it stopped recording.");
             }
             HelperEvent::NothingHeard => self.notify("Tom heard no words in the meeting, so it saved nothing."),
             event => self.handle_problem(event),

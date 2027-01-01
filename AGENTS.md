@@ -42,7 +42,7 @@ window changes the settings in its own process, and tells the waiting app about 
 The waiting app starts the others and talks to them through their standard input and output, one line per message
 (`helper_event.rs`). Dictations and meetings stop when their input closes, and then say `writing` after every piece that their
 model has done. The waiting app ends one that doesn't say so within half a minute, because its microphone may still be on, and
-later one that says nothing for half an hour. Don't use something that any program can send to, such as distributed
+later one that says nothing for an hour. Don't use something that any program can send to, such as distributed
 notifications: any app could then make Tom record.
 
 Recording has its own process because only the end of a process gives all of its memory back.
@@ -57,7 +57,8 @@ dictation or meeting process (`tiny_asr.rs`). The bigger models need
 `tom-engine`. `engine_process.rs` starts it, sends it the sound (`engine_pipe.rs`), and starts another one if it dies or hangs.
 On one core of a processor, Whisper needs 40 s for 10 s of sound, so the time limit is for each run of the model and not for a
 piece of sound. It is ten minutes, because two meetings at once take twice as long on a slow computer. In a meeting, a piece
-that fails twice becomes "[…]", and Tom goes on recording.
+that fails twice becomes "[…]", and Tom goes on recording. A meeting ends by itself after ten minutes without words. For
+that, Tom looks how far the model has come and not at the clock, because a slow one may be far behind (`NotesProgress`).
 Four habits of these models need care in `engine.rs`:
 
 - They write invented sentences when nobody speaks, so a voice detector comes first.

@@ -36,7 +36,9 @@ impl Recogniser {
             Self::TinyAsr(engine) => surviving(|| engine.words(&samples)),
             Self::Transcribe(engine) => engine.words(&samples, on_progress),
         };
-        on_progress();
+        if words.is_ok() {
+            on_progress();
+        }
         words
     }
 }

@@ -1,8 +1,7 @@
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tom_core::call_watcher::CallWatcher;
 use tom_core::clock::ContinuousInstant;
@@ -30,11 +29,14 @@ use crate::waiting_sound::WaitingSound;
 const CHECK_INTERVAL: Duration = Duration::from_secs(5);
 const LONGEST_WAIT_FOR_OTHERS: Duration = Duration::from_secs(20);
 const LONGEST_SILENCE: Duration = Duration::from_mins(10);
+/// A model that hangs is replaced within 24 minutes. One that has done nothing for even longer doesn't work, and then nobody
+/// knows whether anybody still speaks.
+const LONGEST_STANDSTILL: Duration = Duration::from_mins(30);
 /// With so much sound from both sides waiting for it, a model won't catch up any more, and the user should know.
 const MOST_WAITING_SAMPLES: usize = 2 * 60 * SAMPLE_RATE;
-/// So many in a row on one side mean that the model doesn't work at all. One piece that is too difficult can fail four times,
-/// because its parts are heard again.
-const MOST_FAILURES: usize = 6;
+/// So many in a row mean that the model doesn't work at all. A passage that is too difficult can fail eight times: both sides may
+/// have heard it, and the parts of a piece are heard again.
+const MOST_FAILURES: usize = 12;
 
 enum Event {
     /// What the microphone reports, and how long after the start. Starting a microphone again can keep this thread busy for
@@ -45,7 +47,6 @@ enum Event {
     Check,
     /// The model has done a part of its work.
     ModelWorks,
-    LinesSaved,
     LookChanged,
     Stop,
     /// Everything that was recorded has arrived.
@@ -71,7 +72,6 @@ struct MeetingRecording {
     has_heard_others: bool,
     has_warned_about_others: bool,
     others_playing_for: Duration,
-    last_words: ContinuousInstant,
     mark: ProgressMark,
     is_finishing: bool,
 }
@@ -127,7 +127,6 @@ impl MeetingRecording {
             has_heard_others: false,
             has_warned_about_others: false,
             others_playing_for: Duration::ZERO,
-            last_words: start,
             mark,
             is_finishing: false,
         };
@@ -154,7 +153,6 @@ impl MeetingRecording {
             // A slow model may take long, and the next meeting has a badge of its own.
             Event::Check => self.badge = None,
             Event::ModelWorks if self.is_finishing => helper::report(&HelperEvent::Writing),
-            Event::LinesSaved => self.last_words = ContinuousInstant::now(),
             Event::LookChanged => {
                 self.settings = Settings::load();
                 if let Some(badge) = &self.badge {
@@ -194,7 +192,7 @@ impl MeetingRecording {
             badge.hear(sound);
         }
         let time = end.as_secs_f64() - seconds(sound.len());
-        self.notes.waiting_samples.fetch_add(sound.len(), Ordering::Relaxed);
+        locked(&self.notes.progress).waiting_samples += sound.len();
         self.notes.send(Work::Hear(speaker, WaitingSound::new(sound), time));
     }
 
@@ -209,7 +207,7 @@ impl MeetingRecording {
             helper::report(&reason);
         }
         self.mark.change_to_writing();
-        self.notes.is_recording_over.store(true, Ordering::Relaxed);
+        locked(&self.notes.progress).is_recording_over = true;
         helper::report_stop();
         if let Some(badge) = &self.badge {
             badge.show_writing();
@@ -221,12 +219,20 @@ impl MeetingRecording {
     // MARK: - Changes during the meeting
 
     fn check(&mut self) {
-        let activities = call_activity::now();
-        if self.call_watcher.has_call_ended(&activities, self.start.elapsed().as_secs_f64()) {
+        let (activities, now) = (call_activity::now(), self.start.elapsed().as_secs_f64());
+        if self.call_watcher.has_call_ended(&activities, now) {
             return self.finish(Some(HelperEvent::CallEnded));
         }
-        if self.last_words.elapsed() > LONGEST_SILENCE {
+        let (silence, does_stand_still) = {
+            let progress = locked(&self.notes.progress);
+            (progress.silence(now), progress.does_stand_still(Instant::now()))
+        };
+        if silence > LONGEST_SILENCE.as_secs_f64() {
             return self.finish(Some(HelperEvent::MeetingWentQuiet));
+        }
+        if does_stand_still {
+            let reason = "The model has written nothing for half an hour, so Tom stopped recording.";
+            return self.finish(Some(HelperEvent::Warning(reason.to_owned())));
         }
         self.check_microphone();
         if self.system_sound.is_none() {
@@ -307,8 +313,7 @@ enum Work {
 /// What the thread that writes the notes still has to do.
 struct NotesQueue {
     work: Sender<Work>,
-    waiting_samples: Arc<AtomicUsize>,
-    is_recording_over: Arc<AtomicBool>,
+    progress: Arc<Mutex<NotesProgress>>,
 }
 
 impl NotesQueue {
@@ -318,38 +323,70 @@ impl NotesQueue {
     }
 }
 
+/// What the two threads know of each other. The times are in seconds after the start of the meeting.
+struct NotesProgress {
+    waiting_samples: usize,
+    is_recording_over: bool,
+    /// How far the model has come. A slow one may be an hour behind.
+    heard_until: f64,
+    last_words: f64,
+    /// When the model last did a part of its work.
+    last_success: Instant,
+}
+
+impl NotesProgress {
+    fn new() -> Self {
+        Self {
+            waiting_samples: 0,
+            is_recording_over: false,
+            heard_until: 0.0,
+            last_words: 0.0,
+            last_success: Instant::now(),
+        }
+    }
+
+    /// How long nobody has spoken. What the model hasn't heard yet may be speech.
+    fn silence(&self, now: f64) -> f64 {
+        let known_until = if self.waiting_samples == 0 { now } else { self.heard_until };
+        known_until - self.last_words
+    }
+
+    fn does_stand_still(&self, now: Instant) -> bool {
+        self.waiting_samples > 0 && now - self.last_success > LONGEST_STANDSTILL
+    }
+}
+
+fn locked(progress: &Mutex<NotesProgress>) -> MutexGuard<'_, NotesProgress> {
+    progress.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// Writes down what both sides say, on a thread of its own.
 struct Notes {
     meeting: Meeting,
     store: MeetingStore,
     mailbox: Mailbox<Event>,
-    waiting_samples: Arc<AtomicUsize>,
-    is_recording_over: Arc<AtomicBool>,
+    progress: Arc<Mutex<NotesProgress>>,
     has_lines: bool,
     has_fallen_behind: bool,
-    /// Why the model failed the last time. The user doesn't know yet.
+    /// How often in a row the model has failed.
+    failures: usize,
+    /// Why it failed the last time. The user doesn't know yet.
     failure: Option<Failure>,
     has_warned_about_gap: bool,
-}
-
-/// What one person or the others say, and how often in a row the model couldn't write it.
-struct Side {
-    track: MeetingTrack,
-    failures: usize,
 }
 
 impl Notes {
     fn start(meeting: Meeting, store: MeetingStore, mailbox: Mailbox<Event>) -> NotesQueue {
         let (sender, work) = mpsc::channel();
-        let queue = NotesQueue { work: sender, waiting_samples: Arc::default(), is_recording_over: Arc::default() };
+        let queue = NotesQueue { work: sender, progress: Arc::new(Mutex::new(NotesProgress::new())) };
         let notes = Self {
             meeting,
             store,
             mailbox,
-            waiting_samples: Arc::clone(&queue.waiting_samples),
-            is_recording_over: Arc::clone(&queue.is_recording_over),
+            progress: Arc::clone(&queue.progress),
             has_lines: false,
             has_fallen_behind: false,
+            failures: 0,
             failure: None,
             has_warned_about_gap: false,
         };
@@ -373,22 +410,25 @@ impl Notes {
         let model = Settings::load().usable_model(language).ok_or_else(missing)?;
         let vocabulary = VocabularyStore::standard().load().unwrap_or_default();
         let mut recogniser = Recogniser::new(model, &vocabulary)?;
-        let [mut you, mut others] = Speaker::ALL.map(|speaker| Side { track: MeetingTrack::new(speaker), failures: 0 });
+        let [mut you, mut others] = Speaker::ALL.map(MeetingTrack::new);
         for work in work {
             match work {
                 Work::Hear(speaker, sound, time) => {
                     let sound = sound.samples();
-                    let waiting = self.waiting_samples.fetch_sub(sound.len(), Ordering::Relaxed);
-                    if waiting > MOST_WAITING_SAMPLES {
+                    if locked(&self.progress).waiting_samples > MOST_WAITING_SAMPLES {
                         self.warn_about_slow_model();
                     }
-                    let Side { track, failures } = if speaker == Speaker::You { &mut you } else { &mut others };
-                    let lines = track.add(&sound, time, &mut |sound| self.hear(sound, &mut recogniser, failures))?;
+                    let track = if speaker == Speaker::You { &mut you } else { &mut others };
+                    let lines = track.add(&sound, time, &mut |sound| self.hear(sound, &mut recogniser))?;
                     self.save(&lines)?;
+                    let mut progress = locked(&self.progress);
+                    progress.heard_until = time;
+                    // Only now, so that this sound counts as waiting while the model is busy with it.
+                    progress.waiting_samples -= sound.len();
                 }
                 Work::Finish => {
-                    for Side { track, failures } in [&mut you, &mut others] {
-                        let lines = track.finish(&mut |sound| self.hear(sound, &mut recogniser, failures))?;
+                    for track in [&mut you, &mut others] {
+                        let lines = track.finish(&mut |sound| self.hear(sound, &mut recogniser))?;
                         self.save(&lines)?;
                     }
                     if self.has_lines {
@@ -405,16 +445,16 @@ impl Notes {
 
     /// A piece that the model can't write becomes a gap. The meeting goes on: the model may only have been too slow for a while,
     /// and nobody can record the rest again. Once the recording is over, a model that only fails ends it.
-    fn hear(
-        &mut self,
-        sound: &[f32],
-        recogniser: &mut Recogniser,
-        failures: &mut usize,
-    ) -> Result<Vec<RecognisedWord>, Failure> {
-        let words = recogniser.words(sound, &|| self.mailbox.send(Event::ModelWorks));
-        *failures = if words.is_err() { *failures + 1 } else { 0 };
+    fn hear(&mut self, sound: &[f32], recogniser: &mut Recogniser) -> Result<Vec<RecognisedWord>, Failure> {
+        let words = recogniser.words(sound, &|| {
+            locked(&self.progress).last_success = Instant::now();
+            self.mailbox.send(Event::ModelWorks);
+        });
+        self.failures = if words.is_err() { self.failures + 1 } else { 0 };
         words.or_else(|failure| {
-            if *failures >= MOST_FAILURES && self.is_recording_over.load(Ordering::Relaxed) {
+            let progress = locked(&self.progress);
+            let is_hopeless = self.failures >= MOST_FAILURES || progress.last_success.elapsed() > LONGEST_STANDSTILL;
+            if progress.is_recording_over && is_hopeless {
                 return Err(failure);
             }
             self.failure = Some(failure);
@@ -447,13 +487,51 @@ impl Notes {
         self.store.add(lines, &self.meeting.id)?;
         self.has_lines = true;
         self.warn_about_gap(lines);
+        if let Some(line) = lines.iter().rfind(|line| has_words(line)) {
+            let mut progress = locked(&self.progress);
+            progress.last_words = progress.last_words.max(line.end);
+        }
         helper::report(&HelperEvent::MeetingChanged);
-        self.mailbox.send(Event::LinesSaved);
         Ok(())
     }
+}
+
+/// A line that is only a gap says nothing about whether somebody spoke.
+fn has_words(line: &MeetingLine) -> bool {
+    line.text.replace(GAP, "").contains(char::is_alphanumeric)
 }
 
 /// Takes the place of a piece that the model couldn't write.
 fn gap(sound: &[f32]) -> RecognisedWord {
     RecognisedWord::new(GAP, 0.0, seconds(sound.len()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn takes_no_slow_model_for_silence() {
+        let mut progress = NotesProgress { heard_until: 130.0, last_words: 120.0, ..NotesProgress::new() };
+        assert_eq!(progress.silence(4000.0), 3880.0);
+        // Nobody knows yet what was said in the last hour.
+        progress.waiting_samples = 1;
+        assert_eq!(progress.silence(4000.0), 10.0);
+    }
+
+    #[test]
+    fn notices_a_model_that_does_nothing() {
+        let (mut progress, much_later) = (NotesProgress::new(), Instant::now() + 2 * LONGEST_STANDSTILL);
+        // Without any sound, it has nothing to do.
+        assert!(!progress.does_stand_still(much_later));
+        progress.waiting_samples = 1;
+        assert!(progress.does_stand_still(much_later) && !progress.does_stand_still(Instant::now()));
+    }
+
+    #[test]
+    fn counts_no_gap_as_words() {
+        let line = |text: &str| MeetingLine { speaker: Speaker::You, start: 0.0, end: 1.0, text: text.to_owned() };
+        assert!(has_words(&line("Yes. […]")) && has_words(&line("சரி")));
+        assert!(!has_words(&line(GAP)) && !has_words(&line("[…] […]")));
+    }
 }
