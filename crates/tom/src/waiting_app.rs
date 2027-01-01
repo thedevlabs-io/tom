@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::io::{self, Write};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -532,8 +533,9 @@ impl WaitingApp {
         self.show_status();
     }
 
-    /// Marks Tom's icon, for something that the user might miss.
+    /// Marks Tom's icon, for something that the user might miss. Linux also keeps it in the log of the session.
     fn notify(&mut self, text: &str) {
+        drop(writeln!(io::stderr(), "{text}"));
         self.menu.notice = Some(text.to_owned());
         self.show_status();
         self.tell_window(&WindowUpdate::Notice(text.to_owned()));

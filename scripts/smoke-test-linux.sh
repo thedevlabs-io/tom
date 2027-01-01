@@ -15,7 +15,7 @@ scripts/fetch-test-files.sh
 
 export DISPLAY=:7
 Xvfb $DISPLAY -ac -screen 0 1280x800x24 > /dev/null 2>&1 &
-trap 'kill %1; podman rm -f -t 0 tom-test > /dev/null 2>&1' EXIT
+trap '[ $? = 0 ] || podman exec tom-test cat /tmp/tom.log; kill %1; podman rm -f -t 0 tom-test > /dev/null 2>&1' EXIT
 pactl info > /dev/null 2>&1 || pulseaudio --start --exit-idle-time=-1
 pactl list short sinks | grep -q test-voice || {
   pactl load-module module-null-sink sink_name=test-speakers
@@ -66,7 +66,7 @@ if [ "$distribution" != alpine-latest ]; then
   understands "$package.AppImage" --appimage-extract-and-run --file build/test/speech.wav tinyasr-en
 fi
 
-podman exec -d tom-test tom
+podman exec -d tom-test sh -c 'tom 2> /tmp/tom.log'
 timeout 20 xdotool search --sync --name '^Tom$' > /dev/null
 sleep 2
 import -window root "$pictures/$distribution-window.png"
