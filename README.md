@@ -64,6 +64,8 @@ Hold a key, speak, and let go:
 A small badge at the top right of the screen moves with your voice while Tom is listening. When you let go, the text goes
 where your cursor is. It also replaces what is on the clipboard. A dictation can be up to five minutes long.
 
+If you use an audio interface or a mixer with a Mac, plug your microphone into its first input. Tom doesn't hear the others.
+
 On macOS and with Wayland, you press ⌘V or Ctrl+V yourself until you let Tom do that in its settings. On a Mac, Tom then needs
 System & App Protection Override, which is called Accessibility before macOS 27.3.
 [Apple warns](https://support.apple.com/en-us/149699) that an app with this permission can control your Mac. Tom uses it only to

@@ -32,6 +32,11 @@ Tom now also runs on Windows and Linux.
 - If Tom can't record the others during a meeting, it keeps trying. Until now, they could be
   missing from then on.
 
+### Known issues
+
+- On a Mac, Tom only hears the first input of an audio interface or a mixer, as in 0.6.0. Plug
+  your microphone in there.
+
 ## [0.6.0] - 2027-01-01
 
 The first public version.
