@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
+use tom_core::helper_event::{HelperEvent, Message};
 use tom_core::process::own_program;
 
 use crate::helper::LONGEST_STOP;
@@ -13,8 +14,15 @@ use crate::helper::LONGEST_STOP;
 pub struct HelperProcess {
     child: Arc<Mutex<Child>>,
     input: Option<ChildStdin>,
+    signs: Arc<SignsOfLife>,
+}
+
+#[derive(Default)]
+struct SignsOfLife {
     /// Since the last time that somebody looked.
-    has_spoken: Arc<AtomicBool>,
+    has_spoken: AtomicBool,
+    /// It has said that its microphone is off.
+    has_stopped: AtomicBool,
 }
 
 impl HelperProcess {
@@ -24,11 +32,14 @@ impl HelperProcess {
         let mut child = Command::new(program).args(arguments).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
         let (input, output) = (child.stdin.take(), child.stdout.take());
         let child = Arc::new(Mutex::new(child));
-        let has_spoken = Arc::new(AtomicBool::new(false));
-        let process = Self { child: Arc::clone(&child), input, has_spoken: Arc::clone(&has_spoken) };
+        let signs = Arc::new(SignsOfLife::default());
+        let process = Self { child: Arc::clone(&child), input, signs: Arc::clone(&signs) };
         thread::spawn(move || {
             for line in output.into_iter().flat_map(|output| BufReader::new(output).lines()).map_while(Result::ok) {
-                has_spoken.store(true, Ordering::Relaxed);
+                signs.has_spoken.store(true, Ordering::Relaxed);
+                if HelperEvent::from_line(&line) == Some(HelperEvent::Writing) {
+                    signs.has_stopped.store(true, Ordering::Relaxed);
+                }
                 on_line(Some(line));
             }
             // It closes its output by ending, so this doesn't take long.
@@ -50,11 +61,10 @@ impl HelperProcess {
         if self.input.take().is_none() {
             return;
         }
-        let (child, has_spoken) = (Arc::clone(&self.child), Arc::clone(&self.has_spoken));
-        has_spoken.store(false, Ordering::Relaxed);
+        let (child, signs) = (Arc::clone(&self.child), Arc::clone(&self.signs));
         thread::spawn(move || {
             thread::sleep(LONGEST_STOP);
-            while has_spoken.swap(false, Ordering::Relaxed) {
+            while signs.has_stopped.load(Ordering::Relaxed) && signs.has_spoken.swap(false, Ordering::Relaxed) {
                 thread::sleep(longest_silence);
             }
             drop(locked(&child).kill());
