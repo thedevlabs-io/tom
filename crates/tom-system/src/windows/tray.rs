@@ -7,9 +7,9 @@ use windows::Win32::UI::Shell::{
     NOTIFYICONDATAW, NOTIFYICONDATAW_0, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, DestroyIcon, DestroyMenu, GetCursorPos, GetSystemMetrics, HICON, HMENU, MF_GRAYED,
-    MF_SEPARATOR, MF_STRING, RegisterWindowMessageW, SM_CXSMICON, SetForegroundWindow, TPM_RETURNCMD, TPM_RIGHTBUTTON,
-    TrackPopupMenu, WM_APP, WM_CONTEXTMENU, WM_LBUTTONUP,
+    ASFW_ANY, AllowSetForegroundWindow, AppendMenuW, CreatePopupMenu, DestroyIcon, DestroyMenu, GetCursorPos,
+    GetSystemMetrics, HICON, HMENU, MF_GRAYED, MF_SEPARATOR, MF_STRING, RegisterWindowMessageW, SM_CXSMICON,
+    SetForegroundWindow, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, WM_APP, WM_CONTEXTMENU, WM_LBUTTONUP,
 };
 
 use super::picture;
@@ -89,7 +89,10 @@ pub fn handle(message: Message) -> Option<LRESULT> {
         });
     } else if message.id == CLICK {
         match message.second.0 as u32 & 0xFFFF {
-            WM_LBUTTONUP => report(TrayEvent::Clicked),
+            WM_LBUTTONUP => {
+                let_windows_come_to_front();
+                report(TrayEvent::Clicked);
+            }
             WM_CONTEXTMENU => open_menu(message.window),
             _ => {}
         }
@@ -108,6 +111,12 @@ fn report(event: TrayEvent) {
     }
 }
 
+/// Windows lets only the program that was clicked do this. Tom's window belongs to another process.
+fn let_windows_come_to_front() {
+    // SAFETY: the call has no preconditions. It fails if the user has gone on to another program, which is right.
+    drop(unsafe { AllowSetForegroundWindow(ASFW_ANY) });
+}
+
 fn open_menu(window: HWND) {
     report(TrayEvent::Opens);
     let chosen = STATE.with_borrow(|state| build_menu(&state.menu)).map(|menu| {
@@ -124,6 +133,7 @@ fn open_menu(window: HWND) {
     });
     report(TrayEvent::Closed);
     if let Ok(chosen @ 1..) = chosen {
+        let_windows_come_to_front();
         report(TrayEvent::Chosen(chosen));
     }
 }

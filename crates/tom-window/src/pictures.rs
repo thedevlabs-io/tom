@@ -31,14 +31,16 @@ pub fn icon(ui: &Ui, shape: &'static str, size: f32, center: Pos2, color: Color3
 
 /// Draws a logo. Its orange becomes the colour that the user chose.
 pub fn logo(ui: &Ui, logo: &'static Logo, size: f32, center: Pos2, accent: AccentColor) {
-    let draw = |pixels| draw_logo(logo, pixels, accent);
+    let draw = |pixels| draw_logo(logo, pixels, 0.0, accent);
     let picture = picture(ui, std::ptr::from_ref(logo) as usize, size, accent as u32 + 1, draw);
     show(ui, picture, size, center, Color32::WHITE);
 }
 
-fn draw_logo(logo: &Logo, pixels: u32, accent: AccentColor) -> Option<Pixmap> {
+/// `margin` is the part of the picture that stays empty at each side.
+fn draw_logo(logo: &Logo, pixels: u32, margin: f32, accent: AccentColor) -> Option<Pixmap> {
     let mut picture = Pixmap::new(pixels, pixels)?;
-    let scale = Transform::from_scale(pixels as f32 / logo.size, pixels as f32 / logo.size);
+    let (edge, size) = (pixels as f32 * margin, pixels as f32 * (1.0 - 2.0 * margin));
+    let scale = Transform::from_scale(size / logo.size, size / logo.size).post_translate(edge, edge);
     for part in logo.parts {
         let orange = AccentColor::Orange.color();
         let own = Rgb::hex(part.color);
@@ -52,10 +54,15 @@ fn draw_logo(logo: &Logo, pixels: u32, accent: AccentColor) -> Option<Pixmap> {
     Some(picture)
 }
 
+/// Tom's icon in a file, for `examples/draw_icons.rs`.
+pub fn app_icon(pixels: u32, margin: f32) -> Option<Pixmap> {
+    draw_logo(&crate::shapes::LOGO, pixels, margin, AccentColor::Orange)
+}
+
 /// The icon that a window has outside the Mac.
 #[cfg(not(target_os = "macos"))]
 pub fn window_icon() -> Option<winit::window::Icon> {
-    let picture = draw_logo(&crate::shapes::LOGO, WINDOW_ICON, AccentColor::Orange)?;
+    let picture = app_icon(WINDOW_ICON, 0.0)?;
     let colors = picture.pixels().iter().map(tiny_skia::PremultipliedColorU8::demultiply);
     let pixels = colors.flat_map(|color| [color.red(), color.green(), color.blue(), color.alpha()]).collect();
     winit::window::Icon::from_rgba(pixels, WINDOW_ICON, WINDOW_ICON).ok()

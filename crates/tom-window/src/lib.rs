@@ -25,4 +25,5 @@ mod updates;
 mod vocabulary;
 mod window_look;
 
+pub use pictures::app_icon;
 pub use run::run;
