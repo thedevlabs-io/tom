@@ -32,9 +32,7 @@ impl Replacement {
         delete_leftovers(app);
         // On the same disk, or they can't be exchanged in one step.
         let replacement = Self { app: app.to_owned(), new: app.with_extension(format!("{version}.update")) };
-        let result = replacement.copy_from(image).and_then(|complaint| {
-            replacement.check(version).map_err(|failure| replacement.incomplete(&complaint).unwrap_or(failure))
-        });
+        let result = replacement.copy_from(image).and_then(|complaint| replacement.check(version, &complaint));
         result.inspect_err(|_| drop(fs::remove_dir_all(&replacement.new)))?;
         Ok(replacement)
     }
@@ -76,14 +74,15 @@ impl Replacement {
 
     /// macOS ties the permissions to the signature, and nobody else has the certificate. So a file that somebody has exchanged on
     /// its way isn't installed.
-    fn check(&self, version: &str) -> Result<(), Failure> {
+    fn check(&self, version: &str, complaint: &str) -> Result<(), Failure> {
         let own = run(Command::new("/usr/bin/codesign").args(["--display", "--requirements", "-"]).arg(&self.app))?;
         let signer = own.lines().find_map(|line| line.strip_prefix("designated => "));
         let signer = signer.ok_or_else(|| Failure::new("This copy of Tom isn’t signed, so it can’t be updated."))?;
         let options = ["--verify", "--strict", "--deep", "--test-requirement"];
-        run(Command::new("/usr/bin/codesign").args(options).arg(format!("={signer}")).arg(&self.new)).map_err(
-            |_| Failure::new("The new version wasn’t signed by the makers of this one, so Tom didn’t install it."),
-        )?;
+        let foreign =
+            || Failure::new("The new version wasn’t signed by the makers of this one, so Tom didn’t install it.");
+        run(Command::new("/usr/bin/codesign").args(options).arg(format!("={signer}")).arg(&self.new))
+            .map_err(|_| self.incomplete(complaint).unwrap_or_else(foreign))?;
         let found = self.about("CFBundleShortVersionString")?;
         if found != version {
             return Err(Failure(format!("The new version says that it is {found}, so Tom didn’t install it.")));

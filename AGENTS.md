@@ -106,7 +106,8 @@ waits a day.
 **Old versions depend on what newer ones look like**, and nobody can change them any more. So these must stay as they are: the files
 of a release, with `Tom.app` at the top of the disk image, its bundle identifier and its signature; the arguments after an update and
 those in `Tom.iss`; and `--speak`, `--transcribe` and the file of the messages, because on a Mac the connection of an agent outlives
-an update.
+an update. On Windows, the old version waits for the installer, which has to close it before it changes a file, and may only end
+with 0 if everything worked.
 
 Agents don't need the waiting app. It only looks whether any are connected on Windows, where the installer ends them. Their processes
 read the settings again for every message, and leave a list of messages for the window, which looks for a new one every second.

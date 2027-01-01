@@ -130,19 +130,18 @@ function Update-Tom($old, $arguments) {
     Wait-Until "Tom to open with $arguments" { Get-Tom $arguments }
     Get-Tom $arguments
 }
-$failed = '--after-update +"?--update-failed=.*'
 # An installer that can't even unpack itself. Nobody else would bring Tom back, which has closed for the update.
 Stop-Process $app
 $closed = New-Item -ItemType Directory -Force build/test/closed
 icacls $closed /deny "*S-1-1-0:(W)" | Out-Null
 $temporary = $env:TEMP
 $env:TMP = $env:TEMP = $closed
-$app = Update-Tom $app $failed
+$app = Update-Tom $app '--after-update +"--update-failed=Its installer.*'
 $env:TMP = $env:TEMP = $temporary
 icacls $closed /reset | Out-Null
-# One that can't replace a file, after it has closed Tom.
+# One that can't replace a file, after it has closed Tom. So its script brings Tom back.
 $lock = [System.IO.File]::Open("$folder/LICENSE", "Open", "Read", "None")
-$app = Update-Tom $app $failed
+$app = Update-Tom $app "--after-update +--update-failed="
 $lock.Close()
 $app = Update-Tom $app "--after-update"
 Stop-Process $server

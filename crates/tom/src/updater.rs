@@ -1,5 +1,6 @@
 //! What the waiting app knows about newer versions. The work is done in another process, see `update_process.rs`.
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use tom_core::clock::ContinuousInstant;
@@ -21,8 +22,8 @@ pub struct Updater {
     process: Option<HelperProcess>,
     /// When GitHub last gave an answer.
     last_answer: Option<ContinuousInstant>,
-    /// The version that the user has already heard of.
-    known_version: Option<String>,
+    /// What the user has already heard, and about which version.
+    heard: HashSet<(String, String)>,
     /// The version whose download has broken off before.
     interrupted_version: Option<String>,
     /// What the user hasn't heard of yet.
@@ -106,28 +107,28 @@ impl Updater {
     }
 
     fn learn(&mut self, status: UpdateStatus) {
-        let version = match (&self.status, &status) {
-            (_, UpdateStatus::Available(version)) | (UpdateStatus::Installing(version), UpdateStatus::Failed(_)) => {
-                Some(version.clone())
-            }
-            // A connection can break off. But if that happens again, it may never work.
-            (UpdateStatus::Downloading(version, _), UpdateStatus::Failed(_)) => {
-                self.interrupted_version.replace(version.clone()).filter(|interrupted| interrupted == version)
-            }
-            _ => None,
-        };
         // A laptop that has just woken up has no network yet, and should try again soon.
         if let (UpdateStatus::Looking, UpdateStatus::Failed(_)) = (&self.status, &status) {
             self.last_answer = None;
         }
-        let is_new = version.is_some() && version != self.known_version;
-        match &status {
-            UpdateStatus::Available(version) if is_new => self.news = Some(format!("Tom {version} is out.")),
+        let news = match (&self.status, &status) {
+            (_, UpdateStatus::Available(version)) => Some((version.clone(), format!("Tom {version} is out."))),
             // Without a word, somebody would stay on an old version for ever.
-            UpdateStatus::Failed(problem) if is_new || self.is_wanted => self.news = Some(problem.clone()),
+            (UpdateStatus::Installing(version), UpdateStatus::Failed(problem)) => {
+                Some((version.clone(), problem.clone()))
+            }
+            // A connection can break off. But if that happens again, it may never work.
+            (UpdateStatus::Downloading(version, _), UpdateStatus::Failed(problem)) => {
+                let interrupted = self.interrupted_version.replace(version.clone());
+                (interrupted.as_ref() == Some(version)).then(|| (version.clone(), problem.clone()))
+            }
+            _ => None,
+        };
+        match (&status, news) {
+            (UpdateStatus::Failed(problem), _) if self.is_wanted => self.news = Some(problem.clone()),
+            (_, Some(news)) if self.heard.insert(news.clone()) => self.news = Some(news.1),
             _ => {}
         }
-        self.known_version = version.or(self.known_version.take());
         self.status = status;
     }
 }
@@ -195,10 +196,11 @@ mod tests {
         };
         // Without the network, it tries again later.
         assert_eq!(hear(&mut updater, [&UpdateStatus::Looking, &failed]), None);
-        let downloading = UpdateStatus::Downloading("8.0.0".into(), 40);
-        assert_eq!(hear(&mut updater, [&downloading, &failed]), None);
-        assert_eq!(hear(&mut updater, [&downloading, &failed]).as_deref(), Some("No room."));
-        assert_eq!(hear(&mut updater, [&downloading, &failed]), None);
+        let (downloading, broken_off) =
+            (UpdateStatus::Downloading("9.0.0".into(), 40), UpdateStatus::Failed("Gone.".into()));
+        assert_eq!(hear(&mut updater, [&downloading, &broken_off]), None);
+        assert_eq!(hear(&mut updater, [&downloading, &broken_off]).as_deref(), Some("Gone."));
+        assert_eq!(hear(&mut updater, [&downloading, &broken_off]), None);
         assert_eq!(hear(&mut updater, [&installing, &failed]).as_deref(), Some("No room."));
         assert_eq!(hear(&mut updater, [&installing, &failed]), None);
         // Now the user asks for it.

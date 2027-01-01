@@ -65,10 +65,10 @@ fn find() -> Result<Found, Failure> {
     let file = release.file(&name)?;
     // If nothing arrives, the waiting app still knows which version it was.
     report(&UpdateStatus::Downloading(version.clone(), 0));
-    let last = Cell::new(Some(0));
+    let last = Cell::new(0);
     let on_progress = |share: f32| {
         let percent = (share * 100.0) as u8;
-        if last.replace(Some(percent)) != Some(percent) {
+        if last.replace(percent) != percent {
             report(&UpdateStatus::Downloading(version.clone(), percent));
         }
     };

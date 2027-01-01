@@ -22,7 +22,7 @@ use tom_system::tray::{Tray, TrayEvent};
 use crate::helper_process::HelperProcess;
 use crate::menu::{Menu, MenuAction};
 use crate::updater::{AFTER_UPDATE, AFTER_UPDATE_WITH_WINDOW, Updater};
-use crate::{agent_connection, dictation};
+use crate::{agent_connection, dictation, media_transcription};
 
 /// Dictations and meetings say all the time that they are still writing. They give up by themselves when their model has done
 /// nothing for half an hour, and need up to 14 minutes more to notice it.
@@ -617,9 +617,10 @@ impl WaitingApp {
         is_quiet && !self.is_busy() && !(cfg!(windows) && agent_connection::is_any_open())
     }
 
-    /// Whether ending Tom now would lose something.
+    /// Whether ending Tom now would lose something. On Windows, the installer also ends what somebody has started in a terminal.
     fn is_busy(&self) -> bool {
-        !self.dictations.is_empty() || !self.meetings.is_empty()
+        let is_transcribing = cfg!(windows) && media_transcription::is_any_running();
+        !self.dictations.is_empty() || !self.meetings.is_empty() || is_transcribing
     }
 
     // MARK: - Shared
