@@ -1,6 +1,6 @@
 #!/bin/bash
-# Packs build/linux and build/alpine for all distributions: a .deb, an .rpm, packages for Arch and Alpine Linux, an AppImage and
-# a .tar.xz, in dist.
+# Packs build/linux and build/alpine for all distributions: a .deb, an .rpm, packages for Arch and Alpine Linux, and an AppImage,
+# in dist.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -30,8 +30,6 @@ esac
 export VERSION ARCHITECTURE
 name=Tom-$VERSION-linux-$machine
 mkdir -p dist
-
-tar -cJf "dist/$name.tar.xz" --owner=0 --group=0 --transform "s,^linux,$name," -C build linux
 
 fetch "https://github.com/goreleaser/nfpm/releases/download/v$nfpm/nfpm_${nfpm}_Linux_$nfpm_machine.tar.gz" $nfpm_checksum
 tar -xzf "build/nfpm_${nfpm}_Linux_$nfpm_machine.tar.gz" -C build nfpm

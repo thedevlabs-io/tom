@@ -1,6 +1,6 @@
 #!/bin/bash
-# Builds Tom for Windows and packs it into an installer and a .zip, in dist. Runs in the Bash that comes with Git, and needs
-# Rust with llvm-tools, Python, Visual Studio with its C++ tools, and Inno Setup.
+# Builds Tom for Windows and packs it into an installer, in dist. Runs in the Bash that comes with Git, and needs Rust with
+# llvm-tools, Python, Visual Studio with its C++ tools, and Inno Setup.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -12,7 +12,7 @@ RUSTFLAGS="-C target-feature=+crt-static"
 export TRANSCRIBE_DIR RUSTFLAGS
 cargo build --locked --profile dist -p tom -p tom-engine
 
-folder=build/windows/Tom
+folder=build/windows
 rm -rf "$folder"
 mkdir -p "$folder" dist
 programs=${CARGO_TARGET_DIR:-target}/dist
@@ -26,7 +26,5 @@ done
 cp LICENSE THIRD_PARTY_NOTICES.md "$folder/"
 python scripts/crate-licenses.py > "$folder/RUST_CRATES.txt"
 
-version=$(scripts/version.sh)
-"$(cygpath "$PROGRAMFILES (x86)")/Inno Setup 6/ISCC.exe" -Qp "-DVersion=$version" Resources/Windows/Tom.iss
-(cd build/windows && "$(cygpath "$WINDIR")/System32/tar.exe" -a -cf "../../dist/Tom-$version-windows-x86_64.zip" Tom)
+"$(cygpath "$PROGRAMFILES (x86)")/Inno Setup 6/ISCC.exe" -Qp "-DVersion=$(scripts/version.sh)" Resources/Windows/Tom.iss
 ls -l "$folder" dist

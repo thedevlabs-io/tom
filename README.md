@@ -24,8 +24,7 @@ registered with Apple, so macOS blocks it until you click **Open Anyway** in Sys
 ### Windows
 
 You need Windows 10 (version 1809) or 11. Run the file that ends in `windows-x86_64.exe`. It installs Tom for you alone and needs
-no password. Tom isn't signed, so Windows warns you first: click **More info**, then **Run anyway**. The `.zip` has the same
-programs, for a folder of your choice.
+no password. Tom isn't signed, so Windows warns you first: click **More info**, then **Run anyway**.
 
 Tom sits next to the clock. Windows may hide it behind the small arrow there, from where you can drag it out.
 
@@ -44,9 +43,13 @@ There are files for `x86_64` and for `aarch64`, which are ARM computers. Tom nee
 Tom's icon with the extension [AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/). Without it, open
 Tom again to see its window.
 
-GitHub builds every release from the code in this repository, and tries it on macOS 15, 26 and 27, on three versions of Windows
-and on eleven distributions of Linux. You can check that with the
+### Where it comes from
+
+GitHub builds every release from the code in this repository. You can check that with the
 [GitHub CLI](https://cli.github.com): `gh attestation verify <file> -R thedevlabs-io/tom`
+
+It also tries every release on macOS 15, 26 and 27, on three versions of Windows and on eleven distributions of Linux: Tom
+writes down a recording there and opens its window.
 
 ## Dictate
 

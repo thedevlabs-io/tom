@@ -10,7 +10,7 @@ use block2::RcBlock;
 use dispatch2::{DispatchQueue, DispatchTime, MainThreadBound};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
-use objc2_app_kit::{NSEvent, NSEventMask, NSEventModifierFlags};
+use objc2_app_kit::{NSApplication, NSEvent, NSEventMask, NSEventModifierFlags};
 use objc2_core_foundation::{CFArray, CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType};
 use objc2_core_graphics::{CGEventSource, CGEventSourceStateID, CGEventType};
 use tom_core::keys::{Key, Modifier};
@@ -42,6 +42,8 @@ struct Keys {
 impl Shortcuts {
     pub fn new(on_event: impl Fn(KeyEvent) + 'static) -> Self {
         let state = Rc::new(State { on_event: Box::new(on_event), keys: RefCell::default() });
+        // If the app comes after the handler, macOS never calls it.
+        NSApplication::sharedApplication(first_thread());
         listen_for_hot_keys(&state);
         Self { _monitors: monitors(&state), state, hot_keys: Vec::new() }
     }

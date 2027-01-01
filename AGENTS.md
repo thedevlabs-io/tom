@@ -148,7 +148,7 @@ scripts/check.sh                  # style, lints and tests, as GitHub runs them
 scripts/build-app.sh              # build/Tom.app, on a Mac. Needs CMake.
 scripts/package.sh                # the app and dist/Tom-<version>.dmg
 scripts/package-linux.sh          # all packages for Linux. Needs Docker or Podman.
-scripts/package-windows.sh        # the installer and the .zip, in Git Bash
+scripts/package-windows.sh        # the installer, in Git Bash
 scripts/smoke-test-mac.sh dist/Tom-<version>.dmg
 scripts/smoke-test-linux.sh debian:13
 scripts/smoke-test-windows.ps1

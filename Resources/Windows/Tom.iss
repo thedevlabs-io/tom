@@ -22,7 +22,7 @@ OutputDir=..\..\dist
 OutputBaseFilename=Tom-{#Version}-windows-x86_64
 
 [Files]
-Source: "..\..\build\windows\Tom\*"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\build\windows\*"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\Tom"; Filename: "{app}\Tom.exe"
