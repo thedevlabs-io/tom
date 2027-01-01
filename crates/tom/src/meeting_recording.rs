@@ -447,7 +447,7 @@ impl Notes {
                 return Err(failure);
             }
             self.failure = Some(failure);
-            Ok(vec![gap(sound)])
+            Ok(vec![RecognisedWord::gap(seconds(sound.len()))])
         })
     }
 
@@ -488,11 +488,6 @@ impl Notes {
 /// A line that is only a gap says nothing about whether somebody spoke.
 fn has_words(line: &MeetingLine) -> bool {
     line.text.replace(GAP, "").contains(char::is_alphanumeric)
-}
-
-/// Takes the place of a piece that the model couldn't write.
-fn gap(sound: &[f32]) -> RecognisedWord {
-    RecognisedWord::new(GAP, 0.0, seconds(sound.len()))
 }
 
 #[cfg(test)]

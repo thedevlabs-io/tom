@@ -29,6 +29,15 @@ impl Recogniser {
         })
     }
 
+    /// One more with the same model in memory, to hear several things at once. The bigger models have none: a single one uses the
+    /// whole graphics processor.
+    pub fn another(&self) -> Option<Self> {
+        match self {
+            Self::TinyAsr(engine) => Some(Self::TinyAsr(engine.clone())),
+            Self::Transcribe(_) => None,
+        }
+    }
+
     /// Calls back each time that the model has done a part of the work. After a failure, it can still be used for other sound.
     pub fn words(&mut self, samples: &[f32], on_progress: &dyn Fn()) -> Result<Vec<RecognisedWord>, Failure> {
         let samples = volume::raised(samples);
