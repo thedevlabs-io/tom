@@ -4,6 +4,7 @@
 import json
 import re
 import subprocess
+import sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -36,6 +37,7 @@ def texts(package):
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     packages = {(package["name"], package["version"]): package
                 for package in json.loads(cargo("metadata", "--locked", "--format-version", "1"))["packages"]}
     crates_with = defaultdict(list)
