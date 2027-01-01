@@ -51,6 +51,8 @@ pub enum WindowRequest {
     PauseShortcuts,
     AskToPaste,
     LookChanged,
+    LookForUpdate,
+    InstallUpdate,
 }
 
 /// What the menu bar app tells the window.
@@ -63,8 +65,12 @@ pub enum WindowUpdate {
     ShowModels,
     /// The desktop has other keys for Tom now.
     KeysChosen,
+    /// The user wants to know whether there is an update.
+    ShowUpdates,
     /// Something the user should read.
     Notice(String),
+    /// A line of `UpdateStatus`.
+    UpdateStatus(String),
 }
 
 /// A message that fits on one line.
@@ -123,6 +129,8 @@ messages!(WindowRequest {
     PauseShortcuts = "pause shortcuts",
     AskToPaste = "ask to paste",
     LookChanged = "look changed",
+    LookForUpdate = "look for update",
+    InstallUpdate = "install update",
 } with text {});
 
 messages!(WindowUpdate {
@@ -131,8 +139,10 @@ messages!(WindowUpdate {
     MeetingsChanged = "meetings changed",
     ComeToFront = "come to front",
     ShowModels = "show models",
+    ShowUpdates = "show updates",
 } with text {
     Notice = "notice",
+    UpdateStatus = "update",
 });
 
 impl HelperEvent {

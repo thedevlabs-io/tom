@@ -14,5 +14,6 @@ pub mod shortcuts;
 mod sound_server;
 pub mod speakers;
 pub mod tray;
+pub mod update;
 mod virtual_keyboard;
 mod x11;

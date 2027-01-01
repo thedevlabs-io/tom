@@ -44,6 +44,8 @@ pub struct Settings {
     pub window_place: Option<WindowPlace>,
     /// Whether Tom presses the keys to paste. Some systems ask for a permission as well.
     pub pastes: bool,
+    /// Whether Tom looks for newer versions and installs them by itself.
+    pub updates_itself: bool,
     pub agents: AgentSettings,
 }
 
@@ -105,6 +107,7 @@ impl Default for Settings {
             sidebar_width: USUAL_SIDEBAR_WIDTH,
             window_place: None,
             pastes: true,
+            updates_itself: true,
             agents: AgentSettings::default(),
         }
     }

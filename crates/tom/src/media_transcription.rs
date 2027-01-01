@@ -1,6 +1,7 @@
 //! Writes down what is said in a video or another recording, with the time of every word.
 
 use std::collections::BTreeMap;
+use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
@@ -100,11 +101,20 @@ fn end_with_agent() {
 
 /// Several agents may want something at the same time, and one recording already keeps the computer busy. The turn ends with the
 /// file.
-fn take_turn() -> Result<std::fs::File, Failure> {
+fn take_turn() -> Result<File, Failure> {
     storage::create_folder(&storage::folder())?;
-    let turn = storage::open_lock(&storage::folder().join("transcription.lock"))?;
+    let turn = lock()?;
     turn.lock()?;
     Ok(turn)
+}
+
+fn lock() -> io::Result<File> {
+    storage::open_lock(&storage::folder().join("transcription.lock"))
+}
+
+/// Whether a recording is being written down right now, by whoever has asked for it.
+pub fn is_any_running() -> bool {
+    lock().is_ok_and(|turn| turn.try_lock().is_err())
 }
 
 fn transcribe(

@@ -15,6 +15,8 @@ mod recogniser;
 mod speech;
 mod tiny_asr;
 mod transcriber;
+mod update_process;
+mod updater;
 mod video_index;
 mod voice;
 mod waiting_app;
@@ -30,6 +32,7 @@ use tom_system::desktop;
 use tom_system::permissions::Permissions;
 
 use crate::media_transcription::Output;
+use crate::updater::{AFTER_UPDATE, AFTER_UPDATE_WITH_WINDOW};
 
 fn main() -> ExitCode {
     #[cfg(target_os = "linux")]
@@ -37,7 +40,9 @@ fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     #[cfg(windows)]
-    if let ["--mcp" | "--speak" | "--say" | "--voice" | "--transcribe", ..] = arguments[..] {
+    if let ["--mcp" | "--speak" | "--say" | "--voice" | "--transcribe" | "--update" | "--install-update", ..] =
+        arguments[..]
+    {
         desktop::end_when_asked();
     }
     let language = arguments.last().and_then(|code| Language::with_code(code));
@@ -58,7 +63,9 @@ fn main() -> ExitCode {
         (["--voice"], _) => voice::run(),
         (["--file", file, language_or_model], _) => dictate_file(file, language_or_model),
         (["--transcribe", file, language_or_model, output @ ..], _) => transcribe(file, language_or_model, output),
-        ([] | ["--at-login"], _) => waiting_app::run(),
+        (["--update"], _) => update_process::look(),
+        (["--install-update", arguments @ ..], _) => update_process::install(arguments),
+        ([] | ["--at-login"] | [AFTER_UPDATE | AFTER_UPDATE_WITH_WINDOW, ..], _) => waiting_app::run(),
         #[cfg(target_os = "linux")]
         (["--clipboard"], _) => tom_system::clipboard::keep(),
         #[cfg(target_os = "linux")]

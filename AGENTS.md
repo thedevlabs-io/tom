@@ -37,6 +37,7 @@ The same program runs in several ways, each in its own process. `crates/tom/src/
 - **`--voice`:** turns a text into sound for the one that speaks (`voice.rs`), and has ended before the sound begins.
 - **`--transcribe <file> en|ta|<model>`:** writes down a video or another recording (`media_transcription.rs`). `--times` adds the
   times of the sentences, and `--json` those of the words. `--mcp` starts it for an agent, with a line for every percent.
+- **`--update` and `--install-update`:** look for a new version, download it and put it in place (`update_process.rs`).
 
 Dictations and meetings show a small badge (`badge.rs`). It must never take the focus, or the text is pasted into nothing. The
 window changes the settings in its own process, and tells the waiting app about it. That passes the news on to a meeting.
@@ -93,9 +94,25 @@ without a microphone. With the id of a model, such as `cohere-2-nano`, it uses t
 - `time_error` in `speech_model.rs` is how far off a model usually is, and decides which one Tom takes when nobody chose. Measure it
   for a new model.
 
-Agents don't need the waiting app, and it doesn't know about them. Their processes read the settings again for every message, and
-leave a list of messages for the window, which looks for a new one every second. Everybody waits for a lock before speaking.
-Nothing is said while an app uses the microphone: a call would hear it, and a dictation or a meeting would write it down.
+The waiting app starts `--update` once a day, and `--install-update` when nobody has used Tom for ten minutes (`updater.rs`). On a
+Mac, that process copies and checks the new app while the old Tom still runs. Then it waits until the old one has ended, exchanges
+the two and opens the new one. It only takes an app that fulfils the designated requirement of the running one, so it has to be
+signed with the same certificate. On Windows, it runs the installer. On Linux, Tom only tells the user, because packages need their
+password. `TOM_RELEASES` is the address of another list of releases, but only together with `TOM_HOME`.
+
+If an update fails after the old Tom has ended, that one is opened again with `--update-failed=` and the reason, tells the user, and
+waits a day.
+
+**Old versions depend on what newer ones look like**, and nobody can change them any more. So these must stay as they are: the files
+of a release, with `Tom.app` at the top of the disk image, its bundle identifier and its signature; the arguments after an update and
+those in `Tom.iss`; and `--speak`, `--transcribe` and the file of the messages, because on a Mac the connection of an agent outlives
+an update. On Windows, the old version waits for the installer, which has to close it before it changes a file, and may only end
+with 0 if everything worked.
+
+Agents don't need the waiting app. It only looks whether any are connected on Windows, where the installer ends them. Their processes
+read the settings again for every message, and leave a list of messages for the window, which looks for a new one every second.
+Everybody waits for a lock before speaking. Nothing is said while an app uses the microphone: a call would hear it, and a dictation
+or a meeting would write it down.
 
 The voice is Phonon (`voice_files.rs`). It decodes its sound in the same thread. With the second thread that it has for this, the
 peak was 90 MB higher. `word_pieces.rs` replaces the `tokenizers` crate, which would have added 2.4 MB to the program. Compare the
@@ -165,8 +182,8 @@ The window has the look of The Dev Labs, like the VS Code extensions: the colour
 - macOS ties permissions and the login item to the app's signature. Without `TOM_SIGN_IDENTITY`, every build loses them, and
   macOS refuses the new build until the user removes the old entry from the list in System Settings. Releases are signed with a
   self-signed certificate called Tom, which is valid until December 2046. Never replace it: everyone would have to allow
-  everything again. It is in the login keychain of the maintainer, and in the secrets of the GitHub environment `release`,
-  which only tags starting with v can use.
+  everything again, and no installed Tom would take an update any more. It is in the login keychain of the maintainer, and in the
+  secrets of the GitHub environment `release`, which only tags starting with v can use.
 - Since macOS 27.3, pressing ⌘V for the user needs System & App Protection Override. macOS gives a process the same answer
   about permissions for as long as it lives, so Tom starts a new one (`--permissions`) to ask.
 - Without permission to record system audio, macOS delivers silence and no error. A meeting warns when other apps play sound
@@ -203,6 +220,7 @@ scripts/package.sh                # the app and dist/Tom-<version>.dmg
 scripts/package-linux.sh          # all packages for Linux. Needs Docker or Podman.
 scripts/package-windows.sh        # the installer, in Git Bash
 scripts/smoke-test-mac.sh dist/Tom-<version>.dmg
+scripts/smoke-test-update-mac.sh build/Tom.app    # Tom updates itself from a small server. The one above also does this.
 scripts/smoke-test-linux.sh debian:13
 scripts/smoke-test-windows.ps1
 ```
@@ -217,3 +235,6 @@ GitHub's Windows machines have no sound card, so the last one doesn't dictate th
 
 GitHub Actions then builds all packages, tries them on every system in `.github/workflows/ci.yml`, and publishes them with the
 text from the changelog. It stops if the tag isn't the version of the app.
+
+**Tom installs a release by itself on everybody's computer within about a day.** It finds the files by their names,
+`Tom-<version>.dmg` and `Tom-<version>-windows-x86_64.exe`, so these must stay as they are.

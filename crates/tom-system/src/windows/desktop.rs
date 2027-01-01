@@ -3,6 +3,7 @@
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 use tom_core::moment::Moment;
@@ -39,6 +40,7 @@ pub const COMPUTER: &str = "computer";
 pub const PASTE_KEYS: &str = "Ctrl+V";
 
 const AT_LOGIN: &str = "--at-login";
+static IS_THE_ONLY_COPY: AtomicBool = AtomicBool::new(false);
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const APP: &str = "Tom";
 
@@ -102,6 +104,7 @@ pub fn become_the_only_copy() -> bool {
         let mutex = CreateMutexW(None, false, name.pointer());
         mutex.is_ok() && GetLastError() != ERROR_ALREADY_EXISTS
     };
+    IS_THE_ONLY_COPY.store(is_first, Ordering::Relaxed);
     if !is_first {
         let class = Wide::new(WAITING_CLASS);
         // SAFETY: the texts live during the calls, and the message carries nothing.
@@ -116,6 +119,11 @@ pub fn become_the_only_copy() -> bool {
         }
     }
     is_first
+}
+
+/// Whether this is the waiting app, which others can find.
+pub(super) fn is_the_only_copy() -> bool {
+    IS_THE_ONLY_COPY.load(Ordering::Relaxed)
 }
 
 /// Only macOS ties the microphone to one program.

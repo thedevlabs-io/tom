@@ -11,3 +11,4 @@ pub mod shortcuts;
 pub mod speakers;
 pub mod system_sound;
 pub mod tray;
+pub mod update;

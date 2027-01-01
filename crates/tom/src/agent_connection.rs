@@ -1,22 +1,25 @@
+use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::process::{Child, Command, ExitCode, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 use serde_json::Value;
-use tom_core::Failure;
 use tom_core::agent_messages::{AgentMessage, AgentMessages};
 use tom_core::agent_server::{AgentServer, Errand, PendingAnswer};
 use tom_core::agent_transcription::TranscriptionRequest;
 use tom_core::process::own_program;
 use tom_core::settings::SettingsStore;
 use tom_core::transcription::{self, Transcription};
+use tom_core::{Failure, storage};
 
 use crate::speech;
 
 /// The other end of an agent. The agent starts it and keeps it for as long as it runs, and many may be open at once. So this
 /// process only passes messages on, and never loads a model or the voice.
 pub fn run() -> ExitCode {
+    let connection = lock();
+    drop(connection.as_ref().map(File::lock_shared));
     let mut server = AgentServer::new(SettingsStore::standard(), transcription::models, pass_on);
     let mut transcriptions = Transcriptions::default();
     for line in io::stdin().lock().split(b'\n').map_while(Result::ok).filter(|line| !line.trim_ascii().is_empty()) {
@@ -32,6 +35,16 @@ pub fn run() -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+/// Whether an agent is connected right now.
+pub fn is_any_open() -> bool {
+    lock().is_ok_and(|lock| lock.try_lock().is_err())
+}
+
+/// Every connection shares it. The system gives it up when the process ends, whatever the reason.
+fn lock() -> io::Result<File> {
+    storage::open_lock(&storage::folder().join("agents.lock"))
 }
 
 fn pass_on(message: AgentMessage) -> Result<(), Failure> {

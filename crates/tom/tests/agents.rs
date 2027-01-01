@@ -90,5 +90,6 @@ fn leaves_no_trace_while_it_is_off() {
     drop(tom.stdin.take());
     tom.wait().unwrap();
     let files: Vec<_> = fs::read_dir(&home).unwrap().map(|file| file.unwrap().file_name()).collect();
-    assert!(files.iter().all(|file| file == "settings.json" || file == ".lock"), "{files:?}");
+    let usual = ["settings.json", ".lock", "agents.lock"];
+    assert!(files.iter().all(|file| usual.iter().any(|usual| file == usual)), "{files:?}");
 }

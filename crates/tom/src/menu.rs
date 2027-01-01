@@ -1,4 +1,5 @@
 use tom_core::Language;
+use tom_core::update::UpdateStatus;
 use tom_system::clipboard;
 use tom_system::desktop::PASTE_KEYS;
 use tom_system::permissions::{Permission, Permissions};
@@ -15,17 +16,23 @@ pub enum MenuAction {
     AllowMicrophone,
     AllowSystemSound,
     AllowPasting,
+    LookForUpdate,
+    InstallUpdate,
+    OpenUpdatePage,
     Quit,
 }
 
 impl MenuAction {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 10] = [
         Self::CopyLastText,
         Self::OpenWindow,
         Self::StartOrStopMeeting,
         Self::AllowMicrophone,
         Self::AllowSystemSound,
         Self::AllowPasting,
+        Self::LookForUpdate,
+        Self::InstallUpdate,
+        Self::OpenUpdatePage,
         Self::Quit,
     ];
 
@@ -50,6 +57,7 @@ pub struct Menu {
     pub is_recording: bool,
     pub are_others_not_heard: bool,
     pub permissions: Option<Permissions>,
+    pub update: UpdateStatus,
     last_text: Option<LastText>,
 }
 
@@ -91,8 +99,16 @@ impl Menu {
             items.extend(missing);
             items.push(MenuItem::Separator);
         }
-        items.push(MenuAction::Quit.item("Quit Tom"));
+        items.extend([self.update_item(), MenuAction::Quit.item("Quit Tom")]);
         items
+    }
+
+    fn update_item(&self) -> MenuItem {
+        match &self.update {
+            UpdateStatus::Ready(version) => MenuAction::InstallUpdate.item(format!("Restart to Update to {version}")),
+            UpdateStatus::Available(version) => MenuAction::OpenUpdatePage.item(format!("Get Tom {version}…")),
+            _ => MenuAction::LookForUpdate.item("Check for Updates…"),
+        }
     }
 
     fn missing_permissions(&self) -> Vec<MenuItem> {
@@ -148,7 +164,8 @@ mod tests {
     fn is_short_when_nothing_is_wrong() {
         let permissions = Permissions { microphone: Permission::Allowed, can_paste: true };
         let menu = Menu { permissions: Some(permissions), ..Menu::default() };
-        assert_eq!(titles(&menu), ["Open Tom", "Record Meeting in Tanglish", "-", "Quit Tom"]);
+        let usual = ["Open Tom", "Record Meeting in Tanglish", "-", "Check for Updates…", "Quit Tom"];
+        assert_eq!(titles(&menu), usual);
     }
 
     #[test]
@@ -159,6 +176,7 @@ mod tests {
             is_recording: true,
             are_others_not_heard: true,
             permissions: Some(permissions),
+            update: UpdateStatus::Ready("9.0.0".into()),
             last_text: None,
         };
         let expected = [
@@ -171,6 +189,7 @@ mod tests {
             "Allow System Audio…",
             "Let Tom Paste for You…",
             "-",
+            "Restart to Update to 9.0.0",
             "Quit Tom",
         ];
         assert_eq!(titles(&menu), expected);

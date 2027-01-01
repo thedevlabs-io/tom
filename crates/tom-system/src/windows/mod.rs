@@ -11,5 +11,6 @@ mod registry;
 pub mod shortcuts;
 pub mod speakers;
 pub mod tray;
+pub mod update;
 mod wide;
 mod window;

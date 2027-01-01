@@ -1,7 +1,9 @@
-use egui::{Rect, Role, Sense, Ui, UiBuilder, WidgetInfo, pos2, vec2};
+use egui::{Align, Rect, Role, Sense, Ui, UiBuilder, WidgetInfo, pos2, vec2};
 use tom_core::badge_position::BadgePosition;
 use tom_core::dictation_history::HistoryLength;
+use tom_core::helper_event::WindowRequest;
 use tom_core::settings::Appearance;
+use tom_core::update::{self, CURRENT_VERSION, UpdateStatus};
 use tom_system::desktop::{self, COMPUTER, PASTE_KEYS, Pasting, SYSTEM_NAME, SYSTEM_SETTINGS, Setting, pasting};
 use tom_system::permissions::Permission;
 
@@ -13,10 +15,11 @@ use crate::components::{
 use crate::options::Options;
 use crate::page::Page;
 use crate::theme::{CONTROL_CORNER, TITLE, Theme, sans};
+use crate::updates::tell_waiting_app;
 
 pub fn show(ui: &mut Ui, app: &mut App) {
     let theme = Theme::of(ui);
-    let App { options, meetings, agents, .. } = app;
+    let App { options, meetings, agents, update_status, scrolls_to_updates, .. } = app;
     let is_recording = meetings.is_recording();
     Page::new("settings").show(
         ui,
@@ -33,6 +36,13 @@ pub fn show(ui: &mut Ui, app: &mut App) {
             setting_group(ui, |rows| show_badge(rows, options, is_recording));
             section_title(ui, "General");
             setting_group(ui, |rows| show_general(rows, options));
+            section_title(ui, "Updates");
+            setting_group(ui, |rows| show_updates(rows, options, update_status));
+            // On its first visit, a page is drawn twice, and only the second time counts.
+            if *scrolls_to_updates && !ui.ctx().will_discard() {
+                *scrolls_to_updates = false;
+                ui.scroll_to_cursor(Some(Align::Center));
+            }
             section_title(ui, "Experiments");
             setting_group(ui, |rows| {
                 super::agents::show_switch(rows, agents, options);
@@ -232,4 +242,63 @@ fn show_general(rows: &mut Rows, options: &mut Options) {
             desktop::open_setting(Setting::LoginItems);
         }
     });
+}
+
+// MARK: - Updates
+
+const UPDATES: (&str, &str) = if cfg!(target_os = "linux") {
+    ("Look for updates", "Tom asks GitHub once a day whether there is a new version, and tells you.")
+} else {
+    (
+        "Update automatically",
+        "Tom asks GitHub once a day whether there is a new version, and installs it when you haven’t used Tom for ten minutes.",
+    )
+};
+
+fn show_updates(rows: &mut Rows, options: &mut Options, status: &UpdateStatus) {
+    let (title, detail) = UPDATES;
+    rows.row(Row { title, detail: Some(detail), ..Row::default() }, |ui| {
+        if toggle(ui, title, options.settings.updates_itself).clicked() {
+            options.change(|settings| settings.updates_itself = !settings.updates_itself);
+        }
+    });
+    let problem = if let UpdateStatus::Failed(problem) = status { Some(problem.as_str()) } else { None };
+    let detail = describe(status);
+    let title = format!("Tom {CURRENT_VERSION}");
+    rows.row(Row { title: &title, detail: detail.as_deref(), problem, ..Row::default() }, |ui| {
+        ui.spacing_mut().item_spacing.x = 10.0;
+        match status {
+            UpdateStatus::Ready(version) => {
+                if filled_button(ui, "Restart to Update").clicked() {
+                    tell_waiting_app(&WindowRequest::InstallUpdate);
+                }
+                offer_page(ui, "What’s New", version);
+            }
+            UpdateStatus::Available(version) => offer_page(ui, "Open Download Page", version),
+            status if status.is_busy() => {}
+            _ => {
+                if quiet_button(ui, "Check for Updates").clicked() {
+                    tell_waiting_app(&WindowRequest::LookForUpdate);
+                }
+            }
+        }
+    });
+}
+
+fn describe(status: &UpdateStatus) -> Option<String> {
+    Some(match status {
+        UpdateStatus::Unknown | UpdateStatus::Failed(_) => return None,
+        UpdateStatus::Looking => "Looking for a new version…".to_owned(),
+        UpdateStatus::Newest => "This is the newest version.".to_owned(),
+        UpdateStatus::Available(version) => format!("Tom {version} is out."),
+        UpdateStatus::Downloading(version, percent) => format!("Downloading Tom {version}: {percent}%"),
+        UpdateStatus::Ready(version) => format!("Tom {version} is ready."),
+        UpdateStatus::Installing(version) | UpdateStatus::Restarting(version) => format!("Installing Tom {version}…"),
+    })
+}
+
+fn offer_page(ui: &mut Ui, text: &str, version: &str) {
+    if quiet_button(ui, text).clicked() {
+        desktop::open(&update::page(version));
+    }
 }

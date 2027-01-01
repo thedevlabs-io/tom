@@ -14,11 +14,13 @@ use tom_core::accent_color::AccentColor;
 use tom_core::agent_messages::{AgentMessage, AgentMessages};
 use tom_core::agent_talk::{AgentSettings, MessageLength};
 use tom_core::dictation_history::{DictationHistory, HistoryLength, SavedDictation};
+use tom_core::helper_event::WindowUpdate;
 use tom_core::meeting::{Meeting, MeetingLine, Speaker};
 use tom_core::meeting_store::MeetingStore;
 use tom_core::moment::{DAY, Moment};
 use tom_core::settings::{Appearance, Settings, SettingsStore};
 use tom_core::shortcut::ShortcutAction;
+use tom_core::update::UpdateStatus;
 use tom_core::vocabulary::VocabularyStore;
 use tom_core::voice_files::VoiceFiles;
 use tom_system::shortcuts::KeyWatcher;
@@ -478,6 +480,46 @@ fn asks_before_a_shorter_history_deletes_anything() {
         let stores = stores(window.folder.path());
         assert_eq!((stores.settings.load().history_length, stores.history.all().unwrap().len()), (length, count));
     }
+}
+
+#[test]
+fn shows_that_an_update_waits() {
+    let mut window = TestWindow::with_size(&set_up(), 960.0, 1560.0);
+    let hear = |window: &mut TestWindow, status: UpdateStatus| {
+        window.update(Update::WaitingApp(WindowUpdate::UpdateStatus(status.line())));
+    };
+    window.click("Settings");
+    assert!(window.has("Check for Updates"));
+    hear(&mut window, UpdateStatus::Downloading("9.0.0".into(), 40));
+    assert!(window.has("Downloading Tom 9.0.0: 40%") && !window.has("Check for Updates"));
+    hear(&mut window, UpdateStatus::Failed("Tom can’t reach the server.".into()));
+    assert!(window.has("Tom can’t reach the server.") && window.has("Check for Updates") && !window.has("Update to"));
+    window.click("Dictations");
+    hear(&mut window, UpdateStatus::Ready("9.0.0".into()));
+    window.click("Update to 9.0.0");
+    assert!(window.has("Restart to Update") && window.has("What’s New"));
+    window.save_picture("dark-update");
+    window.click(if cfg!(target_os = "linux") { "Look for updates" } else { "Update automatically" });
+    assert!(!stores(window.folder.path()).settings.load().updates_itself);
+    hear(&mut window, UpdateStatus::Available("9.0.0".into()));
+    assert!(window.has("Open Download Page") && !window.has("Restart to Update"));
+}
+
+#[test]
+fn scrolls_to_the_updates() {
+    let mut window = TestWindow::with_size(&set_up(), 960.0, 500.0);
+    let is_visible = |window: &TestWindow| window.harness.get_by_label("Check for Updates").rect().bottom() < 500.0;
+    // The first visit is drawn twice.
+    window.update(Update::WaitingApp(WindowUpdate::ShowUpdates));
+    window.harness.run_ok();
+    assert!(is_visible(&window));
+    let mut window = TestWindow::with_size(&set_up(), 960.0, 500.0);
+    window.click("Settings");
+    assert!(!is_visible(&window));
+    window.click("Dictations");
+    window.update(Update::WaitingApp(WindowUpdate::ShowUpdates));
+    window.harness.run_ok();
+    assert!(is_visible(&window));
 }
 
 /// Puts empty files in place of the voice.

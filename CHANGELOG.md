@@ -5,11 +5,19 @@ All notable changes to Tom are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2027-01-02
+
+Tom now writes down videos and updates itself. Older versions don't know about updates yet, so
+install this one yourself.
+
 ### Added
 
 - **Tom writes down videos and other recordings,** and says when each sentence and each word
   begins and ends. Let your coding agent ask for it, with a new switch under Settings, or run
   `tom --transcribe`. The agent chooses a model and whether it needs the times.
+- **Tom updates itself** on macOS and Windows, when you haven't used it for ten minutes. On
+  Linux it tells you about new versions. You can turn that off under Settings, look for a new
+  version yourself, and see there and in the menu when one is waiting.
 
 ## [0.7.0] - 2027-01-01
 
