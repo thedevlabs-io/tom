@@ -4,8 +4,9 @@ use crate::piece_cutter::seconds;
 use crate::piece_recogniser::{Hear, PieceRecogniser};
 use crate::transcript::{RecognisedWord, text_of};
 
-/// Sound stops arriving while nothing plays or a device changes.
-const LONGEST_GAP: f64 = 1.0;
+/// Sound stops arriving while nothing plays or a device changes. After the sound system has started again, macOS can also
+/// deliver more of it than time has passed.
+const LARGEST_DIFFERENCE: f64 = 1.0;
 const LONGEST_PAUSE_IN_SENTENCE: f64 = 1.5;
 
 /// One side of a meeting. Turns its sound into sentences that know when they were said.
@@ -24,7 +25,8 @@ impl MeetingTrack {
     /// `time` is when the sound began, in seconds since the meeting started. Returns the sentences that are final now.
     pub fn add(&mut self, sound: &[f32], time: f64, hear: &mut Hear) -> Result<Vec<MeetingLine>, Failure> {
         let mut lines = Vec::new();
-        if time - (self.start + seconds(self.length)) > LONGEST_GAP {
+        let expected = self.start + seconds(self.length);
+        if (time - expected).abs() > LARGEST_DIFFERENCE {
             lines = self.finish(hear)?;
             self.pieces = PieceRecogniser::default();
             self.start = time;
@@ -71,5 +73,18 @@ mod tests {
         assert_eq!(after_gap.iter().map(|line| line.start).collect::<Vec<_>>(), [60.5, 61.5]);
         let at_end = track.finish(&mut hear).unwrap();
         assert_eq!(at_end.iter().map(|line| line.start).collect::<Vec<_>>(), [100.5, 101.5]);
+    }
+
+    #[test]
+    fn follows_the_clock_when_too_much_sound_arrives() {
+        let mut hear = |sound: &[f32]| {
+            Ok(if sound.is_empty() { Vec::new() } else { vec![RecognisedWord::new("Hello.", 0.0, 0.5)] })
+        };
+        let mut track = MeetingTrack::new(Speaker::You);
+        let three_seconds = vec![0.1; 48_000];
+        assert!(track.add(&three_seconds, 0.0, &mut hear).unwrap().is_empty());
+        // Only one second has passed.
+        assert_eq!(track.add(&three_seconds, 1.0, &mut hear).unwrap().len(), 1);
+        assert_eq!(track.finish(&mut hear).unwrap()[0].start, 1.0);
     }
 }
