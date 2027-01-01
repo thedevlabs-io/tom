@@ -23,7 +23,7 @@ use tom_system::shortcuts::KeyWatcher;
 use crate::app::{App, Pane, Stores};
 use crate::painter::{Canvas, Painter};
 use crate::testing::TemporaryFolder;
-use crate::theme::install_fonts;
+use crate::theme::{NARROWEST_SIDEBAR, install_fonts};
 
 /// Keeps the letters and icons that egui makes, so that a picture can be painted at any time.
 struct Screen(Rc<RefCell<Painter>>);
@@ -230,6 +230,14 @@ fn takes_a_picture_of_all_settings() {
     let row = window.harness.get_all_by_label("Theme").next().unwrap().rect();
     let choice = window.harness.get_by_label("Light").rect();
     assert!(choice.left() > row.right() && (choice.center().y - row.center().y).abs() < 4.0);
+}
+
+#[test]
+fn has_room_for_the_version_in_the_narrowest_sidebar() {
+    let window = TestWindow::new(&Settings { sidebar_width: NARROWEST_SIDEBAR, ..set_up() });
+    window.save_picture("dark-narrow-sidebar");
+    let version = window.harness.get_by_label(concat!("v", env!("CARGO_PKG_VERSION"))).rect();
+    assert!(version.right() < NARROWEST_SIDEBAR);
 }
 
 #[test]

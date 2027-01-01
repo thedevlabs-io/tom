@@ -22,7 +22,7 @@ use crate::options::Options;
 use crate::pages;
 use crate::pictures;
 use crate::shapes;
-use crate::theme::{CARD_CORNER, CONTROL_CORNER, NARROWEST_SIDEBAR, Theme, WIDEST_SIDEBAR, sans};
+use crate::theme::{CARD_CORNER, CONTROL_CORNER, NARROWEST_SIDEBAR, Theme, WIDEST_SIDEBAR, mono, sans};
 use crate::updates::{Update, Updater, tell_waiting_app};
 use crate::vocabulary::Words;
 
@@ -294,6 +294,11 @@ impl App {
         }
         let maker = Rect::from_min_size(pos2(inside.left() + 8.0, place.bottom() - 52.0), vec2(130.0, 36.0));
         built_by(&mut ui.new_child(UiBuilder::new().id_salt("maker").max_rect(maker)));
+        // Beside "Built by", where even the narrowest sidebar has room for it.
+        let version = Rect::from_min_max(maker.min, pos2(inside.right() - 8.0, maker.top() + 19.0));
+        let layout = Layout::right_to_left(Align::Center);
+        let mut beside = ui.new_child(UiBuilder::new().id_salt("version").max_rect(version).layout(layout));
+        line(&mut beside, concat!("v", env!("CARGO_PKG_VERSION")), mono(11.0), theme.muted);
         let hints = Rect::from_min_size(
             pos2(inside.left(), maker.top() - 14.0 - HINTS_HEIGHT),
             vec2(inside.width(), HINTS_HEIGHT),

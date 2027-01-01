@@ -15,6 +15,7 @@ Tom now also runs on Windows and Linux.
   right Alt key and speak Tanglish. Tom types the text for you.
 - **Linux.** There are packages for Debian, Ubuntu, Fedora, openSUSE, Arch and Alpine Linux, and
   an AppImage for others. Tom works with X11 and Wayland.
+- **The version** is at the bottom of the sidebar.
 
 ### Changed
 

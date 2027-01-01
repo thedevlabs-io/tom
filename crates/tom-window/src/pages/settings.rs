@@ -35,7 +35,7 @@ pub fn show(ui: &mut Ui, app: &mut App) {
             setting_group(ui, |rows| show_general(rows, options));
             ui.add_space(20.0);
             ui.vertical_centered(|ui| {
-                let text = format!("Tom {} · Everything stays on this {COMPUTER}", env!("CARGO_PKG_VERSION"));
+                let text = format!("Everything stays on this {COMPUTER}");
                 line(ui, &text, sans(12.5), theme.muted);
             });
         },
