@@ -11,8 +11,8 @@ use crate::speech_model::SpeechModel;
 use crate::transcript::RecognisedWord;
 use crate::vocabulary::Vocabulary;
 
-/// A slow computer may need 20 s for a difficult piece. A model that takes longer hangs.
-const LONGEST_ANSWER: Duration = Duration::from_secs(60);
+/// A slow computer may need 20 s for a difficult piece, or longer while it is busy. A model that takes this long hangs.
+const LONGEST_ANSWER: Duration = Duration::from_mins(2);
 /// The first time, the system prepares the model's code for the graphics processor.
 const LONGEST_PREPARATION: Duration = Duration::from_mins(5);
 
@@ -42,7 +42,9 @@ impl EngineProcess {
 
     pub fn words(&mut self, samples: &[f32]) -> Result<Vec<RecognisedWord>, Failure> {
         self.connection.words(samples).or_else(|_| {
-            // It crashed, or was ended because the computer ran out of memory. A new one gets the same sound once more.
+            // It crashed, hangs, or was ended because the computer ran out of memory, which has no room for two of them. A new
+            // one gets the same sound once more.
+            self.connection.end();
             self.connection = Connection::open(&self.start, LONGEST_ANSWER)?;
             self.connection.words(samples)
         })
@@ -109,13 +111,17 @@ impl Connection {
             Failure::new("The model stopped unexpectedly. Your computer may not have enough free memory for it.")
         })
     }
+
+    /// It may hang, so it isn't asked.
+    fn end(&mut self) {
+        drop(self.process.kill());
+        drop(self.process.wait());
+    }
 }
 
 impl Drop for Connection {
-    /// It may hang, so it isn't asked to end.
     fn drop(&mut self) {
-        drop(self.process.kill());
-        drop(self.process.wait());
+        self.end();
     }
 }
 

@@ -3,6 +3,8 @@
 use std::env;
 use std::path::PathBuf;
 
+use crate::process;
+
 /// The folder with the voice detectors.
 pub fn folder() -> PathBuf {
     let program = program_folder();
@@ -22,6 +24,6 @@ pub fn engine() -> PathBuf {
 }
 
 fn program_folder() -> PathBuf {
-    let program = env::current_exe().unwrap_or_default();
+    let program = process::own_program().unwrap_or_default();
     program.parent().map_or_default(PathBuf::from)
 }

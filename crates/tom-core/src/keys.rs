@@ -9,7 +9,7 @@ pub struct Key {
     /// What it is called on the Mac, and elsewhere.
     mac_label: &'static str,
     label: &'static str,
-    /// The virtual key code of macOS. `NO_CODE` for keys that a Mac doesn't have.
+    /// The virtual key code of macOS. `NO_CODE` for keys that it doesn't know.
     pub mac: u16,
     /// The virtual key of Windows.
     pub windows: u16,
@@ -114,6 +114,27 @@ const KEYS: &[Key] = &[
     key("PageUp", "⇞", "Page Up", 0x74, 0x21, 104),
     key("PageDown", "⇟", "Page Down", 0x79, 0x22, 109),
     key("Insert", "Insert", "Insert", 0x72, 0x2D, 110),
+    key("Numpad0", "Num 0", "Num 0", 0x52, 0x60, 82),
+    key("Numpad1", "Num 1", "Num 1", 0x53, 0x61, 79),
+    key("Numpad2", "Num 2", "Num 2", 0x54, 0x62, 80),
+    key("Numpad3", "Num 3", "Num 3", 0x55, 0x63, 81),
+    key("Numpad4", "Num 4", "Num 4", 0x56, 0x64, 75),
+    key("Numpad5", "Num 5", "Num 5", 0x57, 0x65, 76),
+    key("Numpad6", "Num 6", "Num 6", 0x58, 0x66, 77),
+    key("Numpad7", "Num 7", "Num 7", 0x59, 0x67, 71),
+    key("Numpad8", "Num 8", "Num 8", 0x5B, 0x68, 72),
+    key("Numpad9", "Num 9", "Num 9", 0x5C, 0x69, 73),
+    key("NumpadDecimal", "Num .", "Num .", 0x41, 0x6E, 83),
+    key("NumpadMultiply", "Num *", "Num *", 0x43, 0x6A, 55),
+    key("NumpadAdd", "Num +", "Num +", 0x45, 0x6B, 78),
+    key("NumpadSubtract", "Num -", "Num -", 0x4E, 0x6D, 74),
+    key("NumpadDivide", "Num /", "Num /", 0x4B, 0x6F, 98),
+    // Windows doesn't tell it from the other Enter key.
+    key("NumpadEnter", "⌤", "Num Enter", 0x4C, 0xFFFF, 96),
+    key("NumpadEqual", "Num =", "Num =", 0x51, 0x92, 117),
+    key("NumLock", "⌧", "Num Lock", 0x47, 0x90, 69),
+    // Beside the left Shift key, or beside the 1 on a Mac. Only some keyboards have it.
+    key("IntlBackslash", "§", "\\", 0x0A, 0xE2, 86),
     key("Pause", "Pause", "Pause", 0xFFFF, 0x13, 119),
     key("ScrollLock", "Scroll Lock", "Scroll Lock", 0xFFFF, 0x91, 70),
     key("CapsLock", "⇪", "Caps Lock", 0x39, 0x14, 58),
@@ -135,10 +156,6 @@ impl Key {
 
     pub fn with_mac_code(code: u16) -> Option<Self> {
         KEYS.iter().find(|key| key.mac == code && code != NO_CODE).copied()
-    }
-
-    pub fn with_windows_code(code: u16) -> Option<Self> {
-        KEYS.iter().find(|key| key.windows == code).copied()
     }
 
     pub fn with_linux_code(code: u16) -> Option<Self> {

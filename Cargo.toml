@@ -11,7 +11,7 @@ license = "MIT"
 [workspace.dependencies]
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }
 tom-core = { path = "crates/tom-core" }
 tom-system = { path = "crates/tom-system" }
 tom-window = { path = "crates/tom-window" }

@@ -37,7 +37,7 @@ fn home(variable: &str) -> PathBuf {
     env::var_os(variable).map_or_default(PathBuf::from)
 }
 
-pub(crate) fn create_folder(folder: &Path) -> Result<(), Failure> {
+pub fn create_folder(folder: &Path) -> Result<(), Failure> {
     #[cfg_attr(windows, expect(unused_mut, reason = "Windows gives folders in the user's profile to that user alone"))]
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
@@ -60,13 +60,14 @@ pub(crate) fn locked<T>(folder: &Path, work: impl FnOnce() -> Result<T, Failure>
     work()
 }
 
-pub(crate) fn open_lock(file: &Path) -> std::io::Result<File> {
+pub fn open_lock(file: &Path) -> std::io::Result<File> {
     File::options().read(true).write(true).create(true).truncate(false).open(file)
 }
 
-/// Replaces a file in one step, so that a crash never leaves half of it.
+/// Replaces a file in one step, so that a crash never leaves half of it. Only for work inside `locked`: the new file always
+/// has the same name, so that the next one also replaces what a crash has left behind.
 pub(crate) fn write(file: &Path, content: &[u8]) -> Result<(), Failure> {
-    let new = file.with_extension(format!("new-{}", std::process::id()));
+    let new = file.with_extension("new");
     let result = File::create(&new).and_then(|mut new| {
         new.write_all(content)?;
         new.sync_all()

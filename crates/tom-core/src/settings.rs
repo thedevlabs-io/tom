@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Map, Value, json};
 
 use crate::accent_color::AccentColor;
 use crate::badge_position::BadgePosition;
@@ -22,6 +23,7 @@ pub struct Settings {
     /// Whether the user has been through the first steps.
     pub is_set_up: bool,
     /// The ones that the user picked.
+    #[serde(deserialize_with = "known_shortcuts")]
     pub shortcuts: BTreeMap<String, Shortcut>,
     /// Whether the user holds the shortcut while speaking, instead of pressing it once to start and once to stop.
     pub holds_to_talk: bool,
@@ -41,6 +43,15 @@ pub struct Settings {
     pub window_place: Option<WindowPlace>,
     /// Whether Tom presses the keys to paste. Some systems ask for a permission as well.
     pub pastes: bool,
+}
+
+/// A key that only a later version knows must not take the other shortcuts with it.
+fn known_shortcuts<'de, D: Deserializer<'de>>(values: D) -> Result<BTreeMap<String, Shortcut>, D::Error> {
+    let shortcuts = BTreeMap::<String, Value>::deserialize(values)?;
+    Ok(shortcuts
+        .into_iter()
+        .filter_map(|(action, value)| Some((action, serde_json::from_value(value).ok()?)))
+        .collect())
 }
 
 /// Where the window was when it closed. The corner is in the pixels of all screens together, and not every desktop tells it.
@@ -100,6 +111,19 @@ impl Settings {
         SettingsStore::standard().load()
     }
 
+    /// Everything that can be read of a file that is damaged, or that comes from a later version. Without knowing how long the
+    /// user wants to keep dictations, Tom deletes none.
+    fn rescued_from(content: &[u8]) -> Self {
+        let mut settings = Self { history_length: HistoryLength::Forever, ..Self::default() };
+        let values: Map<String, Value> = serde_json::from_slice(content).unwrap_or_default();
+        for (name, value) in values {
+            let mut changed = json!(settings);
+            changed[name] = value;
+            settings = serde_json::from_value(changed).unwrap_or(settings);
+        }
+        settings
+    }
+
     pub fn shortcut(&self, action: ShortcutAction) -> Option<Shortcut> {
         self.shortcuts.get(action.code()).cloned().or_else(|| action.default_shortcut())
     }
@@ -136,14 +160,16 @@ impl SettingsStore {
         Self { folder: folder.into() }
     }
 
-    /// A damaged file must not keep Tom from working, so the usual settings take its place.
     pub fn load(&self) -> Settings {
-        fs::read(self.file()).ok().and_then(|content| serde_json::from_slice(&content).ok()).unwrap_or_default()
+        if !self.file().exists() {
+            return Settings::default();
+        }
+        let content = fs::read(self.file()).unwrap_or_default();
+        serde_json::from_slice(&content).unwrap_or_else(|_| Settings::rescued_from(&content))
     }
 
     pub fn save(&self, settings: &Settings) -> Result<(), Failure> {
-        storage::create_folder(&self.folder)?;
-        storage::write(&self.file(), &serde_json::to_vec_pretty(settings)?)
+        storage::locked(&self.folder, || storage::write(&self.file(), &serde_json::to_vec_pretty(settings)?))
     }
 
     pub fn file(&self) -> PathBuf {
@@ -179,14 +205,26 @@ mod tests {
         let store = SettingsStore::new(&*folder);
         let file = store.file();
         assert_eq!(store.load(), Settings::default());
-        fs::write(&file, r#"{"accentColor":"teal","fromTheFuture":[1],"shortcuts":{"recordMeeting":"Control+F9"}}"#)
-            .unwrap();
+        let shortcuts = r#"{"recordMeeting":"Control+F9","dictateEnglish":"Knee"}"#;
+        fs::write(&file, format!(r#"{{"accentColor":"teal","fromTheFuture":[1],"shortcuts":{shortcuts}}}"#)).unwrap();
         let settings = store.load();
         assert_eq!((settings.accent_color, settings.holds_to_talk), (AccentColor::Teal, true));
         assert_eq!(settings.shortcut(ShortcutAction::RecordMeeting).unwrap().to_string(), "Control+F9");
         store.save(&settings).unwrap();
         assert_eq!(store.load(), settings);
-        fs::write(&file, "{").unwrap();
-        assert_eq!(store.load(), Settings::default());
+    }
+
+    #[test]
+    fn deletes_no_dictations_because_of_a_damaged_file() {
+        let folder = TemporaryFolder::new();
+        let store = SettingsStore::new(&*folder);
+        fs::write(store.file(), r#"{"historyLength":"week","accentColor":"ultraviolet","sidebarWidth":260}"#).unwrap();
+        let settings = store.load();
+        assert_eq!((settings.history_length, settings.sidebar_width), (HistoryLength::Week, 260.0));
+        assert_eq!(settings.accent_color, AccentColor::default());
+        for damaged in ["{", "", "\0\0", r#"{"historyLength":"a year"}"#] {
+            fs::write(store.file(), damaged).unwrap();
+            assert_eq!(store.load(), Settings { history_length: HistoryLength::Forever, ..Settings::default() });
+        }
     }
 }
