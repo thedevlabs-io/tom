@@ -213,8 +213,14 @@ fn has_devices(source: Source) -> bool {
 }
 
 pub fn microphones() -> Vec<InputDevice> {
-    let devices = Devices::new().and_then(|devices| devices.all(Source::Microphone)).unwrap_or_default();
-    devices.iter().filter_map(|device| Some(InputDevice { id: id(device).ok()?, name: name(device).ok()? })).collect()
+    // The caller's thread may have a window, which needs another kind of COM than the devices.
+    thread::spawn(|| {
+        let devices = Devices::new().and_then(|devices| devices.all(Source::Microphone)).unwrap_or_default();
+        let known = devices.iter().map(|device| Ok(InputDevice { id: id(device)?, name: name(device)? }));
+        known.filter_map(Result::ok).collect()
+    })
+    .join()
+    .unwrap_or_default()
 }
 
 fn id(device: &IMMDevice) -> Result<String> {
