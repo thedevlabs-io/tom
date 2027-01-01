@@ -2,8 +2,9 @@
 
 use std::ffi::CString;
 use std::fs;
-use std::io::{BufReader, Read};
+use std::io::{self, BufReader, Read};
 use std::net::Shutdown;
+use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,7 +24,7 @@ use crate::sound::SoundEvent;
 const BYTES_PER_SAMPLE: usize = size_of::<f32>();
 /// 50 milliseconds.
 const BYTES_AT_ONCE: u32 = (SAMPLE_RATE / 20 * BYTES_PER_SAMPLE) as u32;
-/// Programs of the same user need no cookie, but PipeWire insists on one of the right length.
+/// Programs that show their user need no cookie, but PipeWire insists on one of the right length.
 const COOKIE_LENGTH: usize = 256;
 /// One that doesn't answer must not keep Tom from stopping.
 const LONGEST_ANSWER: Duration = Duration::from_secs(5);
@@ -43,6 +44,7 @@ impl Connection {
         let socket = UnixStream::connect(path).map_err(|_| missing())?;
         socket.set_read_timeout(Some(LONGEST_ANSWER))?;
         socket.set_write_timeout(Some(LONGEST_ANSWER))?;
+        show_user(&socket)?;
         let mut connection = Self { socket: BufReader::new(socket), version: protocol::MAX_VERSION, last_request: 0 };
         let mut cookie = pulseaudio::cookie_path_from_env().and_then(|path| fs::read(path).ok()).unwrap_or_default();
         cookie.resize(COOKIE_LENGTH, 0);
@@ -130,6 +132,17 @@ impl Drop for Recording {
         self.is_stopped.store(true, Ordering::Relaxed);
         drop(self.socket.shutdown(Shutdown::Both));
     }
+}
+
+/// Tells the server whose program this is. It asks for that itself, but often only after the first message was sent, and then
+/// turns away an app in a sandbox, which can't read the cookie.
+fn show_user(socket: &UnixStream) -> io::Result<()> {
+    let (is_on, length) = (1_i32, size_of::<i32>() as libc::socklen_t);
+    // SAFETY: the socket is open, and the pointer and the length describe a number that lives until the call returns.
+    let result = unsafe {
+        libc::setsockopt(socket.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PASSCRED, (&raw const is_on).cast(), length)
+    };
+    if result == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
 }
 
 #[expect(clippy::needless_pass_by_value, reason = "map_err passes it like this")]
