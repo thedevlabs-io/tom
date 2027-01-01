@@ -128,6 +128,11 @@ The models for it are not part of Tom. The user can download them in files that
 - Parakeet v3 by NVIDIA, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Whisper Large v3 Turbo by OpenAI, MIT License.
 
+## Phonon
+
+The voice of coding agents, which Tom downloads only for people who want it: Phonon 31M by
+[Gradium](https://huggingface.co/gradium/phonon-31m-en), Apache License 2.0, which is printed in full below.
+
 ## Silero VAD
 
 <https://github.com/snakers4/silero-vad>. MIT License.

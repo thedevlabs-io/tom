@@ -15,6 +15,10 @@ Tom now also runs on Windows and Linux.
   right Alt key and speak Tanglish. Tom types the text for you.
 - **Linux.** There are packages for Debian, Ubuntu, Fedora, openSUSE, Arch and Alpine Linux, and
   an AppImage for others. Tom works with X11 and Wayland.
+- **Coding agents can talk to you.** This is an experiment, and off until you download its voice
+  under Settings. Claude Code, Codex and other agents then tell you in a sentence when they are
+  done or need you. You choose how they talk and how they say a name, and the page Agents shows
+  which agent said what.
 - **The version** is at the bottom of the sidebar.
 
 ### Changed

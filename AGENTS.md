@@ -30,6 +30,11 @@ The same program runs in several ways, each in its own process. `crates/tom/src/
   and saves each sentence as soon as it is recognised. A slow model may need long after the stop, and the next meeting can
   start meanwhile.
 - **`--window`:** the window. Closing it ends the process.
+- **`--mcp`:** the connection to one coding agent (`agent_connection.rs`), as the agent's MCP server. The agent starts it and
+  keeps it open, and there may be many, so it never loads the voice.
+- **`--speak <id>`:** one message of an agent (`speech.rs`). `--say <text>` says any text while agents may speak, to hear how the
+  voice reads it.
+- **`--voice`:** turns a text into sound for the one that speaks (`voice.rs`), and has ended before the sound begins.
 
 Dictations and meetings show a small badge (`badge.rs`). It must never take the focus, or the text is pasted into nothing. The
 window changes the settings in its own process, and tells the waiting app about it. That passes the news on to a meeting.
@@ -65,8 +70,19 @@ Four habits of these models need care in `engine.rs`:
 `tom --file recording.wav en|ta` transcribes a 16 kHz mono recording and prints the text. It runs the same code as a live
 dictation, so use it to test without a microphone. With the id of a model, such as `cohere-2-nano`, it uses that one.
 
+Agents don't need the waiting app, and it doesn't know about them. Their processes read the settings again for every message, and
+leave a list of messages for the window, which looks for a new one every second. Everybody waits for a lock before speaking.
+Nothing is said while an app uses the microphone: a call would hear it, and a dictation or a meeting would write it down.
+
+The voice is Phonon (`voice_files.rs`). It decodes its sound in the same thread. With the second thread that it has for this, the
+peak was 90 MB higher. `word_pieces.rs` replaces the `tokenizers` crate, which would have added 2.4 MB to the program. Compare the
+two on a lot of text before you change it. The crates of the voice only have fast code for Intel and AMD if it is turned on for
+the whole program, which would then not start on older processors. So there, it takes a few seconds until the voice begins.
+
 In `tom-core`:
 
+- `agent_talk.rs` holds what agents are told, and refuses what nobody wants to listen to. Agents read those texts in every
+  conversation, so keep them short. `agent_server.rs` speaks their protocol, in its versions with and without a handshake.
 - `piece_recogniser.rs` hears long speech in pieces, and `piece_cutter.rs` cuts them, between sentences if it can. TinyASR's
   memory grows with the length of the audio it gets: a clip of 52 seconds peaked at 218 MB whole and at 131 MB in pieces.
 - `meeting_track.rs` gives the sentences of one side their times. `meeting_text.rs` puts both sides in order and leaves out

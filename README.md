@@ -134,6 +134,26 @@ Parakeet Unified. Cohere Transcribe 2 was only tried on 25 of them.
 Parakeet v3 knows 25 languages and can take a short answer for another one: it wrote 2 of 100 short English sentences in
 Russian letters.
 
+## Let coding agents talk to you
+
+This is an experiment, and off until you want it. Under **Settings**, download the voice, which is 65 MB. Then copy the prompt on
+the page **Agents** and give it to Claude Code, Codex or any other agent that knows [MCP](https://modelcontextprotocol.io). It
+connects itself with Tom. From then on, it tells you out loud when it is done, is stuck, or needs a decision.
+
+It should sound like an assistant who looks in for a moment, so Tom only takes a sentence or two in plain English. It sends long
+texts, lists, and most links and code back to the agent. You can give the agents your name and tell them how you want them to talk.
+If the voice gets a word wrong, write it the way it sounds, such as "cube control" for kubectl.
+
+The page also shows what each agent said, with its program and its model. Tom keeps the newest 200 messages on your computer. The
+agents name their models themselves, and may be wrong.
+
+Agents stay silent while any app uses the microphone, so they never talk into a call, a meeting or a dictation. To cut one off,
+start a dictation. You can read later what you missed.
+
+The voice is [Phonon 31M](https://huggingface.co/gradium/phonon-31m-en) by Gradium. It runs on your computer, and its memory is
+free again before you hear it. To get rid of everything, turn the experiment off, click the bin beside it, and tell your agents to
+remove the MCP server called tom.
+
 ## The window
 
 Click **Open Tom** in the menu to:
@@ -156,9 +176,12 @@ that memory back when they end.
 | A dictation of 1 minute, at its peak | 110 MB | 101 MB |
 | A meeting | 82 MB | 82 MB |
 | The open window | 30 MB | 13 MB |
+| Each coding agent that is connected | 2 MB | 5 MB |
+| A sentence from one, while you hear it | 7 MB | 4 MB |
+| Its voice, for about a second before that | 171 MB | 161 MB |
 
-Each line is one process, and comes on top of the waiting one. On Windows, Tom takes 2 MB while it waits and 7 MB for the
-window.
+Each line is one process, and comes on top of the waiting one. The last three are only there if you let coding agents talk to
+you. On Windows, Tom takes 2 MB while it waits, 7 MB for the window and 2 MB for each connected agent.
 
 These are the figures with TinyASR. A bigger model runs in one more process, for as long as you speak or the meeting lasts,
 and needs what the table above says.
