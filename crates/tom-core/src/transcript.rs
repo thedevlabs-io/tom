@@ -4,6 +4,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::text::{is_word_part, with_capital, with_small_letter};
 
+/// Stands for what a model couldn't understand.
+pub const GAP: &str = "[…]";
+
 /// One word as a model reports it, with times in seconds.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct RecognisedWord {
@@ -171,7 +174,7 @@ mod tests {
             (&["We", "sell..."], true, None, &["USB", "sticks."], "We sell USB sticks."),
             (&[], true, None, &["Hello."], "Hello."),
             (&["it", "works."], false, None, &["the", "end."], "It works. The end."),
-            (&["iPhone", "calls."], false, None, &["[…]"], "iPhone calls. […]"),
+            (&["iPhone", "calls."], false, None, &[GAP], "iPhone calls. […]"),
         ];
         for (first, inside, next, second, expected) in cases {
             assert_eq!(joined(&mut joiner, first, inside, next, second), expected);

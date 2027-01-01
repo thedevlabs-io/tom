@@ -1,6 +1,6 @@
 use std::io;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::Duration;
 
@@ -11,8 +11,8 @@ use crate::speech_model::SpeechModel;
 use crate::transcript::RecognisedWord;
 use crate::vocabulary::Vocabulary;
 
-/// A slow computer may need 20 s for a difficult piece, or longer while it is busy. A model that takes this long hangs.
-const LONGEST_ANSWER: Duration = Duration::from_mins(2);
+/// One core of a processor needs 40 s to run Whisper once, and more while it is busy. A model that takes this long hangs.
+const LONGEST_RUN: Duration = Duration::from_mins(2);
 /// The first time, the system prepares the model's code for the graphics processor.
 const LONGEST_PREPARATION: Duration = Duration::from_mins(5);
 
@@ -37,16 +37,17 @@ impl EngineProcess {
 
     pub fn new(model: &SpeechModel, vocabulary: &Vocabulary) -> Result<Self, Failure> {
         let start = engine_start(model, vocabulary);
-        Ok(Self { connection: Connection::open(&start, LONGEST_ANSWER)?, start })
+        Ok(Self { connection: Connection::open(&start, LONGEST_RUN)?, start })
     }
 
-    pub fn words(&mut self, samples: &[f32]) -> Result<Vec<RecognisedWord>, Failure> {
-        self.connection.words(samples).or_else(|_| {
+    /// Calls back each time that the model has run. After a failure, it can still be used for other sound.
+    pub fn words(&mut self, samples: &[f32], on_run: &dyn Fn()) -> Result<Vec<RecognisedWord>, Failure> {
+        self.connection.words(samples, on_run).or_else(|_| {
             // It crashed, hangs, or was ended because the computer ran out of memory, which has no room for two of them. A new
             // one gets the same sound once more.
             self.connection.end();
-            self.connection = Connection::open(&self.start, LONGEST_ANSWER)?;
-            self.connection.words(samples)
+            self.connection = Connection::open(&self.start, LONGEST_RUN)?;
+            self.connection.words(samples, on_run).inspect_err(|_| self.connection.end())
         })
     }
 }
@@ -77,7 +78,7 @@ impl Connection {
     fn attempt(start: &EngineStart, limit: Duration) -> Result<Result<Self, Failure>, Failure> {
         let mut connection = Self::start_engine()?;
         engine_pipe::write(start, &mut connection.to_engine)?;
-        Ok(match connection.answer(limit)? {
+        Ok(match connection.answer(limit, &|| {})? {
             EngineAnswer::Problem(problem) => Err(cannot_work(&problem)),
             _ => Ok(connection),
         })
@@ -97,19 +98,31 @@ impl Connection {
         Ok(Self { process, to_engine, answers })
     }
 
-    fn words(&mut self, samples: &[f32]) -> Result<Vec<RecognisedWord>, Failure> {
+    fn words(&mut self, samples: &[f32], on_run: &dyn Fn()) -> Result<Vec<RecognisedWord>, Failure> {
         engine_pipe::write_sound(samples, &mut self.to_engine)?;
-        match self.answer(LONGEST_ANSWER)? {
+        match self.answer(LONGEST_RUN, on_run)? {
             EngineAnswer::Words(words) => Ok(words),
             EngineAnswer::Problem(problem) => Err(cannot_work(&problem)),
-            EngineAnswer::Ready => Err(Failure::new("The model gave an unexpected answer.")),
+            EngineAnswer::Ready | EngineAnswer::Working => Err(Failure::new("The model gave an unexpected answer.")),
         }
     }
 
-    fn answer(&self, limit: Duration) -> Result<EngineAnswer, Failure> {
-        self.answers.recv_timeout(limit).map_err(|_| {
-            Failure::new("The model stopped unexpectedly. Your computer may not have enough free memory for it.")
-        })
+    /// Waits for the end of the work. The limit is for each run of the model.
+    fn answer(&self, limit: Duration, on_run: &dyn Fn()) -> Result<EngineAnswer, Failure> {
+        loop {
+            match self.answers.recv_timeout(limit) {
+                Ok(EngineAnswer::Working) => on_run(),
+                Ok(answer) => return Ok(answer),
+                Err(RecvTimeoutError::Timeout) => {
+                    return Err(Failure::new("The model took too long. Your computer may be too slow for it."));
+                }
+                Err(RecvTimeoutError::Disconnected) => {
+                    let reason =
+                        "The model stopped unexpectedly. Your computer may not have enough free memory for it.";
+                    return Err(Failure::new(reason));
+                }
+            }
+        }
     }
 
     /// It may hang, so it isn't asked.

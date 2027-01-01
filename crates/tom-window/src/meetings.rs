@@ -18,9 +18,6 @@ use crate::updates::tell_waiting_app;
 pub struct Meetings {
     /// Newest first.
     pub all: Vec<Meeting>,
-    pub recording: Option<Id>,
-    /// The ones that aren't recorded any more, but that a slow model is still writing.
-    pub writing: Vec<Id>,
     pub open: Option<OpenMeeting>,
     pub problem: Option<String>,
     /// Folders with a meeting that Tom can't open.
@@ -29,6 +26,7 @@ pub struct Meetings {
     /// What the user is correcting. The paragraphs stay as they are until that is done.
     pub edit: TextEdit,
     pub edited: Option<MeetingParagraph>,
+    unfinished: Vec<(Id, Progress)>,
     store: MeetingStore,
     vocabulary: VocabularyStore,
 }
@@ -44,14 +42,13 @@ impl Meetings {
     pub fn new(store: MeetingStore, vocabulary: VocabularyStore) -> Self {
         let mut meetings = Self {
             all: Vec::new(),
-            recording: None,
-            writing: Vec::new(),
             open: None,
             problem: None,
             unreadable: Vec::new(),
             is_confirming_delete: false,
             edit: TextEdit::default(),
             edited: None,
+            unfinished: Vec::new(),
             store,
             vocabulary,
         };
@@ -61,24 +58,18 @@ impl Meetings {
 
     /// What is still happening to a meeting.
     pub fn progress(&self, id: &Id) -> Option<Progress> {
-        if self.recording.as_ref() == Some(id) {
-            Some(Progress::Recording)
-        } else {
-            self.writing.contains(id).then_some(Progress::Writing)
-        }
+        self.unfinished.iter().find(|(other, _)| other == id).map(|(_, progress)| *progress)
+    }
+
+    pub fn is_recording(&self) -> bool {
+        self.unfinished.iter().any(|(_, progress)| *progress == Progress::Recording)
     }
 
     pub fn load(&mut self) {
         let result = self.store.all();
         if let Some(found) = self.note(result) {
-            (self.recording, self.writing) = (None, Vec::new());
-            for meeting in &found.meetings {
-                match self.store.progress(&meeting.id) {
-                    Some(Progress::Recording) => self.recording = Some(meeting.id.clone()),
-                    Some(Progress::Writing) => self.writing.push(meeting.id.clone()),
-                    None => {}
-                }
-            }
+            let unfinished = |meeting: &Meeting| Some((meeting.id.clone(), self.store.progress(&meeting.id)?));
+            self.unfinished = found.meetings.iter().filter_map(unfinished).collect();
             (self.all, self.unreadable) = (found.meetings, found.unreadable);
         }
         let is_deleted =
@@ -90,8 +81,7 @@ impl Meetings {
     }
 
     pub fn start_or_stop(&self) {
-        let is_recording = self.recording.is_some();
-        tell_waiting_app(if is_recording { &WindowRequest::StopMeeting } else { &WindowRequest::StartMeeting });
+        tell_waiting_app(if self.is_recording() { &WindowRequest::StopMeeting } else { &WindowRequest::StartMeeting });
     }
 
     // MARK: - One meeting

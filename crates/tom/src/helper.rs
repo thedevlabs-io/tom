@@ -2,7 +2,9 @@
 //! when its standard input closes.
 
 use std::io::{self, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
+use std::time::Duration;
 
 use tom_core::helper_event::{HelperEvent, HelperRequest, Message};
 use tom_core::process;
@@ -15,6 +17,17 @@ pub fn report(event: &HelperEvent) {
     // The waiting app may have quit. The text or meeting still has to be saved.
     let mut output = io::stdout();
     drop(writeln!(output, "{}", event.line()).and_then(|()| output.flush()));
+}
+
+/// Longer than it takes to switch off any microphone.
+pub const LONGEST_STOP: Duration = Duration::from_secs(30);
+
+static HAS_STOPPED: AtomicBool = AtomicBool::new(false);
+
+/// Says that the microphone is off. The text is still to come.
+pub fn report_stop() {
+    HAS_STOPPED.store(true, Ordering::Relaxed);
+    report(&HelperEvent::Writing);
 }
 
 pub fn end(event: &HelperEvent) -> ! {
@@ -59,5 +72,10 @@ pub fn listen<Event: Send + 'static>(
             }
         }
         mailbox.send(event(None));
+        // The first thread may be stuck, for example when the sound server doesn't answer, and Tom may have quit.
+        thread::sleep(LONGEST_STOP);
+        if !HAS_STOPPED.load(Ordering::Relaxed) {
+            process::end_at_once();
+        }
     });
 }

@@ -93,7 +93,8 @@ Click **Stop Recording** when you are done. Tom also stops by itself about 30 se
 minutes without a word. While it records, it writes down other sounds that your computer plays too, such as a video.
 
 If you chose a bigger model and your computer is too slow for it, Tom writes the rest after the meeting. It says "Still
-writing" until then. You can already record the next meeting.
+writing" until then. You can already record the next meeting. If you switch the computer off before Tom has finished, the end is
+missing, and the meeting says "Cut off".
 
 Tell the others that you're recording. In some places the law requires it.
 

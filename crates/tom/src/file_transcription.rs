@@ -1,7 +1,6 @@
 //! Transcribes a recording the way a live dictation would, to test and measure without a microphone.
 
 use std::path::Path;
-use std::time::Duration;
 
 use hound::{SampleFormat, WavReader};
 use tom_core::piece_cutter::SAMPLE_RATE;
@@ -20,7 +19,7 @@ pub fn run(file: &Path, language: Language, model: Option<&'static SpeechModel>)
     for part in sound.chunks(SAMPLES_AT_ONCE) {
         transcriber.add(part.to_vec());
     }
-    let (text, failure) = transcriber.finish(Duration::MAX, || {});
+    let (text, failure) = transcriber.finish(|| {});
     println!("{text}");
     failure.map_or(Ok(()), Err)
 }

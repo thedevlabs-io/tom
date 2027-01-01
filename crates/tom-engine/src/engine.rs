@@ -3,12 +3,10 @@ use std::ops::Range;
 use tom_core::Failure;
 use tom_core::engine_pipe::EngineStart;
 use tom_core::piece_cutter::{SAMPLE_RATE, seconds};
-use tom_core::transcript::{RecognisedWord, says_more};
+use tom_core::transcript::{GAP, RecognisedWord, says_more};
 use tom_core::{missed_speech, word_times};
 use transcribe_cpp::{Error, Feature, Model, RunOptions, Segment, Session, Transcript, VadOptions, VadSession, Word};
 
-/// Where the model couldn't understand what was said.
-const GAP: &str = "[…]";
 const SHORTEST_PART: usize = 2 * SAMPLE_RATE;
 
 /// transcribe.cpp with one model loaded.
@@ -16,10 +14,12 @@ pub struct Engine {
     session: Session,
     voice_detector: VadSession,
     options: RunOptions,
+    on_run: fn(),
 }
 
 impl Engine {
-    pub fn new(start: &EngineStart) -> Result<Self, Failure> {
+    /// `on_run` is called each time that the model has run.
+    pub fn new(start: &EngineStart, on_run: fn()) -> Result<Self, Failure> {
         transcribe_cpp::disable_logging();
         transcribe_cpp::init_backends_default().map_err(failure)?;
         let model = Model::load(&start.model).map_err(failure)?;
@@ -29,7 +29,7 @@ impl Engine {
         }
         let voice_detector =
             Model::load(&start.voice_detector).and_then(|model| model.vad_session()).map_err(failure)?;
-        let mut engine = Self { session: model.session().map_err(failure)?, voice_detector, options };
+        let mut engine = Self { session: model.session().map_err(failure)?, voice_detector, options, on_run };
         if start.warms_up {
             engine.listen(&vec![0.0; SAMPLE_RATE])?;
         }
@@ -74,7 +74,9 @@ impl Engine {
 
     /// Returns nothing if the model didn't come to an end.
     fn listen(&mut self, samples: &[f32]) -> Result<Option<Transcript>, Failure> {
-        match self.session.run(samples, &self.options) {
+        let heard = self.session.run(samples, &self.options);
+        (self.on_run)();
+        match heard {
             Ok(heard) => Ok(Some(heard)),
             Err(Error::OutputTruncated { .. } | Error::OutputRepetition { .. }) => Ok(None),
             Err(error) => Err(failure(error)),

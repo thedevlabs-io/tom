@@ -29,12 +29,15 @@ impl Recogniser {
         })
     }
 
-    pub fn words(&mut self, samples: &[f32]) -> Result<Vec<RecognisedWord>, Failure> {
+    /// Calls back each time that the model has done a part of the work. After a failure, it can still be used for other sound.
+    pub fn words(&mut self, samples: &[f32], on_progress: &dyn Fn()) -> Result<Vec<RecognisedWord>, Failure> {
         let samples = volume::raised(samples);
-        match self {
-            Self::TinyAsr(engine) => engine.words(&samples),
-            Self::Transcribe(engine) => engine.words(&samples),
-        }
+        let words = match self {
+            Self::TinyAsr(engine) => surviving(|| engine.words(&samples)),
+            Self::Transcribe(engine) => engine.words(&samples, on_progress),
+        };
+        on_progress();
+        words
     }
 }
 

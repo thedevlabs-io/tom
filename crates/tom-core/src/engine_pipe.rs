@@ -27,6 +27,8 @@ pub struct EngineStart {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum EngineAnswer {
     Ready,
+    /// The model has run once. A difficult piece needs several runs, and each can take long on a slow computer.
+    Working,
     Words(Vec<RecognisedWord>),
     Problem(String),
 }
@@ -98,6 +100,7 @@ mod tests {
         };
         let answers = [
             EngineAnswer::Ready,
+            EngineAnswer::Working,
             EngineAnswer::Words(vec![RecognisedWord::new("Hello.", 0.5, 1.0)]),
             EngineAnswer::Problem("No memory.".into()),
         ];

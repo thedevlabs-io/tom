@@ -316,7 +316,7 @@ impl App {
         let ink = if is_selected { theme.text } else { theme.muted };
         let text = ui.painter().layout_job(sans(13.5).medium().job(pane.name(), ink));
         ui.painter().galley(pos2(place.left() + 39.0, place.center().y - text.size().y / 2.0), text, ink);
-        if pane == Pane::Meetings && self.meetings.recording.is_some() {
+        if pane == Pane::Meetings && self.meetings.is_recording() {
             ui.painter().circle_filled(place.right_center() - vec2(13.5, 0.0), 3.5, theme.accent);
         }
         response.clicked()

@@ -89,7 +89,7 @@ fn show_unreadable(ui: &mut Ui, meetings: &Meetings) {
 
 fn show_record_card(ui: &mut Ui, meetings: &Meetings, options: &mut Options) {
     let theme = Theme::of(ui);
-    let is_recording = meetings.recording.is_some();
+    let is_recording = meetings.is_recording();
     card(ui, 20, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
@@ -146,6 +146,7 @@ fn show_meeting_card(ui: &mut Ui, meeting: &Meeting, progress: Option<Progress>)
                         ui.painter().circle_filled(dot.center(), 3.5, theme.accent);
                     }
                     Some(Progress::Writing) => drop(line(ui, "Still writing", sans(12.5).medium(), theme.muted)),
+                    Some(Progress::CutOff) => drop(line(ui, "Cut off", sans(12.5).medium(), theme.muted)),
                     None => {}
                 }
             });
@@ -163,6 +164,11 @@ fn show_meeting_card(ui: &mut Ui, meeting: &Meeting, progress: Option<Progress>)
 
 // MARK: - One meeting
 
+/// Whether more text is still to come.
+fn is_growing(progress: Option<Progress>) -> bool {
+    matches!(progress, Some(Progress::Recording | Progress::Writing))
+}
+
 enum Action {
     Close,
     Copy,
@@ -179,7 +185,7 @@ fn show_meeting(ui: &mut Ui, app: &mut App) {
     let progress = meetings.progress(&id);
     let mut page = Page::new(("meeting", id.to_string()));
     // It follows the newest words while there are any.
-    page.follows_end = progress.is_some();
+    page.follows_end = is_growing(progress);
     let (mut from_header, mut from_text) = (None, None);
     page.show_with(
         ui,
@@ -215,7 +221,7 @@ fn show_meeting_header(ui: &mut Ui, meetings: &mut Meetings, progress: Option<Pr
         ui.add_space(-8.0);
         let mut buttons =
             vec![("Save as a file", shapes::DOWNLOAD, Action::SaveAsFile), ("Copy", shapes::COPY, Action::Copy)];
-        if progress.is_none() {
+        if !is_growing(progress) {
             buttons.insert(0, ("Delete", shapes::TRASH, Action::AskToDelete));
         }
         for (name, icon, chosen) in buttons {
@@ -273,8 +279,12 @@ fn show_meeting_text(ui: &mut Ui, meetings: &mut Meetings, progress: Option<Prog
         if let Some(problem) = &meetings.problem {
             problem_label(ui, problem);
         }
+        if progress == Some(Progress::CutOff) {
+            problem_label(ui, "Tom was ended before it had written everything, so the end is missing.");
+            ui.add_space(18.0);
+        }
         if open.paragraphs.is_empty() {
-            let text = if progress.is_some() {
+            let text = if is_growing(progress) {
                 "The first words appear after about 10 seconds."
             } else {
                 "Nobody spoke in this meeting."

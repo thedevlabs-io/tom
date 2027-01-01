@@ -10,6 +10,8 @@ use crate::storage;
 const DETAILS: &str = "meeting.json";
 const LINES: &str = "lines.jsonl";
 const EDITS: &str = "edits.json";
+const RECORDING: &str = "recording";
+const WRITING: &str = "writing";
 
 /// The meetings Tom keeps. Each has a folder with its details and its lines.
 #[derive(Clone)]
@@ -31,6 +33,8 @@ pub enum Progress {
     Recording,
     /// The recording has ended, but not all of it is written yet.
     Writing,
+    /// Tom was ended while it was writing, so the rest is missing.
+    CutOff,
 }
 
 /// Tells other processes what is happening to a meeting, for as long as this is kept. A crash takes it away too.
@@ -120,14 +124,24 @@ impl MeetingStore {
 
     pub fn mark_as_recording(&self, id: &Id) -> Result<ProgressMark, Failure> {
         let folder = self.folder_of(id);
-        Ok(ProgressMark { lock: Progress::Recording.lock(&folder)?, folder })
+        Ok(ProgressMark { lock: lock(&folder.join(RECORDING))?, folder })
     }
 
+    /// Nothing is happening any more when a meeting is written to the end.
     pub fn progress(&self, id: &Id) -> Option<Progress> {
-        [Progress::Recording, Progress::Writing].into_iter().find(|progress| {
-            let mark = self.folder_of(id).join(progress.file());
-            mark.exists() && storage::open_lock(&mark).is_ok_and(|lock| lock.try_lock().is_err())
-        })
+        let [recording, writing] = [RECORDING, WRITING].map(|name| self.folder_of(id).join(name));
+        let is_kept = |mark: &Path| storage::open_lock(mark).is_ok_and(|lock| lock.try_lock().is_err());
+        if recording.exists() && is_kept(&recording) {
+            Some(Progress::Recording)
+        } else if writing.exists() {
+            Some(if is_kept(&writing) { Progress::Writing } else { Progress::CutOff })
+        } else {
+            None
+        }
+    }
+
+    pub fn mark_as_written(&self, id: &Id) -> Result<(), Failure> {
+        Ok(fs::remove_file(self.folder_of(id).join(WRITING))?)
     }
 
     fn folder_of(&self, id: &Id) -> PathBuf {
@@ -135,26 +149,17 @@ impl MeetingStore {
     }
 }
 
-impl Progress {
-    fn file(self) -> &'static str {
-        match self {
-            Self::Recording => "recording",
-            Self::Writing => "writing",
-        }
-    }
-
-    fn lock(self, folder: &Path) -> Result<File, Failure> {
-        let lock = storage::open_lock(&folder.join(self.file()))?;
-        lock.lock()?;
-        Ok(lock)
+impl ProgressMark {
+    pub fn change_to_writing(&mut self) -> Result<(), Failure> {
+        self.lock = lock(&self.folder.join(WRITING))?;
+        Ok(())
     }
 }
 
-impl ProgressMark {
-    pub fn change_to_writing(&mut self) -> Result<(), Failure> {
-        self.lock = Progress::Writing.lock(&self.folder)?;
-        Ok(())
-    }
+fn lock(file: &Path) -> Result<File, Failure> {
+    let lock = storage::open_lock(file)?;
+    lock.lock()?;
+    Ok(lock)
 }
 
 #[cfg(test)]
@@ -237,6 +242,8 @@ mod tests {
         mark.change_to_writing().unwrap();
         assert_eq!(store.progress(&now.id), Some(Progress::Writing));
         drop(mark);
+        assert_eq!(store.progress(&now.id), Some(Progress::CutOff));
+        store.mark_as_written(&now.id).unwrap();
         assert_eq!(store.progress(&now.id), None);
     }
 }

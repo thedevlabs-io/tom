@@ -25,9 +25,10 @@ pub enum HelperEvent {
     OthersNotHeard,
     /// Something is wrong, but the meeting is still being recorded.
     Warning(String),
-    MeetingSaved,
+    /// Why Tom stopped the recording by itself. The text may still take a while.
     CallEnded,
     MeetingWentQuiet,
+    MeetingSaved,
 }
 
 /// What the menu bar app tells a dictation or a meeting. It stops when the menu bar app closes the connection.
@@ -142,6 +143,8 @@ impl HelperEvent {
                 | Self::MeetingChanged
                 | Self::OthersNotHeard
                 | Self::Warning(_)
+                | Self::CallEnded
+                | Self::MeetingWentQuiet
         )
     }
 }

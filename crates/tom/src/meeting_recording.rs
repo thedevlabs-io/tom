@@ -13,6 +13,7 @@ use tom_core::meeting_track::MeetingTrack;
 use tom_core::moment::Moment;
 use tom_core::piece_cutter::{SAMPLE_RATE, seconds};
 use tom_core::settings::Settings;
+use tom_core::transcript::{GAP, RecognisedWord};
 use tom_core::vocabulary::VocabularyStore;
 use tom_core::{Failure, Language};
 use tom_system::badge::Badge;
@@ -31,6 +32,9 @@ const LONGEST_WAIT_FOR_OTHERS: Duration = Duration::from_secs(20);
 const LONGEST_SILENCE: Duration = Duration::from_mins(10);
 /// With so much sound from both sides waiting for it, a model won't catch up any more, and the user should know.
 const MOST_WAITING_SAMPLES: usize = 2 * 60 * SAMPLE_RATE;
+/// So many in a row mean that the model doesn't work at all. One piece that is too difficult can fail four times, because its
+/// parts are heard again.
+const MOST_FAILURES: usize = 6;
 
 enum Event {
     /// What the microphone reports, and how long after the start. Starting a microphone again can keep this thread busy for
@@ -39,13 +43,13 @@ enum Event {
     /// From the recording of the others with this number. An older one has nothing to say any more.
     Others(u32, Duration, SoundEvent),
     Check,
-    /// The model has done a piece of its work.
-    PieceHeard,
+    /// The model has done a part of its work.
+    ModelWorks,
     LinesSaved,
     LookChanged,
     Stop,
     /// Everything that was recorded has arrived.
-    Recorded(HelperEvent),
+    Recorded,
     MicrophoneAnswer(bool),
     Ignored,
 }
@@ -149,7 +153,7 @@ impl MeetingRecording {
             Event::Check if !self.is_finishing => self.check(),
             // A slow model may take long, and the next meeting has a badge of its own.
             Event::Check => self.badge = None,
-            Event::PieceHeard if self.is_finishing => helper::report(&HelperEvent::Writing),
+            Event::ModelWorks if self.is_finishing => helper::report(&HelperEvent::Writing),
             Event::LinesSaved => self.last_words = ContinuousInstant::now(),
             Event::LookChanged => {
                 self.settings = Settings::load();
@@ -157,9 +161,9 @@ impl MeetingRecording {
                     badge.use_settings(&self.settings);
                 }
             }
-            Event::Stop => self.finish(HelperEvent::MeetingSaved),
-            Event::Recorded(end) => self.notes.send(Work::Finish(end)),
-            Event::Others(..) | Event::PieceHeard | Event::MicrophoneAnswer(_) | Event::Ignored => {}
+            Event::Stop => self.finish(None),
+            Event::Recorded => self.notes.send(Work::Finish),
+            Event::Others(..) | Event::ModelWorks | Event::MicrophoneAnswer(_) | Event::Ignored => {}
         }
     }
 
@@ -194,19 +198,23 @@ impl MeetingRecording {
         self.notes.send(Work::Hear(speaker, WaitingSound::new(sound), time));
     }
 
-    fn finish(&mut self, end: HelperEvent) {
+    /// The reason is for the user, who didn't stop it themselves.
+    fn finish(&mut self, reason: Option<HelperEvent>) {
         if std::mem::replace(&mut self.is_finishing, true) {
             return;
         }
         self.microphone = None;
         self.system_sound = None;
+        if let Some(reason) = reason {
+            helper::report(&reason);
+        }
         drop(self.mark.change_to_writing());
-        helper::report(&HelperEvent::Writing);
+        helper::report_stop();
         if let Some(badge) = &self.badge {
             badge.show_writing();
         }
         // Sound that arrived just before the stop is still queued ahead of this.
-        self.mailbox.send(Event::Recorded(end));
+        self.mailbox.send(Event::Recorded);
     }
 
     // MARK: - Changes during the meeting
@@ -214,10 +222,10 @@ impl MeetingRecording {
     fn check(&mut self) {
         let activities = call_activity::now();
         if self.call_watcher.has_call_ended(&activities, self.start.elapsed().as_secs_f64()) {
-            return self.finish(HelperEvent::CallEnded);
+            return self.finish(Some(HelperEvent::CallEnded));
         }
         if self.last_words.elapsed() > LONGEST_SILENCE {
-            return self.finish(HelperEvent::MeetingWentQuiet);
+            return self.finish(Some(HelperEvent::MeetingWentQuiet));
         }
         self.check_microphone();
         if self.system_sound.is_none() {
@@ -292,7 +300,7 @@ fn start_microphone(
 enum Work {
     /// Sound that began so many seconds after the meeting.
     Hear(Speaker, WaitingSound, f64),
-    Finish(HelperEvent),
+    Finish,
 }
 
 /// What the thread that writes the notes still has to do.
@@ -344,11 +352,12 @@ impl Notes {
         let model = Settings::load().usable_model(language).ok_or_else(missing)?;
         let vocabulary = VocabularyStore::standard().load().unwrap_or_default();
         let mut recogniser = Recogniser::new(model, &vocabulary)?;
-        let mailbox = self.mailbox.clone();
+        let (mailbox, mut failures) = (self.mailbox.clone(), 0);
         let mut hear = |sound: &[f32]| {
-            let words = recogniser.words(sound);
-            mailbox.send(Event::PieceHeard);
-            words
+            let words = recogniser.words(sound, &|| mailbox.send(Event::ModelWorks));
+            failures = if words.is_err() { failures + 1 } else { 0 };
+            // What still waits must not be lost with one piece.
+            words.or_else(|failure| if failures < MOST_FAILURES { Ok(vec![gap(sound)]) } else { Err(failure) })
         };
         let [mut you, mut others] = Speaker::ALL.map(MeetingTrack::new);
         for work in work {
@@ -362,12 +371,13 @@ impl Notes {
                     let track = if speaker == Speaker::You { &mut you } else { &mut others };
                     self.save(&track.add(&sound, time, &mut hear)?)?;
                 }
-                Work::Finish(end) => {
+                Work::Finish => {
                     for track in [&mut you, &mut others] {
                         self.save(&track.finish(&mut hear)?)?;
                     }
                     if self.has_lines {
-                        helper::end(&end);
+                        drop(self.store.mark_as_written(&self.meeting.id));
+                        helper::end(&HelperEvent::MeetingSaved);
                     }
                     self.store.delete(&self.meeting.id)?;
                     helper::end(&HelperEvent::NothingHeard);
@@ -394,4 +404,9 @@ impl Notes {
         self.mailbox.send(Event::LinesSaved);
         Ok(())
     }
+}
+
+/// Takes the place of a piece that the model couldn't write.
+fn gap(sound: &[f32]) -> RecognisedWord {
+    RecognisedWord::new(GAP, 0.0, seconds(sound.len()))
 }

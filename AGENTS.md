@@ -36,8 +36,9 @@ window changes the settings in its own process, and tells the waiting app about 
 
 The waiting app starts the others and talks to them through their standard input and output, one line per message
 (`helper_event.rs`). Dictations and meetings stop when their input closes, and then say `writing` after every piece that their
-model has done. The waiting app ends one that says nothing for too long: it hangs, and could keep the microphone on. Don't use
-something that any program can send to, such as distributed notifications: any app could then make Tom record.
+model has done. The waiting app ends one that doesn't say so within half a minute, because its microphone may still be on, and
+later one that says nothing for minutes. Don't use something that any program can send to, such as distributed notifications: any
+app could then make Tom record.
 
 Recording has its own process because only the end of a process gives all of its memory back.
 
@@ -49,6 +50,8 @@ The hardened runtime and `Resources/Tom.entitlements` are there for the same rea
 dictation or meeting process (`tiny_asr.rs`). The bigger models need
 [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), which can crash or run out of memory, so they run in
 `tom-engine`. `engine_process.rs` starts it, sends it the sound (`engine_pipe.rs`), and starts another one if it dies or hangs.
+On one core of a processor, Whisper needs 40 s for 10 s of sound, so the time limit is for each run of the model and not for a
+piece of sound. In a meeting, a piece that fails twice becomes "[…]".
 Four habits of these models need care in `engine.rs`:
 
 - They write invented sentences when nobody speaks, so a voice detector comes first.
@@ -107,7 +110,8 @@ The window has the look of The Dev Labs, like the VS Code extensions: the colour
 - Windows and Linux record each output on its own, and a call may be on another one than the usual. `system_sound.rs` records
   all that are in use, and adds them up.
 - Alt alone opens the menu of many apps, and would take the focus away from where the text goes. So Tom presses a key that
-  doesn't exist while the user holds Alt (`Keys::take_menu_key`).
+  doesn't exist while the user holds Alt (`Keys::take_menu_key`). On Linux, it first looks whether the key really is Alt: others
+  have the Compose key there. On GNOME and KDE, a Tom that reads the keyboards itself can't press any.
 - The dictated text stays on the clipboard. Putting the old contents back lost text when a paste failed, and copying a large
   picture took hundreds of megabytes.
 - The first use of a bigger model takes a few seconds, because the graphics processor needs its code prepared. The window does
@@ -131,6 +135,8 @@ The window has the look of The Dev Labs, like the VS Code extensions: the colour
 ### Windows
 
 - The installer isn't signed, so Windows warns people about it.
+- Which number Windows gives a key depends on the layout, so `shortcuts.rs` remembers it when a key goes down.
+- Windows draws nothing of a minimised window. What happens outside the window comes as an event of its own (`run.rs`).
 - Look up microphones on a thread of their own. They need another kind of COM than a window, and the window then doesn't open.
 - The engine for the bigger models comes ready-made, and needs three files of Microsoft's C++ runtime beside it. There is none
   for ARM, so on such computers Windows translates the whole app.

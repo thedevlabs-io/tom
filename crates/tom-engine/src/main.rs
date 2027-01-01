@@ -37,7 +37,7 @@ fn read_sounds(sounds: &Sender<Vec<f32>>) {
 }
 
 fn answer_all(start: &EngineStart, sounds: &Receiver<Vec<f32>>) -> Result<(), Failure> {
-    let mut engine = Engine::new(start)?;
+    let mut engine = Engine::new(start, || answer(&EngineAnswer::Working))?;
     answer(&EngineAnswer::Ready);
     for sound in sounds {
         answer(&EngineAnswer::Words(engine.words(&sound)?));

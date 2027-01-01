@@ -7,6 +7,8 @@ use std::time::Duration;
 
 use tom_core::process::own_program;
 
+use crate::helper::LONGEST_STOP;
+
 /// Another copy of Tom that runs a dictation, a meeting or the window.
 pub struct HelperProcess {
     child: Arc<Mutex<Child>>,
@@ -42,22 +44,21 @@ impl HelperProcess {
         }
     }
 
-    /// Asks the process to stop recording and write what it heard. A stuck process could keep the microphone on, so it is
-    /// ended if it says nothing for a while. Returns false if it was asked before.
-    pub fn finish(&mut self, longest_silence: Duration) -> bool {
+    /// Asks the process to stop recording and write what it heard. It has to say soon that the microphone is off. After that, it
+    /// is ended only if it says nothing for a long while.
+    pub fn finish(&mut self, longest_silence: Duration) {
         if self.input.take().is_none() {
-            return false;
+            return;
         }
         let (child, has_spoken) = (Arc::clone(&self.child), Arc::clone(&self.has_spoken));
         has_spoken.store(false, Ordering::Relaxed);
         thread::spawn(move || {
-            thread::sleep(longest_silence);
+            thread::sleep(LONGEST_STOP);
             while has_spoken.swap(false, Ordering::Relaxed) {
                 thread::sleep(longest_silence);
             }
             drop(locked(&child).kill());
         });
-        true
     }
 
     pub fn cancel(&mut self) {

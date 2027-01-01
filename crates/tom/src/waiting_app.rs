@@ -21,10 +21,8 @@ use crate::dictation;
 use crate::helper_process::HelperProcess;
 use crate::menu::{Menu, MenuAction};
 
-/// The dictation hands over what it has when its model says nothing for 60 s, and may then wait up to 10 s until it can paste.
-const LONGEST_SILENCE_OF_DICTATION: Duration = Duration::from_secs(75);
-/// A meeting says after every piece that it is still writing. To replace a model that hangs takes up to eight minutes.
-const LONGEST_SILENCE_OF_MEETING: Duration = Duration::from_mins(10);
+/// Dictations and meetings say all the time that they are still writing. To replace a model that hangs takes up to eight minutes.
+const LONGEST_SILENCE: Duration = Duration::from_mins(10);
 /// Shorter presses of a key are accidents.
 const SHORTEST_HOLD: Duration = Duration::from_millis(300);
 /// Someone who wants to stop may press the key just after Tom stopped by itself. That must not start again.
@@ -286,7 +284,7 @@ impl WaitingApp {
 
     fn finish_dictation(&mut self) {
         if let Some(current) = self.current_dictation() {
-            current.process.finish(LONGEST_SILENCE_OF_DICTATION);
+            current.process.finish(LONGEST_SILENCE);
         }
         self.set_dictation_over(DictationState::Writing);
     }
@@ -336,7 +334,7 @@ impl WaitingApp {
         if let Some(current) = self.current_dictation().filter(|_| is_current) {
             let (action, is_own_stop) = (current.action, current.start.elapsed() >= dictation::LONGEST);
             if is_writing {
-                current.process.finish(LONGEST_SILENCE_OF_DICTATION);
+                current.process.finish(LONGEST_SILENCE);
             }
             if is_own_stop {
                 self.last_own_stops.insert(action, Instant::now());
@@ -376,7 +374,7 @@ impl WaitingApp {
 
     fn start_or_stop_meeting(&mut self) {
         if let Some(meeting) = self.recorded_meeting() {
-            meeting.finish(LONGEST_SILENCE_OF_MEETING);
+            meeting.finish(LONGEST_SILENCE);
             return;
         }
         self.settings = Settings::load();
@@ -415,9 +413,8 @@ impl WaitingApp {
     }
 
     fn handle_meeting(&mut self, number: u32, event: HelperEvent) {
-        let is_writing = event == HelperEvent::Writing;
-        if self.recorded == Some(number) && (is_writing || event.is_final()) {
-            self.set_recording_over(is_writing);
+        if self.recorded == Some(number) && (event == HelperEvent::Writing || event.is_final()) {
+            self.set_recording_over();
         }
         if event.is_final() {
             self.meetings.retain(|(other, _)| *other != number);
@@ -432,11 +429,9 @@ impl WaitingApp {
             }
             HelperEvent::Warning(message) => self.notify(&message),
             HelperEvent::MeetingSaved => self.tell_window(&WindowUpdate::Notice("The meeting is saved.".into())),
-            HelperEvent::CallEnded => {
-                self.notify("The call ended, so Tom stopped recording and saved the meeting.");
-            }
+            HelperEvent::CallEnded => self.notify_own_stop("The call ended, so Tom stopped recording."),
             HelperEvent::MeetingWentQuiet => {
-                self.notify("Nobody spoke for 10 minutes, so Tom stopped recording and saved the meeting.");
+                self.notify_own_stop("Nobody spoke for 10 minutes, so Tom stopped recording.");
             }
             HelperEvent::NothingHeard => self.notify("Tom heard no words in the meeting, so it saved nothing."),
             event => self.handle_problem(event),
@@ -444,15 +439,19 @@ impl WaitingApp {
         self.show_status();
     }
 
-    fn set_recording_over(&mut self, is_writing: bool) {
-        let Some(meeting) = self.recorded_meeting() else { return };
-        let is_own_stop = is_writing && meeting.finish(LONGEST_SILENCE_OF_MEETING);
-        if is_own_stop {
-            self.last_own_stops.insert(ShortcutAction::RecordMeeting, Instant::now());
+    fn set_recording_over(&mut self) {
+        // It may have stopped by itself.
+        if let Some(meeting) = self.recorded_meeting() {
+            meeting.finish(LONGEST_SILENCE);
         }
         self.recorded = None;
         self.menu.is_recording = false;
         self.menu.are_others_not_heard = false;
+    }
+
+    fn notify_own_stop(&mut self, text: &str) {
+        self.last_own_stops.insert(ShortcutAction::RecordMeeting, Instant::now());
+        self.notify(text);
     }
 
     // MARK: - Window

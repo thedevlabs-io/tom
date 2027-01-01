@@ -17,7 +17,7 @@ use crate::theme::{CONTROL_CORNER, TITLE, Theme, sans};
 pub fn show(ui: &mut Ui, app: &mut App) {
     let theme = Theme::of(ui);
     let App { options, meetings, .. } = app;
-    let is_recording = meetings.recording.is_some();
+    let is_recording = meetings.is_recording();
     Page::new("settings").show(
         ui,
         |ui| drop(line(ui, "Settings", TITLE, theme.text)),

@@ -389,7 +389,15 @@ fn says_what_is_still_happening_to_a_meeting() {
     window.save_picture("dark-meetings-at-work");
     window.click("First");
     assert!(window.has("Still writing") && !window.has("Stop") && !window.has("Delete"));
+    drop(writing);
+    window.app().meetings.load();
+    window.harness.run_ok();
+    assert!(
+        window.has("Delete") && window.has("Tom was ended before it had written everything, so the end is missing.")
+    );
+    window.save_picture("dark-meeting-cut-off");
     window.click("All meetings");
+    assert!(window.has("Cut off"));
     window.click("Second");
     assert!(window.has("Stop") && !window.has("Delete"));
 }

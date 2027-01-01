@@ -2,7 +2,6 @@ use std::mem;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
-use std::time::Duration;
 
 use tom_core::piece_recogniser::PieceRecogniser;
 use tom_core::speech_model::SpeechModel;
@@ -18,15 +17,15 @@ pub struct Transcriber {
     vocabulary: Vocabulary,
     sound: Sender<Vec<f32>>,
     progress: Receiver<Progress>,
-    /// The words until now. A model that hangs keeps the recognition from ending, but not this from being read.
+    /// The words until now. They stay when the model fails.
     written: Written,
 }
 
 type Written = Arc<Mutex<Vec<RecognisedWord>>>;
 
 enum Progress {
-    /// The model has done a piece of its work.
-    PieceHeard,
+    /// The model has done a part of its work.
+    Working,
     /// Everything is recognised, or there is a reason why it isn't.
     Finished(Option<Failure>),
 }
@@ -65,19 +64,17 @@ impl Transcriber {
         drop(self.sound.send(sound));
     }
 
-    /// Waits until everything added so far is recognised, and calls back for every piece. Gives up when the model says nothing
-    /// for too long. Returns the text, and the reason if some of it is missing.
-    pub fn finish(self, longest_silence: Duration, on_piece: impl Fn()) -> (String, Option<Failure>) {
+    /// Waits until everything added so far is recognised, and calls back while the model makes progress. Returns the text, and
+    /// the reason if some of it is missing.
+    pub fn finish(self, on_progress: impl Fn()) -> (String, Option<Failure>) {
         drop(self.sound);
-        let failure = loop {
-            match self.progress.recv_timeout(longest_silence) {
-                Ok(Progress::PieceHeard) => on_piece(),
-                Ok(Progress::Finished(failure)) => break failure,
-                Err(_) => {
-                    break Some(Failure::new("The model took too long, so some or all of the text is missing."));
-                }
+        let mut failure = None;
+        for progress in self.progress {
+            match progress {
+                Progress::Working => on_progress(),
+                Progress::Finished(reason) => failure = reason,
             }
-        };
+        }
         let words = mem::take(&mut *self.written.lock().unwrap_or_else(PoisonError::into_inner));
         (self.vocabulary.corrected(&self.language.readable(&text_of(&words))), failure)
     }
@@ -96,11 +93,7 @@ impl Recognition {
     fn run(&self, new_sound: &Receiver<Vec<f32>>) -> Result<(), Failure> {
         let missing = || Failure(format!("Download a model for {} in Tom first.", self.language.name()));
         let mut recogniser = Recogniser::new(self.model.ok_or_else(missing)?, &self.vocabulary)?;
-        let mut hear = |sound: &[f32]| {
-            let words = recogniser.words(sound);
-            drop(self.report.send(Progress::PieceHeard));
-            words
-        };
+        let mut hear = |sound: &[f32]| recogniser.words(sound, &|| drop(self.report.send(Progress::Working)));
         let mut pieces = PieceRecogniser::default();
         for sound in new_sound {
             self.write(pieces.add(&sound, &mut hear)?);
