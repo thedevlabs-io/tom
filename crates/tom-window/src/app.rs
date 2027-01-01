@@ -12,6 +12,7 @@ use tom_core::meeting_store::MeetingStore;
 use tom_core::settings::{Appearance, SettingsStore, USUAL_SIDEBAR_WIDTH};
 use tom_core::shortcut::ShortcutAction;
 use tom_core::vocabulary::VocabularyStore;
+use tom_system::shortcuts::KeyWatcher;
 
 use crate::components::{built_by, card, confirmation, line};
 use crate::dictations::Dictations;
@@ -165,6 +166,7 @@ impl App {
             Update::WaitingApp(WindowUpdate::DictationsChanged) => self.dictations.load(),
             Update::WaitingApp(WindowUpdate::MeetingsChanged) => self.meetings.load(),
             Update::WaitingApp(WindowUpdate::ComeToFront) => return Some(WindowAction::ComeToFront),
+            Update::WaitingApp(WindowUpdate::KeysChosen) => self.options.look_up_key_watcher(),
             Update::WaitingApp(WindowUpdate::ShowModels) => {
                 self.go_to(Pane::Models);
                 return Some(WindowAction::ComeToFront);
@@ -176,6 +178,7 @@ impl App {
             }
             Update::Permissions(permissions) => self.options.use_permissions(permissions),
             Update::PrefersDark(is_dark) => self.prefers_dark = Some(is_dark),
+            Update::KeyWatcher(watcher) => self.options.key_watcher = watcher,
             Update::Download(model, update) => {
                 if let Some(ready) = self.models.handle(model, update) {
                     // Whoever downloads a model wants to use it.
@@ -215,15 +218,18 @@ impl App {
     }
 
     fn apply_theme(&self, ui: &Ui) {
-        let is_dark = match self.options.settings.appearance {
+        Theme::new(self.is_dark(ui.ctx()), self.options.settings.accent_color).apply(ui.ctx());
+    }
+
+    pub fn is_dark(&self, context: &Context) -> bool {
+        match self.options.settings.appearance {
             Appearance::System => {
-                let known = ui.input(|input| input.raw.system_theme).map(|theme| theme == egui::Theme::Dark);
+                let known = context.input(|input| input.raw.system_theme).map(|theme| theme == egui::Theme::Dark);
                 known.or(self.prefers_dark).unwrap_or(true)
             }
             Appearance::Light => false,
             Appearance::Dark => true,
-        };
-        Theme::new(is_dark, self.options.settings.accent_color).apply(ui.ctx());
+        }
     }
 
     fn show_page(&mut self, ui: &mut Ui) {
@@ -322,7 +328,7 @@ impl App {
     fn show_hints(&self, ui: &mut Ui) {
         let theme = Theme::of(ui);
         let title = match self.options.settings.holds_to_talk {
-            _ if self.options.only_runs_commands() => "Commands for your keys",
+            _ if matches!(self.options.key_watcher, KeyWatcher::Commands(_)) => "Commands for your keys",
             true => "Hold and speak",
             false => "Press and speak",
         };

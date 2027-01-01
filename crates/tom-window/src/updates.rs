@@ -10,6 +10,7 @@ use tom_core::helper_event::{Message, WindowRequest, WindowUpdate};
 use tom_core::speech_model::SpeechModel;
 use tom_system::desktop;
 use tom_system::permissions::Permissions;
+use tom_system::shortcuts::{KeyWatcher, key_watcher};
 
 pub enum Update {
     WaitingApp(WindowUpdate),
@@ -18,6 +19,7 @@ pub enum Update {
     Permissions(Permissions),
     /// Whether the desktop asks apps to be dark.
     PrefersDark(bool),
+    KeyWatcher(KeyWatcher),
     Download(&'static SpeechModel, DownloadUpdate),
 }
 
@@ -65,6 +67,17 @@ impl Updater {
         thread::spawn(move || {
             if let Some(is_dark) = desktop::prefers_dark() {
                 updater.send(Update::PrefersDark(is_dark));
+            }
+        });
+    }
+
+    /// This takes as long as the theme, on the same desktops.
+    pub fn look_up_key_watcher(&self) {
+        let updater = self.clone();
+        thread::spawn(move || {
+            let watcher = key_watcher();
+            if watcher != KeyWatcher::Tom {
+                updater.send(Update::KeyWatcher(watcher));
             }
         });
     }

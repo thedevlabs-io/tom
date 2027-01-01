@@ -55,6 +55,8 @@ pub enum WindowUpdate {
     ComeToFront,
     /// The user wants to use a language without a model.
     ShowModels,
+    /// The desktop has other keys for Tom now.
+    KeysChosen,
     /// Something the user should read.
     Notice(String),
 }
@@ -117,6 +119,7 @@ messages!(WindowRequest {
 
 messages!(WindowUpdate {
     DictationsChanged = "dictations changed",
+    KeysChosen = "keys chosen",
     MeetingsChanged = "meetings changed",
     ComeToFront = "come to front",
     ShowModels = "show models",

@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -11,7 +10,7 @@ use tom_system::badge::Badge;
 use tom_system::desktop::{self, SYSTEM_NAME};
 use tom_system::microphone;
 use tom_system::permissions::{Permission, Permissions};
-use tom_system::shortcuts::{DesktopKey, desktop_keys, is_used_by_system, letter};
+use tom_system::shortcuts::{KeyWatcher, is_used_by_system, letter};
 use tom_system::sound::InputDevice;
 
 use crate::updates::{Updater, tell_waiting_app};
@@ -35,8 +34,7 @@ pub struct Options {
     /// The shortcut that the user is picking right now.
     pub picking: Option<ShortcutAction>,
     pub shortcut_problem: Option<(ShortcutAction, String)>,
-    /// The keys that the user can't pick here, on some desktops.
-    pub desktop_keys: HashMap<ShortcutAction, DesktopKey>,
+    pub key_watcher: KeyWatcher,
     /// A modifier key that was pressed alone, and may turn out to be the whole shortcut.
     lone_modifier: Option<Key>,
     store: SettingsStore,
@@ -57,7 +55,7 @@ impl Options {
             pending_history: None,
             picking: None,
             shortcut_problem: None,
-            desktop_keys: desktop_keys(),
+            key_watcher: KeyWatcher::default(),
             lone_modifier: None,
             store,
             history,
@@ -65,13 +63,17 @@ impl Options {
         }
     }
 
+    pub fn look_up_key_watcher(&self) {
+        self.updater.look_up_key_watcher();
+    }
+
     /// The user may come back from the system's settings, or have plugged in a microphone.
     pub fn look_again(&mut self) {
         self.updater.look_up_theme();
+        self.look_up_key_watcher();
         self.updater.look_up_permissions();
         self.microphones = microphone::input_devices();
         self.opens_at_login = desktop::opens_at_login();
-        self.desktop_keys = desktop_keys();
     }
 
     pub fn change(&mut self, change: impl FnOnce(&mut Settings)) {
@@ -99,14 +101,10 @@ impl Options {
 
     /// The key of an action, as the user knows it. Where the desktop can only run commands, it is the command.
     pub fn key_name(&self, action: ShortcutAction) -> Option<String> {
-        match self.desktop_keys.get(&action) {
-            Some(DesktopKey::Watched(name) | DesktopKey::Runs(name)) => Some(name.clone()),
-            None => self.settings.shortcut(action).as_ref().map(name),
+        match &self.key_watcher {
+            KeyWatcher::Tom => self.settings.shortcut(action).as_ref().map(name),
+            KeyWatcher::Desktop(names) | KeyWatcher::Commands(names) => names.get(&action).cloned(),
         }
-    }
-
-    pub fn only_runs_commands(&self) -> bool {
-        self.desktop_keys.values().any(|key| matches!(key, DesktopKey::Runs(_)))
     }
 
     pub fn uses_default_shortcuts(&self) -> bool {

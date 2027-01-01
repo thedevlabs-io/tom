@@ -2,6 +2,7 @@ use egui::{Align, Layout, ScrollArea, Sense, Ui, UiBuilder, scroll_area::ScrollB
 use tom_core::Language;
 use tom_core::shortcut::ShortcutAction;
 use tom_system::desktop::COMPUTER;
+use tom_system::shortcuts::KeyWatcher;
 
 use super::models::show_row;
 use super::settings::offer_microphone;
@@ -94,10 +95,16 @@ fn summary(language: Language) -> &'static str {
 }
 
 fn hint(app: &App) -> String {
-    if app.options.only_runs_commands() {
+    if matches!(app.options.key_watcher, KeyWatcher::Commands(_)) {
         return "Your desktop doesn’t let apps watch keys. The page Shortcuts tells you how to choose some.".to_owned();
     }
-    let key = |action| app.options.key_name(action).unwrap_or_default();
-    let (english, tanglish) = (key(ShortcutAction::DictateEnglish), key(ShortcutAction::DictateTanglish));
-    format!("Then hold {english} and speak English, or {tanglish} for Tanglish. You can change the keys later.")
+    let keys = [ShortcutAction::DictateEnglish, ShortcutAction::DictateTanglish];
+    match keys.map(|action| app.options.key_name(action)) {
+        [Some(english), Some(tanglish)] => {
+            format!("Then hold {english} and speak English, or {tanglish} for Tanglish. You can change the keys later.")
+        }
+        [Some(key), None] => format!("Then hold {key} and speak English. You can change the key later."),
+        [None, Some(key)] => format!("Then hold {key} and speak Tanglish. You can change the key later."),
+        [None, None] => "Your desktop will ask you which keys Tom may use.".to_owned(),
+    }
 }

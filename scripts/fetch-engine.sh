@@ -27,7 +27,7 @@ if [ ! -f "$folder/lib/transcribe-link.json" ]; then
     # Windows links against a list of what a library offers, which isn't in the package.
     tools=$(dirname "$(find "$(rustc --print sysroot)" -name 'llvm-readobj*' | head -1)")
     mv "$folder"/lib/*.dll "$folder/bin/"
-    { echo EXPORTS; "$tools"/llvm-readobj --coff-exports "$folder/bin/transcribe.dll" | awk '$1 == "Name:" { print "  " $2 }'; } \
+    { echo LIBRARY transcribe.dll; echo EXPORTS; "$tools"/llvm-readobj --coff-exports "$folder/bin/transcribe.dll" | awk '$1 == "Name:" { print "  " $2 }'; } \
       | tr -d '\r' > "$folder/lib/transcribe.def"
     "$tools"/rust-lld -flavor link -lib -machine:x64 "-def:$folder/lib/transcribe.def" "-out:$folder/lib/transcribe.lib" >&2
   fi

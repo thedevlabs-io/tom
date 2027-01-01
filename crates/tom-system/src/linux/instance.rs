@@ -7,20 +7,19 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use tom_core::Language;
 use tom_core::lone_keys::KeyEvent;
 use tom_core::shortcut::ShortcutAction;
 use tom_core::storage;
 
+use super::held_key::HeldKey;
 use super::main_loop;
 use crate::main_loop::SystemEvent;
 
 const OPEN: &str = "open";
 const MEETING: &str = "meeting";
-/// Some desktops run the command again and again while the key is down.
-const LONGEST_REPEAT: Duration = Duration::from_millis(700);
 type OnShortcut = Box<dyn Fn(KeyEvent) + Send>;
 
 static ON_SHORTCUT: Mutex<Option<OnShortcut>> = Mutex::new(None);
@@ -39,8 +38,8 @@ pub fn become_the_only_copy() -> bool {
     drop(fs::remove_file(socket()));
     if let Ok(listener) = UnixListener::bind(socket()) {
         thread::spawn(move || {
-            let mut last = None;
-            listener.incoming().flatten().for_each(|visitor| listen(&visitor, &mut last));
+            let mut key = HeldKey::default();
+            listener.incoming().flatten().for_each(|visitor| listen(&visitor, &mut key));
         });
     }
     true
@@ -51,18 +50,22 @@ pub fn tell(message: &str) -> bool {
     UnixStream::connect(socket()).and_then(|mut other| writeln!(other, "{message}")).is_ok()
 }
 
-fn listen(visitor: &UnixStream, last: &mut Option<(KeyEvent, Instant)>) {
+fn listen(visitor: &UnixStream, key: &mut HeldKey) {
     for line in BufReader::new(visitor).lines().map_while(Result::ok) {
         if line == OPEN {
             main_loop::request(SystemEvent::OpenedAgain);
-        } else if let Some(event) = shortcut_event(&line) {
-            let is_repeated = last.is_some_and(|(other, time)| other == event && time.elapsed() < LONGEST_REPEAT);
-            *last = Some((event, Instant::now()));
-            if let Some(on_shortcut) = &*ON_SHORTCUT.lock().unwrap_or_else(PoisonError::into_inner)
-                && !is_repeated
-            {
-                on_shortcut(event);
-            }
+            continue;
+        }
+        // Some desktops run the command again and again while the key is down.
+        let event = match shortcut_event(&line) {
+            Some(KeyEvent::Pressed(action)) => key.press(action, Instant::now()),
+            Some(KeyEvent::Released(action)) => key.release(action),
+            _ => None,
+        };
+        if let Some(event) = event
+            && let Some(on_shortcut) = &*ON_SHORTCUT.lock().unwrap_or_else(PoisonError::into_inner)
+        {
+            on_shortcut(event);
         }
     }
 }

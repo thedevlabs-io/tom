@@ -132,6 +132,7 @@ impl WaitingApp {
                 }
             }
             SystemEvent::OpenedAgain => self.open_window(&WindowUpdate::ComeToFront),
+            SystemEvent::KeysChosen => self.tell_window(&WindowUpdate::KeysChosen),
             // Dictations and meetings notice it, and save what they heard.
             SystemEvent::Quit => process::end_at_once(),
         }

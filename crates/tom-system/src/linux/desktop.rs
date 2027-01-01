@@ -184,8 +184,8 @@ pub fn prefers_dark() -> Option<bool> {
     let scheme = block_on(async { Settings::new().await?.color_scheme().await }).ok()?;
     match scheme {
         ColorScheme::PreferDark => Some(true),
-        ColorScheme::PreferLight => Some(false),
-        ColorScheme::NoPreference => None,
+        // The usual look of GNOME, which is light.
+        ColorScheme::PreferLight | ColorScheme::NoPreference => Some(false),
     }
 }
 

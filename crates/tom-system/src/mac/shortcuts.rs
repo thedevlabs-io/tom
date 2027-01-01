@@ -1,7 +1,6 @@
 //! The shortcuts, which work in every app. macOS allows them without any permission.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::ffi::c_void;
 use std::ptr::{self, NonNull};
 use std::rc::Rc;
@@ -19,7 +18,7 @@ use tom_core::lone_keys::{KeyEvent, LoneKey, LoneKeys, SHORTEST_HOLD};
 use tom_core::shortcut::{Shortcut, ShortcutAction};
 
 use super::main_loop::first_thread;
-use crate::shortcuts::{DesktopKey, WantedShortcut};
+use crate::shortcuts::{KeyWatcher, WantedShortcut};
 
 pub struct Shortcuts {
     state: Rc<State>,
@@ -349,9 +348,8 @@ pub fn is_used_by_system(shortcut: &Shortcut) -> bool {
     })
 }
 
-/// Tom watches every key itself.
-pub fn desktop_keys() -> HashMap<ShortcutAction, DesktopKey> {
-    HashMap::new()
+pub fn key_watcher() -> KeyWatcher {
+    KeyWatcher::Tom
 }
 
 /// What the key types with the current keyboard layout.

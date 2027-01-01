@@ -6,7 +6,6 @@
 mod devices;
 mod server;
 
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use tom_core::keys::Key;
@@ -17,7 +16,7 @@ use super::portal::{self, PortalShortcuts};
 use super::x11::{Display, FIRST_KEY};
 use super::{instance, session};
 use crate::keys::Keys;
-use crate::shortcuts::{DesktopKey, WantedShortcut};
+use crate::shortcuts::{KeyWatcher, WantedShortcut};
 
 type OnEvent = Arc<dyn Fn(KeyEvent) + Send + Sync>;
 
@@ -119,11 +118,15 @@ pub fn letter(key: Key) -> Option<String> {
     char::from_u32(number).filter(|letter| !letter.is_control()).map(String::from)
 }
 
-/// Empty if Tom watches the keys itself.
-pub fn desktop_keys() -> HashMap<ShortcutAction, DesktopKey> {
+/// Some desktops take long to answer.
+pub fn key_watcher() -> KeyWatcher {
     if !session::is_wayland() || devices::can_be_read() {
-        return HashMap::new();
+        KeyWatcher::Tom
+    } else if portal::watches_keys() {
+        KeyWatcher::Desktop(portal::key_names())
+    } else {
+        KeyWatcher::Commands(
+            ShortcutAction::ALL.into_iter().map(|action| (action, instance::command(action))).collect(),
+        )
     }
-    let command = |action| (action, DesktopKey::Runs(instance::command(action)));
-    portal::watched_keys().unwrap_or_else(|| ShortcutAction::ALL.into_iter().map(command).collect())
 }

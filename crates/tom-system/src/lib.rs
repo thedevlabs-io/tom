@@ -25,17 +25,21 @@ pub use system::keyboard_libraries;
 pub use system::{call_activity, clipboard, microphone, system_sound};
 
 pub mod shortcuts {
+    use std::collections::HashMap;
+
     use tom_core::shortcut::{Shortcut, ShortcutAction};
 
-    pub use crate::system::shortcuts::{Shortcuts, desktop_keys, is_used_by_system, letter};
+    pub use crate::system::shortcuts::{Shortcuts, is_used_by_system, key_watcher, letter};
 
-    /// A key that Tom doesn't watch itself.
-    #[derive(Clone, Debug, PartialEq, Eq)]
-    pub enum DesktopKey {
-        /// The desktop watches it, and describes it with these words.
-        Watched(String),
-        /// The desktop can only run this command when the key is pressed.
-        Runs(String),
+    /// Who notices that the user presses a key.
+    #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    pub enum KeyWatcher {
+        #[default]
+        Tom,
+        /// The desktop. The user chooses the keys there, and these are their names.
+        Desktop(HashMap<ShortcutAction, String>),
+        /// The desktop, but it can only run these commands.
+        Commands(HashMap<ShortcutAction, String>),
     }
 
     #[derive(Clone, Debug)]

@@ -2,6 +2,7 @@ pub mod badge_window;
 pub mod call_activity;
 pub mod clipboard;
 pub mod desktop;
+mod held_key;
 mod instance;
 pub mod keyboard_libraries;
 pub mod main_loop;

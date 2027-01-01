@@ -32,6 +32,7 @@ ashpd = { version = "0.14", default-features = false, features = [
     "async-io", "file_chooser", "global_shortcuts", "inhibit", "remote_desktop", "screencast", "settings",
 ] }
 async-channel = "2"
+async-io = "2"
 futures-lite = "2"
 ksni = { version = "0.4", default-features = false, features = ["blocking", "zruntime"] }
 pulseaudio = "0.3"

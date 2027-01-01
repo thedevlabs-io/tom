@@ -80,7 +80,8 @@ struct OpenWindow {
     window: Rc<Window>,
     surface: Surface,
     state: egui_winit::State,
-    appearance: Option<Appearance>,
+    /// What the system knows about the look of the window, and whether that is dark.
+    look: Option<(Appearance, bool)>,
 }
 
 impl ApplicationHandler<Event> for Runner {
@@ -153,7 +154,7 @@ impl Runner {
             Some(LARGEST_TEXTURE),
         );
         state.init_accesskit(event_loop, &window, self.proxy.clone());
-        self.open = Some(OpenWindow { surface: Surface::new(&window), state, appearance: None, window });
+        self.open = Some(OpenWindow { surface: Surface::new(&window), state, look: None, window });
         self.draw(event_loop);
         if let Some(open) = &self.open {
             open.window.set_visible(true);
@@ -173,7 +174,7 @@ impl Runner {
             actions.extend(app.take_updates(ui.input(|input| input.time)));
             is_over |= app.show(ui);
         });
-        open.use_appearance(app.options.settings.appearance);
+        open.use_look(app.options.settings.appearance, app.is_dark(&self.context));
         let scale = output.pixels_per_point;
         let shapes = self.context.tessellate(std::mem::take(&mut output.shapes), scale);
         self.painter.update(&mut output.textures_delta);
@@ -244,15 +245,14 @@ impl Runner {
 }
 
 impl OpenWindow {
-    fn use_appearance(&mut self, appearance: Appearance) {
-        if self.appearance.replace(appearance) == Some(appearance) {
+    fn use_look(&mut self, appearance: Appearance, is_dark: bool) {
+        if self.look.replace((appearance, is_dark)) == Some((appearance, is_dark)) {
             return;
         }
-        self.window.set_theme(match appearance {
-            Appearance::System => None,
-            Appearance::Light => Some(Theme::Light),
-            Appearance::Dark => Some(Theme::Dark),
-        });
+        // On Linux, the toolkit may have to draw the frame of the window, and doesn't know what the desktop prefers.
+        let follows_system = appearance == Appearance::System && !cfg!(target_os = "linux");
+        let theme = if is_dark { Theme::Dark } else { Theme::Light };
+        self.window.set_theme((!follows_system).then_some(theme));
         self.window.request_redraw();
     }
 

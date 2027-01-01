@@ -25,6 +25,8 @@ pub enum SystemEvent {
     },
     /// The user opened Tom while it was running.
     OpenedAgain,
+    /// The user has chosen the keys for Tom in the desktop's settings.
+    KeysChosen,
     /// The user quits Tom or logs out. The system waits until the process has ended.
     Quit,
 }

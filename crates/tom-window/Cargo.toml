@@ -13,7 +13,9 @@ tom-core.workspace = true
 tom-system.workspace = true
 ttf-parser = "0.25"
 unicode-normalization = "0.1"
-winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }
+winit = { version = "0.30", default-features = false, features = [
+    "rwh_06", "wayland", "wayland-csd-adwaita-notitle", "wayland-dlopen", "x11",
+] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 dispatch2 = "0.3"

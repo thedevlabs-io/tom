@@ -3,14 +3,13 @@
 //! Windows reports every key to a window that asks for it, without slowing down the keyboard as a hook would. Combinations are
 //! registered as well, so that they don't reach the app in front.
 
-use std::collections::HashMap;
 use std::sync::mpsc::{self, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use tom_core::keys::{Key, Modifier};
 use tom_core::lone_keys::{KeyEvent, SHORTEST_HOLD};
-use tom_core::shortcut::{Shortcut, ShortcutAction};
+use tom_core::shortcut::Shortcut;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT,
@@ -27,7 +26,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use super::window::{self, Message};
 use crate::keys::Keys;
-use crate::shortcuts::{DesktopKey, WantedShortcut};
+use crate::shortcuts::{KeyWatcher, WantedShortcut};
 
 const REGISTER: u32 = WM_APP;
 const CHECK: usize = 1;
@@ -292,9 +291,8 @@ pub fn letter(key: Key) -> Option<String> {
     char::from_u32(letter).filter(|letter| *letter != '\0' && !letter.is_control()).map(String::from)
 }
 
-/// Tom watches every key itself.
-pub fn desktop_keys() -> HashMap<ShortcutAction, DesktopKey> {
-    HashMap::new()
+pub fn key_watcher() -> KeyWatcher {
+    KeyWatcher::Tom
 }
 
 #[cfg(test)]

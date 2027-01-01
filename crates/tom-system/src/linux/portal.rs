@@ -5,7 +5,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ashpd::desktop::PersistMode;
 use ashpd::desktop::global_shortcuts::{BindShortcutsOptions, GlobalShortcuts, NewShortcut, Shortcut};
@@ -13,6 +13,7 @@ use ashpd::desktop::remote_desktop::{
     DeviceType, KeyState, NotifyKeyboardKeycodeOptions, RemoteDesktop, SelectDevicesOptions, StartOptions,
 };
 use async_channel::Sender;
+use async_io::Timer;
 use futures_lite::future::{self, block_on};
 use futures_lite::{StreamExt, stream};
 use tom_core::Failure;
@@ -22,8 +23,11 @@ use tom_core::shortcut::ShortcutAction;
 use tom_core::storage;
 
 use super::desktop::APP_ID;
+use super::held_key::HeldKey;
+use super::main_loop;
 use super::virtual_keyboard;
-use crate::shortcuts::{DesktopKey, WantedShortcut};
+use crate::main_loop::SystemEvent;
+use crate::shortcuts::WantedShortcut;
 
 type OnEvent = Arc<dyn Fn(KeyEvent) + Send + Sync>;
 
@@ -57,9 +61,7 @@ pub fn watch_shortcuts(wanted: &[WantedShortcut], on_event: OnEvent) -> Option<P
             stopped.recv().await.ok();
             Ok(())
         };
-        if block_on(future::or(follow(&shortcuts, &on_event), until_stopped)).is_err() {
-            drop(fs::remove_file(names_file()));
-        }
+        block_on(future::or(follow(&shortcuts, &on_event), until_stopped))
     });
     Some(PortalShortcuts { _stop: stop })
 }
@@ -75,17 +77,44 @@ async fn follow(shortcuts: &[NewShortcut], on_event: &OnEvent) -> ashpd::Result<
     introduce_tom().await;
     let portal = GlobalShortcuts::new().await?;
     let session = portal.create_session(ashpd::desktop::CreateSessionOptions::default()).await?;
-    let pressed = portal.receive_activated().await?.map(|event| (event.shortcut_id().to_owned(), true));
-    let released = portal.receive_deactivated().await?.map(|event| (event.shortcut_id().to_owned(), false));
+    let pressed = portal.receive_activated().await?.map(|event| Report::Pressed(event.shortcut_id().to_owned()));
+    let released = portal.receive_deactivated().await?.map(|event| Report::Released(event.shortcut_id().to_owned()));
+    let changed = portal.receive_shortcuts_changed().await?.map(|event| Report::Changed(event.shortcuts().to_vec()));
     let bound = portal.bind_shortcuts(&session, shortcuts, None, BindShortcutsOptions::default()).await?.response()?;
     remember_names(bound.shortcuts());
-    let mut events = stream::or(Box::pin(pressed), Box::pin(released));
-    while let Some((id, is_pressed)) = events.next().await {
-        if let Some(action) = action(&id) {
-            on_event(if is_pressed { KeyEvent::Pressed(action) } else { KeyEvent::Released(action) });
+    let mut reports = stream::or(Box::pin(pressed), stream::or(Box::pin(released), Box::pin(changed)));
+    let mut key = HeldKey::default();
+    loop {
+        let check = key.next_check().map_or_else(Timer::never, Timer::at);
+        let silence = async {
+            check.await;
+            Some(Report::Silence)
+        };
+        let now = Instant::now;
+        let event = match future::or(reports.next(), silence).await {
+            Some(Report::Pressed(id)) => action(&id).and_then(|action| key.press(action, now())),
+            Some(Report::Released(id)) => action(&id).and_then(|action| key.release(action)),
+            Some(Report::Silence) => key.check(now()),
+            Some(Report::Changed(shortcuts)) => {
+                remember_names(&shortcuts);
+                None
+            }
+            None => return Ok(()),
+        };
+        if let Some(event) = event {
+            on_event(event);
         }
     }
-    Ok(())
+}
+
+/// What the desktop says about a shortcut, by its name.
+enum Report {
+    Pressed(String),
+    Released(String),
+    /// The user has chosen other keys in the desktop's settings.
+    Changed(Vec<Shortcut>),
+    /// A key that repeated itself doesn't do that any more.
+    Silence,
 }
 
 fn id(action: ShortcutAction) -> &'static str {
@@ -156,23 +185,40 @@ fn names_file() -> PathBuf {
     storage::folder().join("desktop-shortcuts.json")
 }
 
-/// The window can't ask the desktop itself, because the session belongs to the waiting app.
+/// The window can't ask the desktop for them, because the session belongs to the waiting app.
 fn remember_names(shortcuts: &[Shortcut]) {
-    let names: BTreeMap<&str, &str> =
-        shortcuts.iter().map(|shortcut| (shortcut.id(), shortcut.trigger_description())).collect();
+    let names: BTreeMap<&str, String> =
+        shortcuts.iter().map(|shortcut| (shortcut.id(), readable(shortcut.trigger_description()))).collect();
     if let Ok(content) = serde_json::to_vec(&names) {
         drop(fs::write(names_file(), content));
+        main_loop::request(SystemEvent::KeysChosen);
     }
 }
 
-/// The keys that the desktop watches for Tom, or nothing if it doesn't do that.
-pub fn watched_keys() -> Option<HashMap<ShortcutAction, DesktopKey>> {
-    let names: BTreeMap<String, String> = serde_json::from_slice(&fs::read(names_file()).ok()?).ok()?;
-    let keys = names.into_iter().filter_map(|(id, name)| {
-        let name = if name.is_empty() { "No key yet".to_owned() } else { name };
-        Some((action(&id)?, DesktopKey::Watched(name)))
+/// GNOME writes "Press <Alt><Super>e".
+fn readable(description: &str) -> String {
+    let Some(start) = description.find('<') else {
+        return description.strip_prefix("Press ").unwrap_or(description).to_owned();
+    };
+    let keys = description[start..].split_whitespace().next().unwrap_or_default();
+    let names = keys.split(['<', '>']).filter(|name| !name.is_empty()).map(|name| match name {
+        "Control" | "Primary" => "Ctrl".to_owned(),
+        letter if letter.chars().count() == 1 => letter.to_uppercase(),
+        name => name.to_owned(),
     });
-    Some(keys.collect())
+    names.collect::<Vec<_>>().join("+")
+}
+
+pub fn watches_keys() -> bool {
+    block_on(GlobalShortcuts::new()).is_ok()
+}
+
+/// How the desktop describes the keys that the user has chosen there.
+pub fn key_names() -> HashMap<ShortcutAction, String> {
+    let names: BTreeMap<String, String> =
+        fs::read(names_file()).ok().and_then(|content| serde_json::from_slice(&content).ok()).unwrap_or_default();
+    let chosen = names.into_iter().filter(|(_, name)| !name.is_empty());
+    chosen.filter_map(|(id, name)| Some((action(&id)?, name))).collect()
 }
 
 // MARK: - Pressing keys
@@ -241,6 +287,19 @@ mod tests {
         assert_eq!(trigger("Control+Shift+KeyD", ShortcutAction::DictateTanglish), "CTRL+SHIFT+d");
         assert_eq!(trigger("Super+F5", ShortcutAction::RecordMeeting), "LOGO+F5");
         assert_eq!(trigger("Alt+Digit1", ShortcutAction::RecordMeeting), "ALT+1");
+    }
+
+    #[test]
+    fn makes_the_names_of_keys_readable() {
+        for (description, name) in [
+            ("Press <Alt><Super>e", "Alt+Super+E"),
+            ("<Control><Shift>F5 drücken", "Ctrl+Shift+F5"),
+            ("Press F9", "F9"),
+            ("Meta+Alt+E", "Meta+Alt+E"),
+            ("", ""),
+        ] {
+            assert_eq!(readable(description), name);
+        }
     }
 
     #[test]

@@ -3,6 +3,7 @@ use tom_core::dictation_history::SavedDictation;
 use tom_core::id::Id as DictationId;
 use tom_core::shortcut::ShortcutAction;
 use tom_system::local_time::time;
+use tom_system::shortcuts::KeyWatcher;
 use tom_system::{clipboard, desktop};
 
 use super::editable_text::{self, EditAction, OfferAnswer, TEXT};
@@ -89,7 +90,7 @@ fn show_problems(ui: &mut Ui, dictations: &Dictations) {
 }
 
 fn show_first_steps(ui: &mut Ui, options: &Options) {
-    let holds_key = options.settings.holds_to_talk && !options.only_runs_commands();
+    let holds_key = options.settings.holds_to_talk && !matches!(options.key_watcher, KeyWatcher::Commands(_));
     let press = if holds_key { "Hold" } else { "Press" };
     let text = format!(
         "Click into any app where you can type. {press} a key and speak. If the text doesn’t appear by itself, paste it with {}.",
