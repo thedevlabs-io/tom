@@ -113,16 +113,31 @@ function Get-Tom($arguments) {
 }
 # Returns the Tom that is there after the update, which should have these arguments.
 function Update-Tom($old, $arguments) {
-    $news = "" | & $tom --install-update --after-update | Out-String
+    # Tom inherits these files. With a pipe, this script would wait until it closes.
+    Set-Content build/test/nothing ""
+    $options = @{ RedirectStandardInput = "build/test/nothing"; RedirectStandardOutput = "build/test/news" }
+    $update = Start-Process $tom "--install-update", "--after-update" -PassThru @options
+    Wait-Until "the update" { $update.HasExited }
+    $news = Get-Content build/test/news
     Write-Host "The update: $news"
     if ($news -notmatch "restarting") { throw "Tom can't update itself." }
     Wait-Until "the old Tom to close" { $old.HasExited }
     Wait-Until "Tom to open with $arguments" { Get-Tom $arguments }
     Get-Tom $arguments
 }
-# An installer that can't replace a file gives up, and the old Tom comes back.
+$failed = '--after-update +"?--update-failed=.*'
+# An installer that can't even unpack itself. Nobody else would bring Tom back, which has closed for the update.
+Stop-Process $app
+$closed = New-Item -ItemType Directory -Force build/test/closed
+icacls $closed /deny "*S-1-1-0:(W)" | Out-Null
+$temporary = $env:TEMP
+$env:TMP = $env:TEMP = $closed
+$app = Update-Tom $app $failed
+$env:TMP = $env:TEMP = $temporary
+icacls $closed /reset | Out-Null
+# One that can't replace a file, after it has closed Tom.
 $lock = [System.IO.File]::Open("$folder/LICENSE", "Open", "Read", "None")
-$app = Update-Tom $app "--after-update +--update-failed=.*"
+$app = Update-Tom $app $failed
 $lock.Close()
 $app = Update-Tom $app "--after-update"
 Stop-Process $server

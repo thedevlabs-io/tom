@@ -32,13 +32,19 @@ impl Replacement {
         let program = own_program()?;
         let options = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"];
         let (open, old) = (format!("/open={}", arguments.join(" ")), format!("/program={}", program.display()));
-        start(Command::new(self.installer).args(options).arg(open).arg(old)).or_else(|failure| {
-            start(Command::new(program).args(arguments).arg(format!("{UPDATE_FAILED}{failure}")))?;
+        install(Command::new(self.installer).args(options).arg(open).arg(old)).or_else(|failure| {
+            quiet(Command::new(program).args(arguments).arg(format!("{UPDATE_FAILED}{failure}"))).spawn()?;
             Err(failure)
         })
     }
 }
 
-fn start(program: &mut Command) -> Result<(), Failure> {
-    Ok(program.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(drop)?)
+/// The installer ends this process before it changes a file, and from then on it opens the old version itself if something goes
+/// wrong. If it fails before that, because it can't unpack itself for example, nobody else would.
+fn install(installer: &mut Command) -> Result<(), Failure> {
+    if quiet(installer).status()?.success() { Ok(()) } else { Err(Failure::new("Its installer didn’t start.")) }
+}
+
+fn quiet(program: &mut Command) -> &mut Command {
+    program.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
 }

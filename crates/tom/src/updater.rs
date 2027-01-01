@@ -23,6 +23,8 @@ pub struct Updater {
     last_answer: Option<ContinuousInstant>,
     /// The version that the user has already heard of.
     known_version: Option<String>,
+    /// The version whose download has broken off before.
+    interrupted_version: Option<String>,
     /// What the user hasn't heard of yet.
     news: Option<String>,
     /// Whether the user has asked for the new version. Otherwise it only starts if nobody notices.
@@ -59,20 +61,19 @@ impl Updater {
 
     /// Looks for a newer version and downloads it. Calls back from another thread with every line of news.
     pub fn look(&mut self, on_line: impl Fn(Option<String>) + Send + 'static) {
-        self.is_wanted = false;
-        self.start(&["--update"], on_line);
+        self.start(&["--update"], false, on_line);
     }
 
     pub fn install(&mut self, is_wanted: bool, on_line: impl Fn(Option<String>) + Send + 'static) {
-        self.is_wanted = is_wanted;
         let argument = if is_wanted { AFTER_UPDATE_WITH_WINDOW } else { AFTER_UPDATE };
-        self.start(&["--install-update", argument], on_line);
+        self.start(&["--install-update", argument], is_wanted, on_line);
     }
 
-    fn start(&mut self, arguments: &[&str], on_line: impl Fn(Option<String>) + Send + 'static) {
+    fn start(&mut self, arguments: &[&str], is_wanted: bool, on_line: impl Fn(Option<String>) + Send + 'static) {
         if self.process.is_some() {
             return;
         }
+        self.is_wanted = is_wanted;
         match HelperProcess::start(arguments, on_line) {
             Ok(process) => self.process = Some(process),
             Err(error) => self.learn(UpdateStatus::Failed(format!("Tom couldn’t look for an update: {error}"))),
@@ -109,8 +110,16 @@ impl Updater {
             (_, UpdateStatus::Available(version)) | (UpdateStatus::Installing(version), UpdateStatus::Failed(_)) => {
                 Some(version.clone())
             }
+            // A connection can break off. But if that happens again, it may never work.
+            (UpdateStatus::Downloading(version, _), UpdateStatus::Failed(_)) => {
+                self.interrupted_version.replace(version.clone()).filter(|interrupted| interrupted == version)
+            }
             _ => None,
         };
+        // A laptop that has just woken up has no network yet, and should try again soon.
+        if let (UpdateStatus::Looking, UpdateStatus::Failed(_)) = (&self.status, &status) {
+            self.last_answer = None;
+        }
         let is_new = version.is_some() && version != self.known_version;
         match &status {
             UpdateStatus::Available(version) if is_new => self.news = Some(format!("Tom {version} is out.")),
@@ -152,6 +161,16 @@ mod tests {
     }
 
     #[test]
+    fn looks_again_soon_after_a_moment_without_the_network() {
+        let mut updater = Updater::default();
+        let (ready, failed) = (UpdateStatus::Ready("9.0.0".into()), UpdateStatus::Failed("No network.".into()));
+        for status in [ready, UpdateStatus::Looking, failed] {
+            updater.hear(Some(&status.line()));
+        }
+        assert!(updater.is_due());
+    }
+
+    #[test]
     fn tells_the_user_once_about_a_version() {
         let mut updater = Updater::default();
         let mut news = |status: UpdateStatus| {
@@ -176,6 +195,10 @@ mod tests {
         };
         // Without the network, it tries again later.
         assert_eq!(hear(&mut updater, [&UpdateStatus::Looking, &failed]), None);
+        let downloading = UpdateStatus::Downloading("8.0.0".into(), 40);
+        assert_eq!(hear(&mut updater, [&downloading, &failed]), None);
+        assert_eq!(hear(&mut updater, [&downloading, &failed]).as_deref(), Some("No room."));
+        assert_eq!(hear(&mut updater, [&downloading, &failed]), None);
         assert_eq!(hear(&mut updater, [&installing, &failed]).as_deref(), Some("No room."));
         assert_eq!(hear(&mut updater, [&installing, &failed]), None);
         // Now the user asks for it.

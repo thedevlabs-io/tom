@@ -32,7 +32,9 @@ impl Replacement {
         delete_leftovers(app);
         // On the same disk, or they can't be exchanged in one step.
         let replacement = Self { app: app.to_owned(), new: app.with_extension(format!("{version}.update")) };
-        let result = replacement.copy_from(image).and_then(|()| replacement.check(version));
+        let result = replacement.copy_from(image).and_then(|complaint| {
+            replacement.check(version).map_err(|failure| replacement.incomplete(&complaint).unwrap_or(failure))
+        });
         result.inspect_err(|_| drop(fs::remove_dir_all(&replacement.new)))?;
         Ok(replacement)
     }
@@ -53,7 +55,7 @@ impl Replacement {
         result
     }
 
-    fn copy_from(&self, image: &Path) -> Result<(), Failure> {
+    fn copy_from(&self, image: &Path) -> Result<String, Failure> {
         let folder = image.with_extension("mounted");
         storage::create_folder(&folder)?;
         let options = ["attach", "-quiet", "-nobrowse", "-readonly", "-mountpoint"];
@@ -61,14 +63,15 @@ impl Replacement {
             .map_err(|_| Failure::new("Tom couldn’t open its download. Please install the new version yourself."))?;
         let copied = run(Command::new("/usr/bin/ditto").arg(folder.join("Tom.app")).arg(&self.new));
         drop(run(Command::new("/usr/bin/hdiutil").args(["detach", "-quiet", "-force"]).arg(&folder)));
-        // When the disk is full, ditto complains, and still ends as if nothing was wrong.
-        let complaint = match copied {
-            Ok(complaint) if complaint.is_empty() => return Ok(()),
-            Ok(complaint) | Err(Failure(complaint)) => complaint,
-        };
-        let reason = complaint.lines().next().and_then(|line| line.rsplit(": ").next()).unwrap_or("ditto broke off");
+        // When the disk is full, ditto complains, and still ends as if nothing was wrong. Other complaints mean nothing. The signature
+        // says whether the copy is complete.
+        Ok(copied.unwrap_or_else(|Failure(complaint)| complaint))
+    }
+
+    fn incomplete(&self, complaint: &str) -> Option<Failure> {
+        let reason = complaint.lines().next()?.rsplit(": ").next()?;
         let place = self.app.parent().unwrap_or(&self.app).display();
-        Err(Failure(format!("Tom couldn’t copy the new version into {place}: {reason}. Please install it yourself.")))
+        Some(Failure(format!("Tom couldn’t copy the new version into {place}: {reason}. Please install it yourself.")))
     }
 
     /// macOS ties the permissions to the signature, and nobody else has the certificate. So a file that somebody has exchanged on
@@ -85,7 +88,7 @@ impl Replacement {
         if found != version {
             return Err(Failure(format!("The new version says that it is {found}, so Tom didn’t install it.")));
         }
-        // macOS wouldn't open it, and after that not even the old one.
+        // macOS wouldn't open it, and then Tom would have closed for nothing.
         let needed = self.about("LSMinimumSystemVersion").unwrap_or_default();
         let system = run(Command::new("/usr/bin/sw_vers").arg("-productVersion"))?;
         if numbers(&needed) > numbers(&system) {
@@ -98,7 +101,7 @@ impl Replacement {
     fn about(&self, key: &str) -> Result<String, Failure> {
         let file = self.new.join("Contents/Info.plist");
         let value = run(Command::new("/usr/bin/plutil").args(["-extract", key, "raw"]).arg(file))?;
-        Ok(value.trim().to_owned())
+        Ok(value.lines().next().unwrap_or_default().to_owned())
     }
 }
 
@@ -114,8 +117,10 @@ fn delete_leftovers(app: &Path) {
     }
 }
 
-fn numbers(version: &str) -> Vec<u32> {
-    version.trim().split('.').map_while(|number| number.parse().ok()).collect()
+/// macOS 28.0 is enough for an app that needs 28.0.0.
+fn numbers(version: &str) -> [u32; 3] {
+    let mut numbers = version.lines().next().unwrap_or_default().split('.').map_while(|number| number.parse().ok());
+    std::array::from_fn(|_| numbers.next().unwrap_or_default())
 }
 
 /// In one step, so that there is always an app in this place. Only disks with an older format need more.
@@ -158,4 +163,21 @@ fn run(command: &mut Command) -> Result<String, Failure> {
         return Ok(String::from_utf8_lossy(&all).into_owned());
     }
     Err(Failure(String::from_utf8_lossy(&output.stderr).trim().to_owned()))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn compares_versions_of_any_length() {
+        for (needed, system, is_refused) in [
+            ("28.0.0", "28.0\n", false),
+            ("28.0", "28.0", false),
+            ("28", "28.1", false),
+            ("28.0.1", "28.0", true),
+            ("99.0", "27.3.1", true),
+            ("", "27.3.1", false),
+        ] {
+            assert_eq!(super::numbers(needed) > super::numbers(system), is_refused, "{needed} {system}");
+        }
+    }
 }

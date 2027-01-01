@@ -62,14 +62,17 @@ fn find() -> Result<Found, Failure> {
         return Ok(Found::Nothing);
     };
     let Some(name) = download_name(&version) else { return Ok(Found::ForUser(version)) };
-    let last = Cell::new(None);
+    let file = release.file(&name)?;
+    // If nothing arrives, the waiting app still knows which version it was.
+    report(&UpdateStatus::Downloading(version.clone(), 0));
+    let last = Cell::new(Some(0));
     let on_progress = |share: f32| {
         let percent = (share * 100.0) as u8;
         if last.replace(Some(percent)) != Some(percent) {
             report(&UpdateStatus::Downloading(version.clone(), percent));
         }
     };
-    let file = release.file(&name)?.download(&on_progress)?;
+    let file = file.download(&on_progress)?;
     Ok(Found::ForTom(version, file))
 }
 
