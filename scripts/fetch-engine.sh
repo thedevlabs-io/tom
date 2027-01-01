@@ -25,7 +25,9 @@ if [ ! -f "$folder/lib/transcribe-link.json" ]; then
 
   if [[ $1 == windows-* ]]; then
     # Windows links against a list of what a library offers, which isn't in the package.
-    tools=$(dirname "$(find "$(rustc --print sysroot)" -name 'llvm-readobj*' | head -1)")
+    reader=$(find "$(rustc --print sysroot)" -name 'llvm-readobj*' | head -1)
+    [ -n "$reader" ] || { echo "Run this first: rustup component add llvm-tools" >&2; exit 1; }
+    tools=$(dirname "$reader")
     mv "$folder"/lib/*.dll "$folder/bin/"
     { echo LIBRARY transcribe.dll; echo EXPORTS; "$tools"/llvm-readobj --coff-exports "$folder/bin/transcribe.dll" | awk '$1 == "Name:" { print "  " $2 }'; } \
       | tr -d '\r' > "$folder/lib/transcribe.def"
