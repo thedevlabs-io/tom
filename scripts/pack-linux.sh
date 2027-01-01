@@ -1,5 +1,6 @@
 #!/bin/bash
-# Packs build/linux for all distributions: a .deb, an .rpm, a package for Arch Linux, an AppImage and a .tar.xz, in dist.
+# Packs build/linux and build/alpine for all distributions: a .deb, an .rpm, packages for Arch and Alpine Linux, an AppImage and
+# a .tar.xz, in dist.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -34,9 +35,14 @@ tar -cJf "dist/$name.tar.xz" --owner=0 --group=0 --transform "s,^linux,$name," -
 
 fetch "https://github.com/goreleaser/nfpm/releases/download/v$nfpm/nfpm_${nfpm}_Linux_$nfpm_machine.tar.gz" $nfpm_checksum
 tar -xzf "build/nfpm_${nfpm}_Linux_$nfpm_machine.tar.gz" -C build nfpm
-for kind in deb:deb rpm:rpm archlinux:pkg.tar.zst; do
-  build/nfpm package --config Resources/Linux/packages.yaml --packager "${kind%:*}" --target "dist/$name.${kind#*:}"
-done
+# Usage: package <kind> <ending of the file> <folder>
+package() {
+  FOLDER=$3 build/nfpm package --config Resources/Linux/packages.yaml --packager "$1" --target "dist/$name.$2"
+}
+package deb deb build/linux
+package rpm rpm build/linux
+package archlinux pkg.tar.zst build/linux
+package apk apk build/alpine
 
 # An AppImage is a small program that mounts the folder after it.
 fetch "https://github.com/AppImage/type2-runtime/releases/download/$runtime/runtime-$machine" $runtime_checksum

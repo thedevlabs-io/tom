@@ -43,20 +43,25 @@ inside sh -euc '
     zypper -q --non-interactive install --allow-unsigned-rpm "./$0.rpm" || [ $? = 106 ]
   elif command -v pacman; then
     pacman -Syu --noconfirm && pacman -U --noconfirm "./$0.pkg.tar.zst"
+  elif command -v apk; then
+    apk add --allow-untrusted "./$0.apk"
   fi' "$package" > build/test/install.log 2>&1 || { tail -20 build/test/install.log; exit 1; }
 
 says_the_sentence() {
   grep -qi "what you can do for your country"
 }
-for model in tinyasr-en cohere-2-nano; do
-  text=$(inside tom --file build/test/speech.wav $model)
-  echo "$model wrote: $text"
+understands() {
+  local text
+  text=$(inside "$@")
+  echo "$* wrote: $text"
   says_the_sentence <<< "$text"
-done
-
-text=$(inside "$package.AppImage" --appimage-extract-and-run --file build/test/speech.wav tinyasr-en)
-echo "The AppImage wrote: $text"
-says_the_sentence <<< "$text"
+}
+understands tom --file build/test/speech.wav tinyasr-en
+# Alpine Linux has another C library, which these don't work with.
+if [ "$distribution" != alpine-latest ]; then
+  understands tom --file build/test/speech.wav cohere-2-nano
+  understands "$package.AppImage" --appimage-extract-and-run --file build/test/speech.wav tinyasr-en
+fi
 
 podman exec -d tom-test tom
 timeout 20 xdotool search --sync --name '^Tom$' > /dev/null

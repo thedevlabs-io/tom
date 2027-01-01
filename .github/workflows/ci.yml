@@ -167,6 +167,7 @@ jobs:
           - almalinux:8
           - almalinux:10
           - fedora:latest
+          - alpine:latest
           - archlinux:latest
           - opensuse/leap:16.0
           - opensuse/tumbleweed:latest

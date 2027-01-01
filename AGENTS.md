@@ -2,131 +2,165 @@
 
 ## What this is
 
-Tom is a menu bar app for macOS that turns speech into text, with [tinyasr](https://github.com/dkaraush/tinyasr) or a bigger
-model that the user chooses. It takes dictations and writes down meetings, in English and Tanglish, with the Tamil in English
-letters. **Low memory use is the point of the app**, so measure before and after a change with `scripts/measure.sh`.
+Tom is an app for macOS, Windows and Linux that turns speech into text, with [TinyASR](https://github.com/dkaraush/tinyasr)
+or a bigger model that the user chooses. It takes dictations and writes down meetings, in English and Tanglish, with the Tamil
+in English letters. It lives in the menu bar or next to the clock. **Low memory use is the point of the app**, so measure
+before and after a change, on a Mac with `scripts/measure.sh`.
+
+## Where things are
+
+- `crates/tom-core`: everything that needs no microphone, window or system. Most tests are here.
+- `crates/tom-system`: what Tom needs from the system. `mac`, `windows` and `linux` have the same functions. Code that two
+  systems share is beside these folders.
+- `crates/tom-window`: the window, drawn with [egui](https://github.com/emilk/egui) and a painter of our own, which needs no
+  graphics processor.
+- `crates/tom`: the program.
+- `crates/tom-engine`: a second program for the bigger models.
+- `third-party/tinyasr`: a copy of TinyASR's source. Don't change it. `scripts/vendor-tinyasr.sh` fetches it again.
 
 ## How it works
 
-The same executable runs in several ways, each in its own process. `Sources/Tom/main.swift` picks one:
+The same program runs in several ways, each in its own process. `crates/tom/src/main.rs` picks one:
 
-- **No arguments:** the menu bar app (`MenuBarApp.swift`, `StatusItem.swift`). It is always running, so it never loads a
-  model, opens the microphone or shows a window.
-- **`--dictate en|ta`:** one dictation (`Dictation.swift`). It saves the text, pastes it and exits. `--beside-meeting`
-  leaves room for the badge of the meeting.
-- **`--meeting en|ta`:** one meeting (`MeetingRecording.swift`). It records the microphone and, through a Core Audio tap
-  (`SystemSound.swift`), everything the Mac plays. It saves each sentence as soon as it is recognised.
-- **`--window`:** the window (`Sources/TomWindow`). Closing it ends the process.
-- **`--engine`:** one of the bigger models (`Engine.swift`), for a dictation, a meeting or a recording.
+- **No arguments:** the waiting app (`waiting_app.rs`). It is always running, so it never loads a model, opens the microphone
+  or shows a window.
+- **`--dictate en|ta`:** one dictation (`dictation.rs`). It saves the text, pastes it and exits. `--beside-meeting` leaves
+  room for the badge of the meeting.
+- **`--meeting en|ta`:** one meeting (`meeting_recording.rs`). It records the microphone and everything the computer plays,
+  and saves each sentence as soon as it is recognised.
+- **`--window`:** the window. Closing it ends the process.
 
-Dictations and meetings show a small badge (`DictationBadge.swift`, `MeetingBadge.swift`), which needs a running
-`NSApplication`. The badge must never take the focus, or the text is pasted into nothing. The window changes the settings in
-its own process, so the badge and the menu bar icon watch for that (`Settings.whenLookChanges`).
+Dictations and meetings show a small badge (`badge.rs`). It must never take the focus, or the text is pasted into nothing. The
+window changes the settings in its own process, and tells the waiting app about it. That passes the news on to a meeting.
 
-The menu bar app starts the others and talks to them through their standard input and output, one line per message
-(`HelperEvent.swift`). Dictations and meetings stop when their input closes. Don't use distributed notifications for this:
-any app could then make Tom record.
+The waiting app starts the others and talks to them through their standard input and output, one line per message
+(`helper_event.rs`). Dictations and meetings stop when their input closes. Don't use something that any program can send to,
+such as distributed notifications: any app could then make Tom record.
 
-Recording has its own process because tinyasr keeps most of its memory after `tinyasr_free`. In a test, one process grew
-from 85 MB to 115 MB over ten dictations.
+Recording has its own process because only the end of a process gives all of its memory back.
 
-`--dictate` and `--meeting` refuse to run unless Tom started them (`Helper.requireStartedByTom`), so that other programs
-can't simply use the microphone through Tom's permission. It won't stop a program that is written to get around it. The
-hardened runtime and `Resources/Tom.entitlements` are there for the same reason.
+On a Mac, `--dictate` and `--meeting` refuse to run unless Tom started them (`helper::require_started_by_tom`), so that other
+programs can't simply use the microphone through Tom's permission. It won't stop a program that is written to get around it.
+The hardened runtime and `Resources/Tom.entitlements` are there for the same reason.
 
-`Recogniser.swift` uses the model that the user chose for the language (`Settings.usableModel`). tinyasr runs inside the
-dictation or meeting process (`TinyASR.swift`). The bigger models need
-[transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), which can crash or run out of memory, so they get a
-process of their own. `EngineProcess.swift` starts it, sends it the sound (`EnginePipe.swift`), and starts another one if it
-dies or hangs. Four habits of these models need care in `Engine.swift`:
+`recogniser.rs` uses the model that the user chose for the language (`Settings::usable_model`). TinyASR runs inside the
+dictation or meeting process (`tiny_asr.rs`). The bigger models need
+[transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), which can crash or run out of memory, so they run in
+`tom-engine`. `engine_process.rs` starts it, sends it the sound (`engine_pipe.rs`), and starts another one if it dies or hangs.
+Four habits of these models need care in `engine.rs`:
 
 - They write invented sentences when nobody speaks, so a voice detector comes first.
 - They sometimes repeat themselves until they run out of room. Then the engine tries both halves of the sound, and writes
   "[…]" for a part that still fails.
-- Whisper and Parakeet sometimes skip a whole sentence and report no error. `MissedSpeech.swift` compares the words with the
+- Whisper and Parakeet sometimes skip a whole sentence and report no error. `missed_speech.rs` compares the words with the
   voice, and then the engine tries both halves too.
-- Whisper only says when a sentence starts and ends. `WordTimes.swift` works out the times of its words, which
-  `PieceRecogniser.swift` needs to join two pieces.
+- Whisper only says when a sentence starts and ends. `word_times.rs` works out the times of its words, which
+  `piece_recogniser.rs` needs to join two pieces.
 
-`--file recording.wav en|ta` transcribes a 16 kHz mono recording and prints the text. It runs the same code as a live
+`tom --file recording.wav en|ta` transcribes a 16 kHz mono recording and prints the text. It runs the same code as a live
 dictation, so use it to test without a microphone. With the id of a model, such as `cohere-2-nano`, it uses that one.
 
-`Sources/TomCore` has everything that can be tested without a microphone or a window:
+In `tom-core`:
 
-- `PieceRecogniser.swift` hears long speech in pieces, and `PieceCutter.swift` cuts them, between sentences if it can.
-  tinyasr's memory grows with the length of the audio it gets: a 52 second clip peaked at 218 MB whole and at 131 MB in
-  pieces.
-- `MeetingTrack.swift` gives the sentences of one side their times. `MeetingText.swift` puts both sides in order and
-  leaves out what the microphone picked up from the speakers.
-- `CallWatcher.swift` notices when a call ends.
-- `Tanglish.swift` writes Tamil in English letters. `KnownWords.swift` lists words with a fixed spelling, mostly
-  English words that tinyasr writes in Tamil letters. `TamilSpelling.swift` spells the rest by sound.
-- `Volume.swift` makes quiet speech louder. tinyasr doesn't do that itself, and at 25 dB below the test recordings it got
-  56% of the English words wrong, against 7% now.
-- `Vocabulary.swift` replaces the mistakes that the user listed, and `Correction.swift` finds new ones in what the user
-  corrected. `OrdinaryWords.swift` asks the Mac's dictionary, so that "Will" in the vocabulary doesn't change every "will".
-  `Hints.swift` tells tinyasr which words to listen for. Measure before you change `lean`: a little more, and tinyasr writes
-  words that nobody said.
-- `DictationHistory.swift` and `MeetingStore.swift` keep the text in `~/Library/Application Support/Tom`. The lines of a
-  meeting are never changed. What the user corrected is in a file beside them, because the recording may still be adding
-  lines.
-- `SpeechModel.swift` lists the models, each with a fixed version and a checksum. The window downloads them
-  (`ModelsModel.swift`), and `FileDownload.swift` continues a download that was interrupted. Only the voice detectors come
-  with the app. Before you add one, run it through the pipeline with `--file`, also with quiet speech and noise, and write
-  down its mistakes and memory.
+- `piece_recogniser.rs` hears long speech in pieces, and `piece_cutter.rs` cuts them, between sentences if it can. TinyASR's
+  memory grows with the length of the audio it gets: a clip of 52 seconds peaked at 218 MB whole and at 131 MB in pieces.
+- `meeting_track.rs` gives the sentences of one side their times. `meeting_text.rs` puts both sides in order and leaves out
+  what the microphone picked up from the speakers.
+- `call_watcher.rs` notices when a call ends.
+- `tanglish.rs` writes Tamil in English letters. `known_words.txt` lists words with a fixed spelling, mostly English words that
+  TinyASR writes in Tamil letters. `tamil_spelling.rs` spells the rest by sound.
+- `volume.rs` makes quiet speech louder. TinyASR doesn't do that itself, and at 25 dB below the test recordings it got 56% of
+  the English words wrong, against 7% now.
+- `vocabulary.rs` replaces the mistakes that the user listed, and `correction.rs` finds new ones in what the user corrected.
+  `dictionary.rs` knows ordinary words, so that "Will" in the vocabulary doesn't change every "will". `hints.rs`, in the
+  program, tells TinyASR which words to listen for. Measure before you change `lean`: a little more, and TinyASR writes words
+  that nobody said.
+- `storage.rs` says where the files are. The lines of a meeting are never changed. What the user corrected is in a file beside
+  them, because the recording may still be adding lines.
+- `speech_model.rs` lists the models, each with a fixed version and a checksum. The window downloads them (`models.rs`), and
+  `file_download.rs` continues a download that was interrupted. Only the voice detectors come with the app. Before you add a
+  model, run it through the pipeline with `--file`, also with quiet speech and noise, and write down its mistakes and memory.
 
 ## Look
 
 The window has the look of The Dev Labs, like the VS Code extensions: the colours, the corners and the Geist typeface are in
-`Theme.swift`, the building blocks in `Components.swift`. Don't use standard forms and lists.
+`theme.rs`, the building blocks in `components.rs`. Don't use egui's own buttons and lists.
 
-- The user chooses the accent colour. It only marks what is active, so buttons and text stay neutral. Views take it from
-  their environment (`@Environment(\.accent)`).
-- The logo is `Resources/logo.svg`. `scripts/draw-icon.swift` makes the app icon from it, and `MenuBarGlyph.swift` draws it
-  for the menu bar. The window replaces its orange with the chosen colour.
+- The user chooses the accent colour. It only marks what is active, so buttons and text stay neutral.
+- The logo is `Resources/logo.svg`. The window replaces its orange with the chosen colour. `scripts/build-icons.py` turns it and
+  the icons of the window into `shapes.rs`, and `cargo run -p tom-window --example draw_icons` draws the app's icons from that.
 - `Resources/thedevlabs.svg` is the mark of The Dev Labs, as on their website. Its colour stays.
+- `TOM_PICTURES=<folder> cargo test -p tom-window` saves a picture of every page.
 
 ## Things to know
 
-- A shortcut can be one modifier key. macOS tells apps about those without a permission, but not about other keys, so
-  `ModifierKeys.swift` counts other key presses to notice that ⌘ was part of ⌘C. All other shortcuts are Carbon hot keys.
+- **Set `TOM_HOME` whenever you try Tom.** It gives the copy a folder of its own. Without it, you change somebody's real
+  dictations, and close the Tom that they are using. Cargo sets it for `cargo run` and `cargo test`.
+- **Don't give TinyASR other build options.** Its sums come out a little differently, and so do some texts.
+  `rust-toolchain.toml` fixes the compiler for the same reason.
+- A shortcut can be one modifier key. `lone_keys.rs` waits a moment, to tell ⌘C from a held ⌘.
+- TinyASR takes one language per recording, which is why each language has its own shortcut. The Tamil model also knows
+  English. The English model doesn't know Tamil.
+- TinyASR sometimes finds no words in clear speech, mostly Tamil. `tiny_asr.rs` then tries a simpler search.
+- The dictated text stays on the clipboard. Putting the old contents back lost text when a paste failed, and copying a large
+  picture took hundreds of megabytes.
+- The first use of a bigger model takes a few seconds, because the graphics processor needs its code prepared. The window does
+  that right after the download (`engine_process::prepare`).
+
+### macOS
+
 - Don't animate the badge. Any animation makes macOS redraw the screen without a pause, and during a meeting that took a
-  quarter of a processor core. It changes in steps instead (`withoutAnimation`).
-- The first use of a bigger model on a Mac takes about 5 seconds, because macOS prepares the code for the graphics
-  processor. `EngineProcess.prepare` does that right after the download.
-- tinyasr takes one language per recording, which is why each language has its own shortcut.
-- tinyasr sometimes finds no words in clear speech, mostly Tamil. `Recogniser.swift` then tries a simpler search.
-- The dictated text stays on the clipboard. Putting the old contents back lost text when a paste failed, and copying a
-  large picture took hundreds of megabytes.
-- The Tamil model also knows English. The English model does not know Tamil.
-- macOS ties permissions and the login item to the app's signature. Without `TOM_SIGN_IDENTITY`, every build loses them,
-  and macOS refuses the new build until the user removes the old entry from the list in System Settings. Releases are
-  signed with a self-signed certificate called Tom, which is valid until December 2046. Never replace it: everyone would
-  have to allow everything again. It is in the login keychain of the maintainer, and in the secrets of the GitHub
-  environment `release`, which only tags starting with v can use.
+  quarter of a processor core. It changes in steps instead.
+- macOS ties permissions and the login item to the app's signature. Without `TOM_SIGN_IDENTITY`, every build loses them, and
+  macOS refuses the new build until the user removes the old entry from the list in System Settings. Releases are signed with a
+  self-signed certificate called Tom, which is valid until December 2046. Never replace it: everyone would have to allow
+  everything again. It is in the login keychain of the maintainer, and in the secrets of the GitHub environment `release`,
+  which only tags starting with v can use.
 - Since macOS 27.3, pressing ⌘V for the user needs System & App Protection Override. macOS gives a process the same answer
-  about permissions for as long as it lives, so `Permissions.swift` starts a new one (`--permissions`) to ask.
-- Without permission to record system audio, macOS delivers silence and no error. `MeetingRecording` warns when other
-  apps play sound and it hears none.
-- SwiftUI's `@State` needs Xcode since macOS 27's SDK. The window uses `ObservableObject` instead, so that Apple's
-  Command Line Tools are enough.
+  about permissions for as long as it lives, so Tom starts a new one (`--permissions`) to ask.
+- Without permission to record system audio, macOS delivers silence and no error. A meeting warns when other apps play sound
+  and it hears none.
+- Tom 0.6 kept its settings in the preferences of macOS. `earlier_settings.rs` copies them at the first start.
+
+### Windows
+
+- The installer isn't signed, so Windows warns people about it.
+- Look up microphones on a thread of their own. They need another kind of COM than a window, and the window then doesn't open.
+- The engine for the bigger models comes ready-made, and needs three files of Microsoft's C++ runtime beside it. There is none
+  for ARM, so on such computers Windows translates the whole app.
+
+### Linux
+
+- On X11, Tom sees every key. On Wayland it can't, so `shortcuts/mod.rs` picks one of three ways: it reads the keyboards
+  itself, if the user is in the group `input`; it asks the desktop to watch some keys; or the user lets the desktop run
+  `tom press en`. The window says which one it is.
+- Desktops report a held key in their own ways. GNOME repeats it, and says nothing when Super is let go first. `held_key.rs`
+  makes one press and one release of that.
+- Pasting is Shift+Insert, because that also works in terminals. On Wayland the user has to allow it.
+- The badge uses X11 on Wayland too. There, an app can't place a window itself.
+- Build the packages with `scripts/package-linux.sh`, which uses an old distribution. What is built on a new one doesn't run
+  on older ones.
 
 ## Commands
 
 ```bash
-scripts/build-engine.sh    # tinyasr and transcribe.cpp, needs Rust and CMake. The headers it copies are in Git.
-scripts/fetch-models.sh    # the voice detectors, 3 MB
-scripts/build-app.sh       # build/Tom.app
-scripts/package.sh         # both: the app and dist/Tom-<version>.dmg
-scripts/smoke-test.sh dist/Tom-<version>.dmg
-swift test
+scripts/check.sh                  # style, lints and tests, as GitHub runs them
+scripts/build-app.sh              # build/Tom.app, on a Mac. Needs CMake.
+scripts/package.sh                # the app and dist/Tom-<version>.dmg
+scripts/package-linux.sh          # all packages for Linux. Needs Docker or Podman.
+scripts/package-windows.sh        # the installer and the .zip, in Git Bash
+scripts/smoke-test-mac.sh dist/Tom-<version>.dmg
+scripts/smoke-test-linux.sh debian:13
+scripts/smoke-test-windows.ps1
 ```
+
+GitHub's Windows machines have no sound card, so the last one doesn't dictate there. With one, add `-HasSound`.
 
 ## Release
 
-1. In a pull request, raise the version and the build number in `Resources/Info.plist`, and give the version its own heading
-   in `CHANGELOG.md`.
-2. After the merge, tag the commit on `main`: `git tag v0.6.0 && git push origin v0.6.0`.
+1. In a pull request, raise the version in `Cargo.toml`, run `cargo check` so that `Cargo.lock` follows, and give the version its
+   own heading in `CHANGELOG.md`.
+2. After the merge, tag the commit on `main`: `git tag v0.7.0 && git push origin v0.7.0`.
 
-GitHub Actions then builds the disk image, tries it on every macOS that Tom supports, and publishes it with the text from the
-changelog. It stops if the tag isn't the version of the app.
+GitHub Actions then builds all packages, tries them on every system in `.github/workflows/ci.yml`, and publishes them with the
+text from the changelog. It stops if the tag isn't the version of the app.

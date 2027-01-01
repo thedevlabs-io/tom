@@ -14,9 +14,10 @@ description: |-
   you type. It can also write down meetings. Everything happens on your computer.
 
 contents:
-  - src: build/linux/
+  - src: ${FOLDER}/
     dst: /usr
     type: tree
+    expand: true
 
 deb:
   compression: xz
@@ -57,6 +58,15 @@ overrides:
       - libvulkan.so.1()(64bit)
       - xdg-desktop-portal
       - xdg-utils
+  apk:
+    depends:
+      - libgcc
+      - libx11
+      - libxcursor
+      - libxi
+      - libxkbcommon
+      - libxkbcommon-x11
+      - wayland-libs-client
   archlinux:
     depends:
       - gcc-libs

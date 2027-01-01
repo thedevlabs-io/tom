@@ -1,30 +1,40 @@
 #!/bin/bash
-# Builds build/linux, with everything that belongs into /usr. Tom then runs wherever the C library is at least as new as on
-# the computer that builds it.
+# Builds build/linux, or build/alpine on Alpine Linux, with everything that belongs into /usr. Tom then runs wherever the C
+# library is at least as new as on the computer that builds it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-architecture=$(uname -m)
-TRANSCRIBE_DIR=$(scripts/fetch-engine.sh "linux-$architecture")
-export TRANSCRIBE_DIR
-cargo build --locked --profile dist -p tom -p tom-engine
-
-rm -rf build/linux
-mkdir -p build/linux/{bin,lib/tom/keyboard,share/{applications,doc/tom,metainfo,icons/hicolor/{256x256,scalable}/apps}}
 programs=${CARGO_TARGET_DIR:-target}/dist
-cp "$programs/tom" build/linux/bin/
-cp "$programs/tom-engine" "$TRANSCRIBE_DIR"/lib/*.so Models/silero_vad.onnx Models/silero-vad-v6.2-F32.gguf build/linux/lib/tom/
+if [ -f /etc/alpine-release ]; then
+  folder=build/alpine
+  # The window opens the libraries of the desktop while it runs, and only a dynamic program can do that.
+  RUSTFLAGS="-C target-feature=-crt-static" cargo build --locked --profile dist -p tom
+else
+  folder=build/linux
+  TRANSCRIBE_DIR=$(scripts/fetch-engine.sh "linux-$(uname -m)")
+  export TRANSCRIBE_DIR
+  cargo build --locked --profile dist -p tom -p tom-engine
+fi
 
-# Tom's window needs these, and not every desktop has them.
-for library in libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb-xkb.so.1; do
-  cp "$(/sbin/ldconfig -p | awk -v name=$library '$1 == name { print $NF; exit }')" build/linux/lib/tom/keyboard/
-done
+rm -rf "$folder"
+mkdir -p "$folder"/{bin,lib/tom,share/{applications,doc/tom,metainfo,icons/hicolor/{256x256,scalable}/apps}}
+cp "$programs/tom" "$folder/bin/"
+cp Models/silero_vad.onnx "$folder/lib/tom/"
 
 id=io.thedevlabs.tom
-cp Resources/Linux/$id.desktop build/linux/share/applications/
-cp Resources/Linux/$id.metainfo.xml build/linux/share/metainfo/
-cp Resources/Tom.png build/linux/share/icons/hicolor/256x256/apps/$id.png
-cp Resources/logo.svg build/linux/share/icons/hicolor/scalable/apps/$id.svg
-cp LICENSE THIRD_PARTY_NOTICES.md build/linux/share/doc/tom/
-scripts/crate-licenses.py > build/linux/share/doc/tom/RUST_CRATES.txt
-echo "Built build/linux"
+cp Resources/Linux/$id.desktop "$folder/share/applications/"
+cp Resources/Linux/$id.metainfo.xml "$folder/share/metainfo/"
+cp Resources/Tom.png "$folder/share/icons/hicolor/256x256/apps/$id.png"
+cp Resources/logo.svg "$folder/share/icons/hicolor/scalable/apps/$id.svg"
+cp LICENSE THIRD_PARTY_NOTICES.md "$folder/share/doc/tom/"
+scripts/crate-licenses.py > "$folder/share/doc/tom/RUST_CRATES.txt"
+
+if [ -n "${TRANSCRIBE_DIR:-}" ]; then
+  cp "$programs/tom-engine" "$TRANSCRIBE_DIR"/lib/*.so Models/silero-vad-v6.2-F32.gguf "$folder/lib/tom/"
+  # The window needs these to read the keyboard, and not every desktop has them.
+  mkdir "$folder/lib/tom/keyboard"
+  for library in libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb-xkb.so.1; do
+    cp "$(/sbin/ldconfig -p | awk -v name=$library '$1 == name { print $NF; exit }')" "$folder/lib/tom/keyboard/"
+  done
+fi
+echo "Built $folder"
