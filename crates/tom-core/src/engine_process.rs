@@ -1,5 +1,5 @@
-use std::io;
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::io::{BufReader, Read};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::Duration;
@@ -138,8 +138,9 @@ impl Drop for Connection {
     }
 }
 
-fn pass_on_answers(mut from_engine: ChildStdout, answers: &Sender<EngineAnswer>) {
-    while let Ok(Some(answer)) = engine_pipe::read(&mut io::BufReader::new(&mut from_engine)) {
+fn pass_on_answers(from_engine: impl Read, answers: &Sender<EngineAnswer>) {
+    let mut from_engine = BufReader::new(from_engine);
+    while let Ok(Some(answer)) = engine_pipe::read(&mut from_engine) {
         if answers.send(answer).is_err() {
             return;
         }
@@ -148,4 +149,22 @@ fn pass_on_answers(mut from_engine: ChildStdout, answers: &Sender<EngineAnswer>)
 
 fn cannot_work(problem: &str) -> Failure {
     Failure(format!("The model can’t work: {problem}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn passes_on_answers_that_arrive_together() {
+        let answers = [EngineAnswer::Working, EngineAnswer::Words(vec![RecognisedWord::new("Hello.", 0.5, 1.0)])];
+        let mut pipe = Vec::new();
+        for answer in &answers {
+            engine_pipe::write(answer, &mut pipe).unwrap();
+        }
+        let (sender, passed_on) = mpsc::channel();
+        pass_on_answers(pipe.as_slice(), &sender);
+        drop(sender);
+        assert_eq!(passed_on.iter().collect::<Vec<_>>(), answers);
+    }
 }
