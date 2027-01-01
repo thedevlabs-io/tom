@@ -8,7 +8,6 @@ use super::settings::offer_microphone;
 use crate::app::App;
 use crate::components::{Row, built_by, filled_button, label, line, setting_group};
 use crate::models::Models;
-use crate::options::key_name;
 use crate::pictures;
 use crate::shapes;
 use crate::theme::{Theme, sans};
@@ -95,7 +94,10 @@ fn summary(language: Language) -> &'static str {
 }
 
 fn hint(app: &App) -> String {
-    let key = |action| key_name(action, &app.options.settings).unwrap_or_default();
+    if app.options.only_runs_commands() {
+        return "Your desktop doesn’t let apps watch keys. The page Shortcuts tells you how to choose some.".to_owned();
+    }
+    let key = |action| app.options.key_name(action).unwrap_or_default();
     let (english, tanglish) = (key(ShortcutAction::DictateEnglish), key(ShortcutAction::DictateTanglish));
     format!("Then hold {english} and speak English, or {tanglish} for Tanglish. You can change the keys later.")
 }

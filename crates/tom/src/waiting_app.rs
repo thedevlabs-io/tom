@@ -231,9 +231,8 @@ impl WaitingApp {
         }
         if action == ShortcutAction::RecordMeeting {
             self.start_or_stop_meeting();
-        } else if !self.settings.holds_to_talk
-            && self.current_dictation().is_some_and(|current| current.action == action)
-        {
+        } else if self.current_dictation().is_some_and(|current| current.action == action) {
+            // Some desktops don't say that a key was let go, so this also counts if the user wants to hold it.
             self.finish_dictation();
         } else {
             self.start_dictation(action);

@@ -3,7 +3,7 @@ use tom_core::shortcut::ShortcutAction;
 
 use crate::app::App;
 use crate::components::{Row, choice, keycap, label, line, quiet_button, section_title, setting_group};
-use crate::options::{Options, key_name};
+use crate::options::Options;
 use crate::page::Page;
 use crate::theme::{TITLE, Theme, sans};
 
@@ -24,9 +24,10 @@ pub fn show(ui: &mut Ui, app: &mut App) {
             }
         });
         ui.add_space(12.0);
-        let example = if cfg!(target_os = "macos") { "Right ⌥ or fn" } else { "Right Ctrl" };
-        let text = format!("They work in every app. Click a key to change it. One key is enough, such as {example}.");
-        label(ui, &text, sans(12.5), theme.muted);
+        label(ui, note(options), sans(12.5), theme.muted);
+        if options.only_runs_commands() {
+            return;
+        }
         section_title(ui, "When you dictate");
         let choices = [(true, "Hold while you speak"), (false, "Press to start and to stop")];
         ui.horizontal(|ui| {
@@ -39,7 +40,7 @@ pub fn show(ui: &mut Ui, app: &mut App) {
 
 fn show_header(ui: &mut Ui, options: &mut Options) {
     line(ui, "Shortcuts", TITLE, Theme::of(ui).text);
-    if !options.uses_default_shortcuts() {
+    if options.desktop_keys.is_empty() && !options.uses_default_shortcuts() {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if quiet_button(ui, "Use Defaults").clicked() {
                 options.use_default_shortcuts();
@@ -48,9 +49,26 @@ fn show_header(ui: &mut Ui, options: &mut Options) {
     }
 }
 
+fn note(options: &Options) -> &'static str {
+    if options.only_runs_commands() {
+        "Your desktop doesn’t let apps watch keys. Add shortcuts for these commands in its settings. They start a \
+         dictation, and stop it when you press the key again."
+    } else if !options.desktop_keys.is_empty() {
+        "They work in every app. Your desktop watches these keys for Tom, and you can change them in its settings."
+    } else if cfg!(target_os = "macos") {
+        "They work in every app. Click a key to change it. One key is enough, such as Right ⌥ or fn."
+    } else {
+        "They work in every app. Click a key to change it. One key is enough, such as Right Ctrl."
+    }
+}
+
 fn show_key(ui: &mut Ui, options: &mut Options, action: ShortcutAction) {
+    let current = options.key_name(action).unwrap_or_else(|| "Set a key".to_owned());
+    if !options.desktop_keys.is_empty() {
+        keycap(ui, &current, false, Sense::hover());
+        return;
+    }
     let is_picking = options.picking == Some(action);
-    let current = key_name(action, &options.settings).unwrap_or_else(|| "Set a key".to_owned());
     let text = if is_picking { "Press a key…" } else { &current };
     let key = keycap(ui, text, is_picking, Sense::click());
     key.widget_info(|| {

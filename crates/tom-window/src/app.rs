@@ -17,7 +17,7 @@ use crate::components::{built_by, card, confirmation, line};
 use crate::dictations::Dictations;
 use crate::meetings::Meetings;
 use crate::models::Models;
-use crate::options::{Options, key_name};
+use crate::options::Options;
 use crate::pages;
 use crate::pictures;
 use crate::shapes;
@@ -321,21 +321,20 @@ impl App {
     /// Reminds the user of their keys.
     fn show_hints(&self, ui: &mut Ui) {
         let theme = Theme::of(ui);
-        let settings = &self.options.settings;
+        let title = match self.options.settings.holds_to_talk {
+            _ if self.options.only_runs_commands() => "Commands for your keys",
+            true => "Hold and speak",
+            false => "Press and speak",
+        };
         card(ui, 14, |ui| {
-            line(
-                ui,
-                if settings.holds_to_talk { "Hold and speak" } else { "Press and speak" },
-                sans(12.0),
-                theme.muted,
-            );
+            line(ui, title, sans(12.0), theme.muted);
             for action in ShortcutAction::ALL {
                 let Some(language) = action.language() else { continue };
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
                     line(ui, language.name(), sans(13.0), theme.text);
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let key = key_name(action, settings).unwrap_or_default();
+                        let key = self.options.key_name(action).unwrap_or_default();
                         line(ui, &key, sans(12.0).medium(), theme.muted);
                     });
                 });

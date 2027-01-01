@@ -3,6 +3,7 @@
 //! Windows reports every key to a window that asks for it, without slowing down the keyboard as a hook would. Combinations are
 //! registered as well, so that they don't reach the app in front.
 
+use std::collections::HashMap;
 use std::sync::mpsc::{self, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -26,7 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use super::window::{self, Message};
 use crate::keys::Keys;
-use crate::shortcuts::WantedShortcut;
+use crate::shortcuts::{DesktopKey, WantedShortcut};
 
 const REGISTER: u32 = WM_APP;
 const CHECK: usize = 1;
@@ -291,9 +292,9 @@ pub fn letter(key: Key) -> Option<String> {
     char::from_u32(letter).filter(|letter| *letter != '\0' && !letter.is_control()).map(String::from)
 }
 
-/// Windows never chooses other keys than the user.
-pub fn name_from_desktop(_: ShortcutAction) -> Option<String> {
-    None
+/// Tom watches every key itself.
+pub fn desktop_keys() -> HashMap<ShortcutAction, DesktopKey> {
+    HashMap::new()
 }
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 //! Uses the whole window like a person does, without a screen.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 use std::rc::Rc;
@@ -16,7 +17,9 @@ use tom_core::meeting::{Meeting, MeetingLine, Speaker};
 use tom_core::meeting_store::MeetingStore;
 use tom_core::moment::{DAY, Moment};
 use tom_core::settings::{Appearance, Settings, SettingsStore};
+use tom_core::shortcut::ShortcutAction;
 use tom_core::vocabulary::VocabularyStore;
+use tom_system::shortcuts::DesktopKey;
 
 use crate::app::{App, Pane, Stores};
 use crate::painter::{Canvas, Painter};
@@ -227,6 +230,24 @@ fn takes_pictures_of_the_first_steps() {
     let light = Settings { appearance: Appearance::Light, ..settings };
     TestWindow::with_size(&light, 780.0, 540.0).save_picture("light-welcome-small");
     TestWindow::new(&set_up()).save_picture("dark-dictations-empty");
+}
+
+#[test]
+fn says_where_the_desktop_watches_the_keys() {
+    let mut window = TestWindow::new(&set_up());
+    window.go_to(Pane::Shortcuts);
+    assert!(window.has("Click a key to change it."));
+    let keys = |key: fn(&str) -> DesktopKey| {
+        ShortcutAction::ALL.into_iter().zip(["en", "ta", "meeting"].map(key)).collect::<HashMap<_, _>>()
+    };
+    window.app().options.desktop_keys = keys(|name| DesktopKey::Runs(format!("tom press {name}")));
+    window.harness.run_ok();
+    window.save_picture("dark-shortcuts-commands");
+    assert!(window.has("Add shortcuts for these commands") && window.has("tom press meeting"));
+    window.app().options.desktop_keys = keys(|name| DesktopKey::Watched(format!("Super+{name}")));
+    window.harness.run_ok();
+    window.save_picture("dark-shortcuts-desktop");
+    assert!(window.has("Your desktop watches these keys") && window.has("Super+ta"));
 }
 
 #[test]

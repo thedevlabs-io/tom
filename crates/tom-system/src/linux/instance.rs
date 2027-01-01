@@ -7,6 +7,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use tom_core::Language;
 use tom_core::lone_keys::KeyEvent;
@@ -17,6 +18,9 @@ use super::main_loop;
 use crate::main_loop::SystemEvent;
 
 const OPEN: &str = "open";
+const MEETING: &str = "meeting";
+/// Some desktops run the command again and again while the key is down.
+const LONGEST_REPEAT: Duration = Duration::from_millis(700);
 type OnShortcut = Box<dyn Fn(KeyEvent) + Send>;
 
 static ON_SHORTCUT: Mutex<Option<OnShortcut>> = Mutex::new(None);
@@ -34,7 +38,10 @@ pub fn become_the_only_copy() -> bool {
     drop(fs::create_dir_all(storage::folder()));
     drop(fs::remove_file(socket()));
     if let Ok(listener) = UnixListener::bind(socket()) {
-        thread::spawn(move || listener.incoming().flatten().for_each(|visitor| listen(&visitor)));
+        thread::spawn(move || {
+            let mut last = None;
+            listener.incoming().flatten().for_each(|visitor| listen(&visitor, &mut last));
+        });
     }
     true
 }
@@ -44,16 +51,25 @@ pub fn tell(message: &str) -> bool {
     UnixStream::connect(socket()).and_then(|mut other| writeln!(other, "{message}")).is_ok()
 }
 
-fn listen(visitor: &UnixStream) {
+fn listen(visitor: &UnixStream, last: &mut Option<(KeyEvent, Instant)>) {
     for line in BufReader::new(visitor).lines().map_while(Result::ok) {
         if line == OPEN {
             main_loop::request(SystemEvent::OpenedAgain);
-        } else if let Some(event) = shortcut_event(&line)
-            && let Some(on_shortcut) = &*ON_SHORTCUT.lock().unwrap_or_else(PoisonError::into_inner)
-        {
-            on_shortcut(event);
+        } else if let Some(event) = shortcut_event(&line) {
+            let is_repeated = last.is_some_and(|(other, time)| other == event && time.elapsed() < LONGEST_REPEAT);
+            *last = Some((event, Instant::now()));
+            if let Some(on_shortcut) = &*ON_SHORTCUT.lock().unwrap_or_else(PoisonError::into_inner)
+                && !is_repeated
+            {
+                on_shortcut(event);
+            }
         }
     }
+}
+
+/// The command that a desktop has to run for a shortcut.
+pub fn command(action: ShortcutAction) -> String {
+    format!("tom press {}", action.language().map_or(MEETING, Language::code))
 }
 
 pub fn listen_for_shortcuts(on_shortcut: impl Fn(KeyEvent) + Send + 'static) {
@@ -66,7 +82,7 @@ pub fn shortcut_event(command: &str) -> Option<KeyEvent> {
     let action = match Language::with_code(name) {
         Some(Language::English) => ShortcutAction::DictateEnglish,
         Some(Language::Tanglish) => ShortcutAction::DictateTanglish,
-        None if name == "meeting" => ShortcutAction::RecordMeeting,
+        None if name == MEETING => ShortcutAction::RecordMeeting,
         None => return None,
     };
     match what {
@@ -87,6 +103,10 @@ mod tests {
         assert_eq!(shortcut_event("press meeting"), Some(KeyEvent::Pressed(ShortcutAction::RecordMeeting)));
         for wrong in ["press", "press fr", "hold en", ""] {
             assert_eq!(shortcut_event(wrong), None);
+        }
+        for action in ShortcutAction::ALL {
+            let command = command(action);
+            assert_eq!(command.strip_prefix("tom ").and_then(shortcut_event), Some(KeyEvent::Pressed(action)));
         }
     }
 }

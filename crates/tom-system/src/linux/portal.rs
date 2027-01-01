@@ -1,6 +1,6 @@
 //! What a Wayland desktop does for apps that ask: it watches keys for them, and lets them press some.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -21,8 +21,9 @@ use tom_core::lone_keys::KeyEvent;
 use tom_core::shortcut::ShortcutAction;
 use tom_core::storage;
 
+use super::desktop::APP_ID;
 use super::virtual_keyboard;
-use crate::shortcuts::WantedShortcut;
+use crate::shortcuts::{DesktopKey, WantedShortcut};
 
 type OnEvent = Arc<dyn Fn(KeyEvent) + Send + Sync>;
 
@@ -35,13 +36,20 @@ pub struct PortalShortcuts {
 
 /// The desktop may ask the user, and lets them choose other keys.
 pub fn watch_shortcuts(wanted: &[WantedShortcut], on_event: OnEvent) -> Option<PortalShortcuts> {
-    let shortcuts: Vec<NewShortcut> = wanted
-        .iter()
-        .map(|wanted| NewShortcut::new(id(wanted.action), wanted.action.name()).preferred_trigger(&*trigger(wanted)))
-        .collect();
-    if shortcuts.is_empty() {
+    if wanted.is_empty() {
         return None;
     }
+    let shortcuts: Vec<NewShortcut> = ShortcutAction::ALL
+        .into_iter()
+        .filter_map(|action| {
+            let new = NewShortcut::new(id(action), action.name());
+            match wanted.iter().find(|wanted| wanted.action == action) {
+                Some(wanted) => Some(new.preferred_trigger(&*trigger(wanted))),
+                // Without a key, the desktop still lists it, so that the user can choose one there.
+                None => action.language().is_none().then_some(new),
+            }
+        })
+        .collect();
     let (stop, stopped) = async_channel::bounded(1);
     thread::spawn(move || {
         let until_stopped = async {
@@ -49,12 +57,22 @@ pub fn watch_shortcuts(wanted: &[WantedShortcut], on_event: OnEvent) -> Option<P
             stopped.recv().await.ok();
             Ok(())
         };
-        block_on(future::or(follow(&shortcuts, &on_event), until_stopped))
+        if block_on(future::or(follow(&shortcuts, &on_event), until_stopped)).is_err() {
+            drop(fs::remove_file(names_file()));
+        }
     });
     Some(PortalShortcuts { _stop: stop })
 }
 
+/// A desktop wants to know which app asks, and some refuse without that. Older ones find it out by themselves.
+async fn introduce_tom() {
+    if let Ok(id) = APP_ID.parse() {
+        drop(ashpd::register_host_app(id).await);
+    }
+}
+
 async fn follow(shortcuts: &[NewShortcut], on_event: &OnEvent) -> ashpd::Result<()> {
+    introduce_tom().await;
     let portal = GlobalShortcuts::new().await?;
     let session = portal.create_session(ashpd::desktop::CreateSessionOptions::default()).await?;
     let pressed = portal.receive_activated().await?.map(|event| (event.shortcut_id().to_owned(), true));
@@ -147,10 +165,14 @@ fn remember_names(shortcuts: &[Shortcut]) {
     }
 }
 
-/// How the desktop describes the keys that it has chosen.
-pub fn shortcut_name(action: ShortcutAction) -> Option<String> {
+/// The keys that the desktop watches for Tom, or nothing if it doesn't do that.
+pub fn watched_keys() -> Option<HashMap<ShortcutAction, DesktopKey>> {
     let names: BTreeMap<String, String> = serde_json::from_slice(&fs::read(names_file()).ok()?).ok()?;
-    names.get(id(action)).filter(|name| !name.is_empty()).cloned()
+    let keys = names.into_iter().filter_map(|(id, name)| {
+        let name = if name.is_empty() { "No key yet".to_owned() } else { name };
+        Some((action(&id)?, DesktopKey::Watched(name)))
+    });
+    Some(keys.collect())
 }
 
 // MARK: - Pressing keys
@@ -181,6 +203,7 @@ pub fn ask_to_press_keys() -> Result<(), Failure> {
 }
 
 async fn press_through_portal(keys: &[u16]) -> ashpd::Result<()> {
+    introduce_tom().await;
     let portal = RemoteDesktop::new().await?;
     let session = portal.create_session(ashpd::desktop::CreateSessionOptions::default()).await?;
     let known_permission = fs::read_to_string(permission_file()).ok();

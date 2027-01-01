@@ -69,6 +69,7 @@ pub fn keycap(ui: &mut Ui, name: &str, is_active: bool, sense: Sense) -> Respons
     surface_with_edge(ui, place, surface, edge);
     ui.painter().galley(centered(place, text.size()), text, ink);
     show_focus(ui, &response, place);
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, name));
     response
 }
 

@@ -13,7 +13,7 @@ use crate::components::{
 };
 use crate::dictations::{Dictations, Entry};
 use crate::lazy_list;
-use crate::options::key_name;
+use crate::options::Options;
 use crate::page::Page;
 use crate::shapes;
 use crate::text_edit::TextEdit;
@@ -36,7 +36,7 @@ pub fn show(ui: &mut Ui, app: &mut App) {
     Page::new("dictations").show_with(ui, dictations, header, |ui, dictations| {
         show_problems(ui, dictations);
         if dictations.is_empty() {
-            show_first_steps(ui, &app.options.settings);
+            show_first_steps(ui, &app.options);
         } else {
             action = show_list(ui, dictations);
         }
@@ -88,8 +88,9 @@ fn show_problems(ui: &mut Ui, dictations: &Dictations) {
     }
 }
 
-fn show_first_steps(ui: &mut Ui, settings: &tom_core::settings::Settings) {
-    let press = if settings.holds_to_talk { "Hold" } else { "Press" };
+fn show_first_steps(ui: &mut Ui, options: &Options) {
+    let holds_key = options.settings.holds_to_talk && !options.only_runs_commands();
+    let press = if holds_key { "Hold" } else { "Press" };
     let text = format!(
         "Click into any app where you can type. {press} a key and speak. If the text doesn’t appear by itself, paste it with {}.",
         desktop::PASTE_KEYS
@@ -97,7 +98,7 @@ fn show_first_steps(ui: &mut Ui, settings: &tom_core::settings::Settings) {
     empty_note(ui, shapes::WAVEFORM, "Say something", &text);
     let keys: Vec<(&str, String)> = ShortcutAction::ALL
         .into_iter()
-        .filter_map(|action| Some((action.language()?.name(), key_name(action, settings)?)))
+        .filter_map(|action| Some((action.language()?.name(), options.key_name(action)?)))
         .collect();
     let theme = Theme::of(ui);
     ui.vertical_centered(|ui| {

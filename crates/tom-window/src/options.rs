@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -10,7 +11,7 @@ use tom_system::badge::Badge;
 use tom_system::desktop::{self, SYSTEM_NAME};
 use tom_system::microphone;
 use tom_system::permissions::{Permission, Permissions};
-use tom_system::shortcuts::{is_used_by_system, letter, name_from_desktop};
+use tom_system::shortcuts::{DesktopKey, desktop_keys, is_used_by_system, letter};
 use tom_system::sound::InputDevice;
 
 use crate::updates::{Updater, tell_waiting_app};
@@ -34,6 +35,8 @@ pub struct Options {
     /// The shortcut that the user is picking right now.
     pub picking: Option<ShortcutAction>,
     pub shortcut_problem: Option<(ShortcutAction, String)>,
+    /// The keys that the user can't pick here, on some desktops.
+    pub desktop_keys: HashMap<ShortcutAction, DesktopKey>,
     /// A modifier key that was pressed alone, and may turn out to be the whole shortcut.
     lone_modifier: Option<Key>,
     store: SettingsStore,
@@ -54,6 +57,7 @@ impl Options {
             pending_history: None,
             picking: None,
             shortcut_problem: None,
+            desktop_keys: desktop_keys(),
             lone_modifier: None,
             store,
             history,
@@ -67,6 +71,7 @@ impl Options {
         self.updater.look_up_permissions();
         self.microphones = microphone::input_devices();
         self.opens_at_login = desktop::opens_at_login();
+        self.desktop_keys = desktop_keys();
     }
 
     pub fn change(&mut self, change: impl FnOnce(&mut Settings)) {
@@ -91,6 +96,18 @@ impl Options {
     }
 
     // MARK: - Shortcuts
+
+    /// The key of an action, as the user knows it. Where the desktop can only run commands, it is the command.
+    pub fn key_name(&self, action: ShortcutAction) -> Option<String> {
+        match self.desktop_keys.get(&action) {
+            Some(DesktopKey::Watched(name) | DesktopKey::Runs(name)) => Some(name.clone()),
+            None => self.settings.shortcut(action).as_ref().map(name),
+        }
+    }
+
+    pub fn only_runs_commands(&self) -> bool {
+        self.desktop_keys.values().any(|key| matches!(key, DesktopKey::Runs(_)))
+    }
 
     pub fn uses_default_shortcuts(&self) -> bool {
         ShortcutAction::ALL.iter().all(|&action| self.settings.shortcut(action) == action.default_shortcut())
@@ -213,11 +230,6 @@ impl Options {
     pub fn may_listen(&self) -> bool {
         self.permissions.microphone == Permission::Allowed
     }
-}
-
-/// The key of an action, as the user knows it. Some desktops choose it themselves.
-pub fn key_name(action: ShortcutAction, settings: &Settings) -> Option<String> {
-    name_from_desktop(action).or_else(|| settings.shortcut(action).as_ref().map(name))
 }
 
 /// With the letter that the key types on this keyboard.
