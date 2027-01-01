@@ -5,6 +5,11 @@ All notable changes to Tom are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2027-01-02
+
+Tom now writes down videos and updates itself. Older versions don't know about updates yet, so
+install this one yourself.
+
 ### Added
 
 - **Tom writes down videos and other recordings,** and says when each sentence and each word

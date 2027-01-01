@@ -3686,7 +3686,7 @@ dependencies = [
 
 [[package]]
 name = "tom"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "ptts",
  "serde_json",
@@ -3701,7 +3701,7 @@ dependencies = [
 
 [[package]]
 name = "tom-core"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "flate2",
  "getrandom 0.4.4",
@@ -3715,7 +3715,7 @@ dependencies = [
 
 [[package]]
 name = "tom-engine"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "tom-core",
  "transcribe-cpp",
@@ -3723,7 +3723,7 @@ dependencies = [
 
 [[package]]
 name = "tom-system"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "ashpd",
  "async-channel",
@@ -3760,7 +3760,7 @@ dependencies = [
 
 [[package]]
 name = "tom-window"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
