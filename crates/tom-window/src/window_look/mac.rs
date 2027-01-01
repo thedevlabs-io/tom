@@ -1,12 +1,17 @@
+use std::ptr::NonNull;
+
+use block2::RcBlock;
 use dispatch2::DispatchQueue;
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
-use objc2_app_kit::{NSApplication, NSMenu, NSMenuItem};
+use objc2_app_kit::{NSApplication, NSEvent, NSEventMask, NSEventModifierFlags, NSMenu, NSMenuItem};
 use objc2_foundation::NSString;
 use winit::event_loop::EventLoopBuilder;
 use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS, WindowAttributesExtMacOS};
 use winit::window::WindowAttributes;
+
+const FN_KEY: u16 = 0x3F;
 
 /// The waiting app has no Dock icon. The window has one for as long as it is open.
 pub fn prepare<T>(builder: &mut EventLoopBuilder<T>) {
@@ -16,6 +21,22 @@ pub fn prepare<T>(builder: &mut EventLoopBuilder<T>) {
             NSApplication::sharedApplication(thread).setMainMenu(Some(&menu(thread)));
         }
     });
+}
+
+/// Calls back when the fn key goes down or up in the window, because the toolkit says nothing about it.
+pub fn watch_fn_key(on_change: impl Fn(bool) + 'static) {
+    let handler = RcBlock::new(move |event: NonNull<NSEvent>| {
+        // SAFETY: the event lives until the block returns.
+        let (code, flags) = unsafe { (event.as_ref().keyCode(), event.as_ref().modifierFlags()) };
+        if code == FN_KEY {
+            on_change(flags.contains(NSEventModifierFlags::Function));
+        }
+        event.as_ptr()
+    });
+    // SAFETY: the block returns the event that it got, which is still valid.
+    let monitor = unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::FlagsChanged, &handler) };
+    // It ends with the process.
+    std::mem::forget(monitor);
 }
 
 /// The page goes up to the top of the window, below the three buttons.

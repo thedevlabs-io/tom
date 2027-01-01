@@ -3207,6 +3207,7 @@ dependencies = [
 name = "tom-window"
 version = "0.7.0"
 dependencies = [
+ "block2 0.6.2",
  "dispatch2",
  "egui",
  "egui-winit",

@@ -9,7 +9,7 @@ use tom_core::settings::Appearance;
 use tom_system::desktop;
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
-use winit::event::{ElementState, KeyEvent, WindowEvent};
+use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::PhysicalKey;
 use winit::window::{Theme, Window, WindowAttributes, WindowId};
@@ -29,6 +29,8 @@ enum Event {
     /// Something wants to be drawn, now or then.
     Repaint(Instant),
     Accessibility(accesskit_winit::Event),
+    /// The fn key of a Mac went down or up.
+    FnKey(bool),
 }
 
 impl From<accesskit_winit::Event> for Event {
@@ -50,6 +52,8 @@ pub fn run() -> ! {
         // Without a loop there is nothing left to draw on.
         drop(repaint.send_event(Event::Repaint(Instant::now() + info.delay)));
     });
+    let keys = proxy.clone();
+    window_look::watch_fn_key(move |is_down| drop(keys.send_event(Event::FnKey(is_down))));
     let (app, updater) = App::new(&context, Stores::standard());
     updater.listen_to_waiting_app();
     let mut runner = Runner {
@@ -100,6 +104,11 @@ impl ApplicationHandler<Event> for Runner {
         match event {
             Event::Repaint(time) => self.repaint_at(event_loop, time),
             Event::Accessibility(event) => self.handle_accessibility(event),
+            Event::FnKey(is_down) if self.app.options.picking.is_some() => {
+                self.take_key("Fn", is_down);
+                self.request_redraw();
+            }
+            Event::FnKey(_) => {}
         }
     }
 
@@ -112,7 +121,12 @@ impl ApplicationHandler<Event> for Runner {
                 }
             }
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if self.app.options.picking.is_some() => {
-                self.take_key(event);
+                if let PhysicalKey::Code(code) = event.physical_key
+                    && !event.repeat
+                {
+                    // Both use the names of the web standard.
+                    self.take_key(&format!("{code:?}"), event.state == ElementState::Pressed);
+                }
                 return self.request_redraw();
             }
             WindowEvent::Focused(is_focused) => self.notice_focus(*is_focused),
@@ -217,20 +231,15 @@ impl Runner {
 
     // MARK: - Keys and focus
 
-    fn take_key(&mut self, event: &KeyEvent) {
-        let PhysicalKey::Code(code) = event.physical_key else { return };
-        // Both use the names of the web standard.
-        let Some(key) = Key::with_code(&format!("{code:?}")) else { return };
-        let is_pressed = event.state == ElementState::Pressed;
+    fn take_key(&mut self, code: &str, is_pressed: bool) {
+        let Some(key) = Key::with_code(code) else { return };
         self.modifiers.retain(|other| *other != key);
         let others = self.modifiers.clone();
         if is_pressed && key.is_modifier() {
             self.modifiers.push(key);
         }
-        if !event.repeat {
-            let is_down = |modifier| others.iter().any(|other| other.modifier() == Some(modifier));
-            self.app.options.take_key(key, is_pressed, is_down);
-        }
+        let is_down = |modifier| others.iter().any(|other| other.modifier() == Some(modifier));
+        self.app.options.take_key(key, is_pressed, is_down);
     }
 
     fn notice_focus(&mut self, is_focused: bool) {

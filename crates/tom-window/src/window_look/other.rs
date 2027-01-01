@@ -6,6 +6,9 @@ pub fn prepare<T>(_: &mut EventLoopBuilder<T>) {
     tom_system::keyboard_libraries::load();
 }
 
+/// Elsewhere, the keyboard keeps this key to itself.
+pub fn watch_fn_key(_: impl Fn(bool) + 'static) {}
+
 pub fn with_look(attributes: WindowAttributes) -> WindowAttributes {
     let attributes = attributes.with_window_icon(crate::pictures::window_icon());
     #[cfg(target_os = "linux")]

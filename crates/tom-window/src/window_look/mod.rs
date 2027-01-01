@@ -4,4 +4,4 @@
 #[cfg_attr(not(target_os = "macos"), path = "other.rs")]
 mod system;
 
-pub use system::{prepare, with_look};
+pub use system::{prepare, watch_fn_key, with_look};
