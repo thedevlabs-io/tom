@@ -3,6 +3,7 @@ use egui::{
 };
 use tom_core::correction::Correction;
 use tom_core::meeting::{Meeting, Speaker};
+use tom_core::meeting_store::Progress;
 use tom_core::meeting_text::MeetingParagraph;
 use tom_system::desktop::{self, COMPUTER};
 use tom_system::local_time::{Day, time};
@@ -60,7 +61,7 @@ fn show_all(ui: &mut Ui, app: &mut App) {
                 RowKey { identity, look: identity }
             };
             lazy_list::show(ui, &meetings.all, 8.0, key, |ui, meeting| {
-                if show_meeting_card(ui, meeting, meetings.recording.as_ref() == Some(&meeting.id)) {
+                if show_meeting_card(ui, meeting, meetings.progress(&meeting.id)) {
                     chosen = Some(meeting.clone());
                 }
             });
@@ -119,12 +120,12 @@ fn show_record_card(ui: &mut Ui, meetings: &Meetings, options: &mut Options) {
     });
 }
 
-fn show_meeting_card(ui: &mut Ui, meeting: &Meeting, is_recording: bool) -> bool {
+fn show_meeting_card(ui: &mut Ui, meeting: &Meeting, progress: Option<Progress>) -> bool {
     let theme = Theme::of(ui);
     let response = card(ui, 16, |ui| {
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
-                ui.set_max_width(ui.available_width() - if is_recording { 130.0 } else { 40.0 });
+                ui.set_max_width(ui.available_width() - if progress.is_some() { 130.0 } else { 40.0 });
                 ui.add(Label::new(sans(14.5).medium().job(&meeting.title, theme.text)).truncate());
                 ui.add_space(5.0);
                 ui.horizontal(|ui| {
@@ -138,10 +139,14 @@ fn show_meeting_card(ui: &mut Ui, meeting: &Meeting, is_recording: bool) -> bool
                 ui.spacing_mut().item_spacing.x = 12.0;
                 let (arrow, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
                 pictures::icon(ui, shapes::ARROW_RIGHT, 14.0, arrow.center(), theme.muted);
-                if is_recording {
-                    line(ui, "Recording", sans(12.5).medium(), theme.accent_text);
-                    let (dot, _) = ui.allocate_exact_size(vec2(7.0, 7.0), Sense::hover());
-                    ui.painter().circle_filled(dot.center(), 3.5, theme.accent);
+                match progress {
+                    Some(Progress::Recording) => {
+                        line(ui, "Recording", sans(12.5).medium(), theme.accent_text);
+                        let (dot, _) = ui.allocate_exact_size(vec2(7.0, 7.0), Sense::hover());
+                        ui.painter().circle_filled(dot.center(), 3.5, theme.accent);
+                    }
+                    Some(Progress::Writing) => drop(line(ui, "Still writing", sans(12.5).medium(), theme.muted)),
+                    None => {}
                 }
             });
         });
@@ -170,17 +175,17 @@ enum Action {
 
 fn show_meeting(ui: &mut Ui, app: &mut App) {
     let meetings = &mut app.meetings;
-    let is_recording = meetings.is_open_recording();
-    let Some(id) = meetings.open.as_ref().map(|open| open.meeting.id.to_string()) else { return };
-    let mut page = Page::new(("meeting", id));
-    // It follows the newest words while the meeting goes on.
-    page.follows_end = is_recording;
+    let Some(id) = meetings.open.as_ref().map(|open| open.meeting.id.clone()) else { return };
+    let progress = meetings.progress(&id);
+    let mut page = Page::new(("meeting", id.to_string()));
+    // It follows the newest words while there are any.
+    page.follows_end = progress.is_some();
     let (mut from_header, mut from_text) = (None, None);
     page.show_with(
         ui,
         meetings,
-        |ui, meetings| from_header = show_meeting_header(ui, meetings, is_recording),
-        |ui, meetings| from_text = show_meeting_text(ui, meetings, is_recording),
+        |ui, meetings| from_header = show_meeting_header(ui, meetings, progress),
+        |ui, meetings| from_text = show_meeting_text(ui, meetings, progress),
     );
     if let Some(action) = from_header.or(from_text) {
         perform(ui, app, action);
@@ -195,7 +200,7 @@ fn show_meeting(ui: &mut Ui, app: &mut App) {
     }
 }
 
-fn show_meeting_header(ui: &mut Ui, meetings: &mut Meetings, is_recording: bool) -> Option<Action> {
+fn show_meeting_header(ui: &mut Ui, meetings: &mut Meetings, progress: Option<Progress>) -> Option<Action> {
     let theme = Theme::of(ui);
     let mut action = None;
     let back = ui.add(Label::new(TITLE.job("Meetings", theme.muted)).extend().sense(Sense::click()));
@@ -210,7 +215,7 @@ fn show_meeting_header(ui: &mut Ui, meetings: &mut Meetings, is_recording: bool)
         ui.add_space(-8.0);
         let mut buttons =
             vec![("Save as a file", shapes::DOWNLOAD, Action::SaveAsFile), ("Copy", shapes::COPY, Action::Copy)];
-        if !is_recording {
+        if progress.is_none() {
             buttons.insert(0, ("Delete", shapes::TRASH, Action::AskToDelete));
         }
         for (name, icon, chosen) in buttons {
@@ -218,7 +223,7 @@ fn show_meeting_header(ui: &mut Ui, meetings: &mut Meetings, is_recording: bool)
                 action = Some(chosen);
             }
         }
-        if is_recording {
+        if progress == Some(Progress::Recording) {
             ui.add_space(6.0);
             if filled_button(ui, "Stop").on_hover_text("Stop recording").clicked() {
                 meetings.start_or_stop();
@@ -251,7 +256,7 @@ fn show_title_field(ui: &mut Ui, meetings: &mut Meetings) {
     }
 }
 
-fn show_meeting_text(ui: &mut Ui, meetings: &mut Meetings, is_recording: bool) -> Option<Action> {
+fn show_meeting_text(ui: &mut Ui, meetings: &mut Meetings, progress: Option<Progress>) -> Option<Action> {
     let theme = Theme::of(ui);
     let mut edit = std::mem::take(&mut meetings.edit);
     let mut action = None;
@@ -260,13 +265,16 @@ fn show_meeting_text(ui: &mut Ui, meetings: &mut Meetings, is_recording: bool) -
             ui.spacing_mut().item_spacing.x = 9.0;
             line(ui, &date_and_time(&open.meeting), mono(12.0), theme.muted);
             tag(ui, open.meeting.language.name(), false);
+            if progress == Some(Progress::Writing) {
+                line(ui, "Still writing", sans(12.5).medium(), theme.muted);
+            }
         });
         ui.add_space(24.0);
         if let Some(problem) = &meetings.problem {
             problem_label(ui, problem);
         }
         if open.paragraphs.is_empty() {
-            let text = if is_recording {
+            let text = if progress.is_some() {
                 "The first words appear after about 10 seconds."
             } else {
                 "Nobody spoke in this meeting."

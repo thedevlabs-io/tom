@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use tom_core::helper_event::WindowRequest;
 use tom_core::id::Id;
 use tom_core::meeting::{Meeting, MeetingEdit};
-use tom_core::meeting_store::MeetingStore;
+use tom_core::meeting_store::{MeetingStore, Progress};
 use tom_core::meeting_text::{MeetingParagraph, paragraphs, plain_text};
 use tom_core::vocabulary::VocabularyStore;
 use tom_core::{Failure, Language};
@@ -19,6 +19,8 @@ pub struct Meetings {
     /// Newest first.
     pub all: Vec<Meeting>,
     pub recording: Option<Id>,
+    /// The ones that aren't recorded any more, but that a slow model is still writing.
+    pub writing: Vec<Id>,
     pub open: Option<OpenMeeting>,
     pub problem: Option<String>,
     /// Folders with a meeting that Tom can't open.
@@ -43,6 +45,7 @@ impl Meetings {
         let mut meetings = Self {
             all: Vec::new(),
             recording: None,
+            writing: Vec::new(),
             open: None,
             problem: None,
             unreadable: Vec::new(),
@@ -56,15 +59,26 @@ impl Meetings {
         meetings
     }
 
-    pub fn is_open_recording(&self) -> bool {
-        self.open.as_ref().is_some_and(|open| Some(&open.meeting.id) == self.recording.as_ref())
+    /// What is still happening to a meeting.
+    pub fn progress(&self, id: &Id) -> Option<Progress> {
+        if self.recording.as_ref() == Some(id) {
+            Some(Progress::Recording)
+        } else {
+            self.writing.contains(id).then_some(Progress::Writing)
+        }
     }
 
     pub fn load(&mut self) {
         let result = self.store.all();
         if let Some(found) = self.note(result) {
-            let recording = found.meetings.iter().find(|meeting| self.store.is_recording(&meeting.id));
-            self.recording = recording.map(|meeting| meeting.id.clone());
+            (self.recording, self.writing) = (None, Vec::new());
+            for meeting in &found.meetings {
+                match self.store.progress(&meeting.id) {
+                    Some(Progress::Recording) => self.recording = Some(meeting.id.clone()),
+                    Some(Progress::Writing) => self.writing.push(meeting.id.clone()),
+                    None => {}
+                }
+            }
             (self.all, self.unreadable) = (found.meetings, found.unreadable);
         }
         let is_deleted =

@@ -21,9 +21,10 @@ use crate::dictation;
 use crate::helper_process::HelperProcess;
 use crate::menu::{Menu, MenuAction};
 
-/// The dictation hands over what it has after 25 s, and may then wait up to 10 s until it can paste.
-const LONGEST_WAIT_FOR_TEXT: Duration = Duration::from_secs(40);
-const LONGEST_WAIT_FOR_MEETING: Duration = Duration::from_mins(2);
+/// The dictation hands over what it has when its model says nothing for 60 s, and may then wait up to 10 s until it can paste.
+const LONGEST_SILENCE_OF_DICTATION: Duration = Duration::from_secs(75);
+/// A meeting says after every piece that it is still writing. To replace a model that hangs takes up to eight minutes.
+const LONGEST_SILENCE_OF_MEETING: Duration = Duration::from_mins(10);
 /// Shorter presses of a key are accidents.
 const SHORTEST_HOLD: Duration = Duration::from_millis(300);
 /// Someone who wants to stop may press the key just after Tom stopped by itself. That must not start again.
@@ -54,7 +55,10 @@ struct WaitingApp {
     dictations: Vec<Dictation>,
     /// The number of the one that the user is speaking.
     current: Option<u32>,
-    meeting: Option<(u32, HelperProcess)>,
+    /// Every meeting that isn't written to the end yet. A slow model may still be busy with one when the next begins.
+    meetings: Vec<(u32, HelperProcess)>,
+    /// The number of the one that is being recorded.
+    recorded: Option<u32>,
     window: Option<HelperProcess>,
     last_number: u32,
     last_own_stops: HashMap<ShortcutAction, Instant>,
@@ -82,7 +86,8 @@ pub fn run() -> ! {
         dictation_state: DictationState::None,
         dictations: Vec::new(),
         current: None,
-        meeting: None,
+        meetings: Vec::new(),
+        recorded: None,
         window: None,
         last_number: 0,
         last_own_stops: HashMap::new(),
@@ -267,7 +272,7 @@ impl WaitingApp {
         let number = self.next_number();
         let mailbox = self.mailbox.clone();
         let mut arguments = vec!["--dictate"];
-        arguments.extend(self.meeting.is_some().then_some("--beside-meeting"));
+        arguments.extend(self.recorded.is_some().then_some("--beside-meeting"));
         arguments.push(language.code());
         match HelperProcess::start(&arguments, move |line| mailbox.send(Event::Dictation(number, line))) {
             Ok(process) => {
@@ -281,7 +286,7 @@ impl WaitingApp {
 
     fn finish_dictation(&mut self) {
         if let Some(current) = self.current_dictation() {
-            current.process.finish(LONGEST_WAIT_FOR_TEXT);
+            current.process.finish(LONGEST_SILENCE_OF_DICTATION);
         }
         self.set_dictation_over(DictationState::Writing);
     }
@@ -326,13 +331,20 @@ impl WaitingApp {
             }
             return;
         }
+        let is_writing = event == HelperEvent::Writing;
         // Any other event means this dictation is over, even if its key is still held.
         if let Some(current) = self.current_dictation().filter(|_| is_current) {
             let (action, is_own_stop) = (current.action, current.start.elapsed() >= dictation::LONGEST);
+            if is_writing {
+                current.process.finish(LONGEST_SILENCE_OF_DICTATION);
+            }
             if is_own_stop {
                 self.last_own_stops.insert(action, Instant::now());
             }
-            self.set_dictation_over(DictationState::None);
+            self.set_dictation_over(if is_writing { DictationState::Writing } else { DictationState::None });
+        }
+        if is_writing {
+            return;
         }
         if self.current.is_none() {
             self.dictation_state = DictationState::None;
@@ -357,9 +369,15 @@ impl WaitingApp {
 
     // MARK: - Meetings
 
+    fn recorded_meeting(&mut self) -> Option<&mut HelperProcess> {
+        let recorded = self.recorded?;
+        self.meetings.iter_mut().find(|(number, _)| *number == recorded).map(|(_, meeting)| meeting)
+    }
+
     fn start_or_stop_meeting(&mut self) {
-        if let Some((_, meeting)) = &mut self.meeting {
-            return meeting.finish(LONGEST_WAIT_FOR_MEETING);
+        if let Some(meeting) = self.recorded_meeting() {
+            meeting.finish(LONGEST_SILENCE_OF_MEETING);
+            return;
         }
         self.settings = Settings::load();
         let language = self.settings.meeting_language;
@@ -373,7 +391,8 @@ impl WaitingApp {
         });
         match process {
             Ok(process) => {
-                self.meeting = Some((number, process));
+                self.meetings.push((number, process));
+                self.recorded = Some(number);
                 self.forget_notice();
             }
             Err(error) => self.notify(&format!("Tom couldn’t record the meeting: {error}")),
@@ -381,30 +400,30 @@ impl WaitingApp {
     }
 
     fn hear_from_meeting(&mut self, number: u32, line: Option<String>) {
-        let is_current = self.meeting.as_ref().is_some_and(|(current, _)| *current == number);
+        let is_known = self.meetings.iter().any(|(known, _)| *known == number);
         match line {
             Some(line) => {
                 if let Some(event) = HelperEvent::from_line(&line) {
-                    self.handle_meeting(event);
+                    self.handle_meeting(number, event);
                 }
             }
-            None if is_current => self.handle_meeting(unexpected_end()),
+            None if is_known => self.handle_meeting(number, unexpected_end()),
             None => {}
         }
-        // A meeting counts as being recorded until its process has gone.
+        // A meeting counts as being written until its process has gone.
         self.tell_window(&WindowUpdate::MeetingsChanged);
     }
 
-    fn handle_meeting(&mut self, event: HelperEvent) {
-        if event == HelperEvent::Listening {
-            self.menu.is_recording = true;
+    fn handle_meeting(&mut self, number: u32, event: HelperEvent) {
+        let is_writing = event == HelperEvent::Writing;
+        if self.recorded == Some(number) && (is_writing || event.is_final()) {
+            self.set_recording_over(is_writing);
         }
         if event.is_final() {
-            self.meeting = None;
-            self.menu.is_recording = false;
-            self.menu.are_others_not_heard = false;
+            self.meetings.retain(|(other, _)| *other != number);
         }
         match event {
+            HelperEvent::Listening => self.menu.is_recording = true,
             HelperEvent::OthersNotHeard => {
                 self.menu.are_others_not_heard = true;
                 self.notify(
@@ -414,10 +433,10 @@ impl WaitingApp {
             HelperEvent::Warning(message) => self.notify(&message),
             HelperEvent::MeetingSaved => self.tell_window(&WindowUpdate::Notice("The meeting is saved.".into())),
             HelperEvent::CallEnded => {
-                self.notify_own_stop("The call ended, so Tom stopped recording and saved the meeting.");
+                self.notify("The call ended, so Tom stopped recording and saved the meeting.");
             }
             HelperEvent::MeetingWentQuiet => {
-                self.notify_own_stop("Nobody spoke for 10 minutes, so Tom stopped recording and saved the meeting.");
+                self.notify("Nobody spoke for 10 minutes, so Tom stopped recording and saved the meeting.");
             }
             HelperEvent::NothingHeard => self.notify("Tom heard no words in the meeting, so it saved nothing."),
             event => self.handle_problem(event),
@@ -425,9 +444,15 @@ impl WaitingApp {
         self.show_status();
     }
 
-    fn notify_own_stop(&mut self, text: &str) {
-        self.last_own_stops.insert(ShortcutAction::RecordMeeting, Instant::now());
-        self.notify(text);
+    fn set_recording_over(&mut self, is_writing: bool) {
+        let Some(meeting) = self.recorded_meeting() else { return };
+        let is_own_stop = is_writing && meeting.finish(LONGEST_SILENCE_OF_MEETING);
+        if is_own_stop {
+            self.last_own_stops.insert(ShortcutAction::RecordMeeting, Instant::now());
+        }
+        self.recorded = None;
+        self.menu.is_recording = false;
+        self.menu.are_others_not_heard = false;
     }
 
     // MARK: - Window
@@ -450,8 +475,8 @@ impl WaitingApp {
             return self.register_shortcuts();
         };
         match WindowRequest::from_line(&line) {
-            Some(WindowRequest::StartMeeting) if self.meeting.is_none() => self.start_or_stop_meeting(),
-            Some(WindowRequest::StopMeeting) if self.meeting.is_some() => self.start_or_stop_meeting(),
+            Some(WindowRequest::StartMeeting) if self.recorded.is_none() => self.start_or_stop_meeting(),
+            Some(WindowRequest::StopMeeting) if self.recorded.is_some() => self.start_or_stop_meeting(),
             Some(WindowRequest::UseNewShortcuts) => self.register_shortcuts(),
             Some(WindowRequest::PauseShortcuts) => {
                 if self.current.is_some() {
@@ -468,7 +493,7 @@ impl WaitingApp {
     fn use_new_look(&mut self) {
         self.settings = Settings::load();
         self.show_status();
-        if let Some((_, meeting)) = &mut self.meeting {
+        if let Some(meeting) = self.recorded_meeting() {
             meeting.send(&HelperRequest::LookChanged.line());
         }
     }

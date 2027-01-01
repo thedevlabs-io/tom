@@ -4,6 +4,9 @@
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HelperEvent {
     Listening,
+    /// The recording has ended, but not all of it is written yet. Comes again and again while the model works, so that a slow
+    /// one isn't taken for one that hangs.
+    Writing,
     AskingForMicrophone,
     /// The user has just allowed it, but the key that started the dictation was let go long ago.
     MicrophoneAllowed,
@@ -89,6 +92,7 @@ macro_rules! messages {
 
 messages!(HelperEvent {
     Listening = "listening",
+    Writing = "writing",
     AskingForMicrophone = "asking for microphone",
     MicrophoneAllowed = "microphone allowed",
     MicrophoneOff = "microphone off",
@@ -133,6 +137,7 @@ impl HelperEvent {
         !matches!(
             self,
             Self::Listening
+                | Self::Writing
                 | Self::AskingForMicrophone
                 | Self::MeetingChanged
                 | Self::OthersNotHeard
@@ -150,6 +155,7 @@ mod tests {
         let text = || "No microphone is connected. ".to_owned();
         for event in [
             HelperEvent::Listening,
+            HelperEvent::Writing,
             HelperEvent::AskingForMicrophone,
             HelperEvent::MicrophoneAllowed,
             HelperEvent::MicrophoneOff,

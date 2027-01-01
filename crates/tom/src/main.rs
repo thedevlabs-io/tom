@@ -12,6 +12,7 @@ mod recogniser;
 mod tiny_asr;
 mod transcriber;
 mod waiting_app;
+mod waiting_sound;
 
 use std::path::Path;
 use std::process::ExitCode;

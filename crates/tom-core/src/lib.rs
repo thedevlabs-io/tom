@@ -3,6 +3,7 @@
 pub mod accent_color;
 pub mod badge_position;
 pub mod call_watcher;
+pub mod clock;
 pub mod correction;
 pub mod dictation_history;
 pub mod dictionary;

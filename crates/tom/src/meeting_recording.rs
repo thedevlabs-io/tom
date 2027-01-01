@@ -1,14 +1,17 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use tom_core::call_watcher::CallWatcher;
+use tom_core::clock::ContinuousInstant;
 use tom_core::helper_event::{HelperEvent, HelperRequest};
 use tom_core::meeting::{Meeting, MeetingLine, Speaker};
-use tom_core::meeting_store::{MeetingStore, RecordingMark};
+use tom_core::meeting_store::{MeetingStore, ProgressMark};
 use tom_core::meeting_track::MeetingTrack;
 use tom_core::moment::Moment;
-use tom_core::piece_cutter::seconds;
+use tom_core::piece_cutter::{SAMPLE_RATE, seconds};
 use tom_core::settings::Settings;
 use tom_core::vocabulary::VocabularyStore;
 use tom_core::{Failure, Language};
@@ -21,16 +24,21 @@ use tom_system::{call_activity, desktop};
 
 use crate::helper;
 use crate::recogniser::{Recogniser, surviving};
+use crate::waiting_sound::WaitingSound;
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(5);
 const LONGEST_WAIT_FOR_OTHERS: Duration = Duration::from_secs(20);
 const LONGEST_SILENCE: Duration = Duration::from_mins(10);
+/// With so much sound from both sides waiting for it, a model won't catch up any more, and the user should know.
+const MOST_WAITING_SAMPLES: usize = 2 * 60 * SAMPLE_RATE;
 
 enum Event {
     You(SoundEvent),
     /// From the recording of the others with this number. An older one has nothing to say any more.
     Others(u32, SoundEvent),
     Check,
+    /// The model has done a piece of its work.
+    PieceHeard,
     LinesSaved,
     LookChanged,
     Stop,
@@ -44,9 +52,9 @@ enum Event {
 struct MeetingRecording {
     settings: Settings,
     mailbox: Mailbox<Event>,
-    start: Instant,
-    recognition: Sender<Work>,
-    badge: Badge,
+    start: ContinuousInstant,
+    notes: NotesQueue,
+    badge: Option<Badge>,
     call_watcher: CallWatcher,
     microphone: Option<Microphone>,
     has_heard_microphone: bool,
@@ -55,8 +63,10 @@ struct MeetingRecording {
     system_sound_number: u32,
     /// Stays false while the system doesn't allow Tom to hear other apps: it then delivers silence.
     has_heard_others: bool,
+    has_warned_about_others: bool,
     others_playing_for: Duration,
-    last_words: Instant,
+    last_words: ContinuousInstant,
+    mark: ProgressMark,
     is_finishing: bool,
 }
 
@@ -88,24 +98,20 @@ pub fn run(language: Language) -> ! {
 impl MeetingRecording {
     fn begin(language: Language, mailbox: &Mailbox<Event>) -> Result<Self, Failure> {
         let settings = Settings::load();
-        let start = Instant::now();
+        let start = ContinuousInstant::now();
         let title = call_activity::call_app_name().map_or_else(|| "Meeting".to_owned(), |app| format!("{app} call"));
         let microphone = start_microphone(&settings, mailbox)?;
         let store = MeetingStore::standard();
         let meeting = Meeting::new(title, Moment::now(), language);
         store.save(&meeting)?;
         let mark = store.mark_as_recording(&meeting.id)?;
-
-        let (recognition, work) = mpsc::channel();
-        let notes = Notes { meeting, store, mailbox: mailbox.clone(), has_lines: false, _mark: mark };
-        thread::spawn(move || notes.take(&work));
         let stop = mailbox.clone();
         let mut recording = Self {
-            badge: Badge::for_meeting(&settings, move || stop.send(Event::Stop)),
+            badge: Some(Badge::for_meeting(&settings, move || stop.send(Event::Stop))),
             settings,
             mailbox: mailbox.clone(),
             start,
-            recognition,
+            notes: Notes::start(meeting, store, mailbox.clone()),
             call_watcher: CallWatcher::default(),
             microphone: Some(microphone),
             has_heard_microphone: false,
@@ -113,8 +119,10 @@ impl MeetingRecording {
             system_sound: None,
             system_sound_number: 0,
             has_heard_others: false,
+            has_warned_about_others: false,
             others_playing_for: Duration::ZERO,
             last_words: start,
+            mark,
             is_finishing: false,
         };
         recording.record_system_sound();
@@ -132,19 +140,24 @@ impl MeetingRecording {
         match event {
             Event::You(SoundEvent::Sound(sound)) => {
                 self.has_heard_microphone = true;
-                self.add(sound, Speaker::You);
+                self.add(&sound, Speaker::You);
             }
             Event::You(SoundEvent::Interrupted | SoundEvent::Failed(_)) => self.microphone = None,
             Event::Others(number, event) if number == self.system_sound_number => self.handle_others(event),
             Event::Check if !self.is_finishing => self.check(),
-            Event::LinesSaved => self.last_words = Instant::now(),
+            // A slow model may take long, and the next meeting has a badge of its own.
+            Event::Check => self.badge = None,
+            Event::PieceHeard if self.is_finishing => helper::report(&HelperEvent::Writing),
+            Event::LinesSaved => self.last_words = ContinuousInstant::now(),
             Event::LookChanged => {
                 self.settings = Settings::load();
-                self.badge.use_settings(&self.settings);
+                if let Some(badge) = &self.badge {
+                    badge.use_settings(&self.settings);
+                }
             }
             Event::Stop => self.finish(HelperEvent::MeetingSaved),
-            Event::Recorded(end) => drop(self.recognition.send(Work::Finish(end))),
-            Event::Others(..) | Event::Check | Event::MicrophoneAnswer(_) | Event::Ignored => {}
+            Event::Recorded(end) => self.notes.send(Work::Finish(end)),
+            Event::Others(..) | Event::PieceHeard | Event::MicrophoneAnswer(_) | Event::Ignored => {}
         }
     }
 
@@ -152,17 +165,30 @@ impl MeetingRecording {
         match event {
             SoundEvent::Sound(sound) => {
                 self.has_heard_others |= sound.iter().any(|&sample| sample != 0.0);
-                self.add(sound, Speaker::Others);
+                if std::mem::replace(&mut self.has_warned_about_others, false) {
+                    helper::report(&HelperEvent::Warning("Tom hears the others again.".to_owned()));
+                }
+                self.add(&sound, Speaker::Others);
             }
             SoundEvent::Interrupted => self.record_system_sound(),
-            SoundEvent::Failed(reason) => helper::report(&HelperEvent::Warning(reason)),
+            SoundEvent::Failed(reason) => {
+                eprintln!("Tom can’t hear the others: {reason}");
+                self.system_sound = None;
+                if !std::mem::replace(&mut self.has_warned_about_others, true) {
+                    let warning = "Tom can’t hear the others right now. It keeps trying.";
+                    helper::report(&HelperEvent::Warning(warning.to_owned()));
+                }
+            }
         }
     }
 
-    fn add(&self, sound: Vec<f32>, speaker: Speaker) {
-        self.badge.hear(&sound);
+    fn add(&self, sound: &[f32], speaker: Speaker) {
+        if let Some(badge) = &self.badge {
+            badge.hear(sound);
+        }
         let time = self.start.elapsed().as_secs_f64() - seconds(sound.len());
-        drop(self.recognition.send(Work::Hear(speaker, sound, time)));
+        self.notes.waiting_samples.fetch_add(sound.len(), Ordering::Relaxed);
+        self.notes.send(Work::Hear(speaker, WaitingSound::new(sound), time));
     }
 
     fn finish(&mut self, end: HelperEvent) {
@@ -171,7 +197,11 @@ impl MeetingRecording {
         }
         self.microphone = None;
         self.system_sound = None;
-        self.badge.show_writing();
+        drop(self.mark.change_to_writing());
+        helper::report(&HelperEvent::Writing);
+        if let Some(badge) = &self.badge {
+            badge.show_writing();
+        }
         // Sound that arrived just before the stop is still queued ahead of this.
         self.mailbox.send(Event::Recorded(end));
     }
@@ -187,7 +217,12 @@ impl MeetingRecording {
             return self.finish(HelperEvent::MeetingWentQuiet);
         }
         self.check_microphone();
-        if !self.has_heard_others && activities.iter().any(|activity| activity.plays_sound) {
+        if self.system_sound.is_none() {
+            self.record_system_sound();
+        }
+        // Only macOS can keep the sound of other apps from Tom.
+        let may_be_kept_out = cfg!(target_os = "macos") && !self.has_heard_others;
+        if may_be_kept_out && activities.iter().any(|activity| activity.plays_sound) {
             self.wait_for_others();
         }
     }
@@ -247,8 +282,21 @@ fn start_microphone(settings: &Settings, mailbox: &Mailbox<Event>) -> Result<Mic
 
 enum Work {
     /// Sound that began so many seconds after the meeting.
-    Hear(Speaker, Vec<f32>, f64),
+    Hear(Speaker, WaitingSound, f64),
     Finish(HelperEvent),
+}
+
+/// What the thread that writes the notes still has to do.
+struct NotesQueue {
+    work: Sender<Work>,
+    waiting_samples: Arc<AtomicUsize>,
+}
+
+impl NotesQueue {
+    fn send(&self, work: Work) {
+        // After a failure, the process is about to end.
+        drop(self.work.send(work));
+    }
 }
 
 /// Writes down what both sides say, on a thread of its own.
@@ -256,11 +304,21 @@ struct Notes {
     meeting: Meeting,
     store: MeetingStore,
     mailbox: Mailbox<Event>,
+    waiting_samples: Arc<AtomicUsize>,
     has_lines: bool,
-    _mark: RecordingMark,
+    has_fallen_behind: bool,
 }
 
 impl Notes {
+    fn start(meeting: Meeting, store: MeetingStore, mailbox: Mailbox<Event>) -> NotesQueue {
+        let (sender, work) = mpsc::channel();
+        let waiting_samples = Arc::new(AtomicUsize::new(0));
+        let queue = NotesQueue { work: sender, waiting_samples: Arc::clone(&waiting_samples) };
+        let notes = Self { meeting, store, mailbox, waiting_samples, has_lines: false, has_fallen_behind: false };
+        thread::spawn(move || notes.take(&work));
+        queue
+    }
+
     fn take(mut self, work: &Receiver<Work>) {
         // Lines that were already saved stay, whatever goes wrong.
         if let Err(failure) = surviving(|| self.write(work)) {
@@ -277,12 +335,24 @@ impl Notes {
         let model = Settings::load().usable_model(language).ok_or_else(missing)?;
         let vocabulary = VocabularyStore::standard().load().unwrap_or_default();
         let mut recogniser = Recogniser::new(model, &vocabulary)?;
-        let mut hear = |sound: &[f32]| recogniser.words(sound);
+        let mailbox = self.mailbox.clone();
+        let mut hear = |sound: &[f32]| {
+            let words = recogniser.words(sound);
+            mailbox.send(Event::PieceHeard);
+            words
+        };
         let [mut you, mut others] = Speaker::ALL.map(MeetingTrack::new);
         for work in work {
             match work {
-                Work::Hear(Speaker::You, sound, time) => self.save(&you.add(&sound, time, &mut hear)?)?,
-                Work::Hear(Speaker::Others, sound, time) => self.save(&others.add(&sound, time, &mut hear)?)?,
+                Work::Hear(speaker, sound, time) => {
+                    let sound = sound.samples();
+                    let waiting = self.waiting_samples.fetch_sub(sound.len(), Ordering::Relaxed);
+                    if waiting > MOST_WAITING_SAMPLES {
+                        self.warn_about_slow_model();
+                    }
+                    let track = if speaker == Speaker::You { &mut you } else { &mut others };
+                    self.save(&track.add(&sound, time, &mut hear)?)?;
+                }
                 Work::Finish(end) => {
                     for track in [&mut you, &mut others] {
                         self.save(&track.finish(&mut hear)?)?;
@@ -296,6 +366,13 @@ impl Notes {
             }
         }
         Ok(())
+    }
+
+    fn warn_about_slow_model(&mut self) {
+        if !std::mem::replace(&mut self.has_fallen_behind, true) {
+            let warning = "This model can’t keep up on your computer. Tom writes the rest after the meeting. A smaller model is faster.";
+            helper::report(&HelperEvent::Warning(warning.to_owned()));
+        }
     }
 
     fn save(&mut self, lines: &[MeetingLine]) -> Result<(), Failure> {

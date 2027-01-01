@@ -20,7 +20,7 @@ pub fn run(file: &Path, language: Language, model: Option<&'static SpeechModel>)
     for part in sound.chunks(SAMPLES_AT_ONCE) {
         transcriber.add(part.to_vec());
     }
-    let (text, failure) = transcriber.finish(Duration::MAX);
+    let (text, failure) = transcriber.finish(Duration::MAX, || {});
     println!("{text}");
     failure.map_or(Ok(()), Err)
 }

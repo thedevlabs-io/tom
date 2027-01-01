@@ -18,9 +18,9 @@ use crate::{helper, paster};
 /// People let go of the shortcut while their last word is still sounding.
 const EXTRA_RECORDING: Duration = Duration::from_millis(150);
 const LONGEST_WAIT_FOR_SOUND: Duration = Duration::from_secs(3);
-/// Enough for a slow computer that uses a bigger model for the first time. The waiting app ends this process a little
-/// later.
-const LONGEST_WAIT_FOR_TEXT: Duration = Duration::from_secs(25);
+/// A slow computer may need 20 s for one piece of sound, and twice as long while a meeting is written at the same time. The
+/// waiting app ends this process a little later.
+const LONGEST_SILENCE_OF_MODEL: Duration = Duration::from_secs(60);
 /// The microphone must not stay on if the system never reports that the shortcut was let go.
 pub const LONGEST: Duration = Duration::from_mins(5);
 
@@ -134,6 +134,7 @@ impl Dictation {
         self.notice = notice.map(|notice| HelperEvent::Problem(notice.to_owned()));
         self.target = clipboard::target();
         self.microphone = None;
+        helper::report(&HelperEvent::Writing);
         if let Some(badge) = &self.badge {
             badge.show_writing();
         }
@@ -146,7 +147,8 @@ impl Dictation {
         let (language, target, notice) = (self.language, self.target, self.notice.take());
         let (length, may_paste) = (self.settings.history_length, self.settings.pastes);
         thread::spawn(move || {
-            let (text, failure) = transcriber.finish(LONGEST_WAIT_FOR_TEXT);
+            let (text, failure) =
+                transcriber.finish(LONGEST_SILENCE_OF_MODEL, || helper::report(&HelperEvent::Writing));
             let notice = failure.map(|failure| HelperEvent::Problem(failure.0)).or(notice);
             if text.is_empty() {
                 helper::end(&notice.unwrap_or(HelperEvent::NothingHeard));

@@ -368,6 +368,25 @@ fn opens_renames_and_leaves_a_meeting() {
 }
 
 #[test]
+fn says_what_is_still_happening_to_a_meeting() {
+    let folder = TemporaryFolder::new();
+    let (first, second) = (add_meeting(folder.path(), "First", 0.0, 4), add_meeting(folder.path(), "Second", 0.0, 2));
+    let store = stores(folder.path()).meetings;
+    let _recording = store.mark_as_recording(&second.id).unwrap();
+    let mut writing = store.mark_as_recording(&first.id).unwrap();
+    writing.change_to_writing().unwrap();
+    let mut window = TestWindow::open(folder, &set_up(), 960.0, 660.0);
+    window.click("Meetings");
+    assert!(window.has("Stop Recording") && window.has("Recording") && window.has("Still writing"));
+    window.save_picture("dark-meetings-at-work");
+    window.click("First");
+    assert!(window.has("Still writing") && !window.has("Stop") && !window.has("Delete"));
+    window.click("All meetings");
+    window.click("Second");
+    assert!(window.has("Stop") && !window.has("Delete"));
+}
+
+#[test]
 fn draws_only_what_can_be_seen_of_a_long_meeting() {
     let folder = TemporaryFolder::new();
     let meeting = add_meeting(folder.path(), "Long", 0.0, 1200);

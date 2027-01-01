@@ -1,6 +1,6 @@
 use std::fs::{self, File};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::failure::Failure;
 use crate::id::Id;
@@ -10,7 +10,6 @@ use crate::storage;
 const DETAILS: &str = "meeting.json";
 const LINES: &str = "lines.jsonl";
 const EDITS: &str = "edits.json";
-const RECORDING: &str = "recording";
 
 /// The meetings Tom keeps. Each has a folder with its details and its lines.
 #[derive(Clone)]
@@ -26,9 +25,19 @@ pub struct FoundMeetings {
     pub unreadable: Vec<PathBuf>,
 }
 
-/// A meeting counts as being recorded for as long as this is kept.
-pub struct RecordingMark {
-    _lock: File,
+/// What is still happening to a meeting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Progress {
+    Recording,
+    /// The recording has ended, but not all of it is written yet.
+    Writing,
+}
+
+/// Tells other processes what is happening to a meeting, for as long as this is kept. A crash takes it away too.
+pub struct ProgressMark {
+    folder: PathBuf,
+    /// Closing the file gives it up.
+    lock: File,
 }
 
 impl MeetingStore {
@@ -62,8 +71,8 @@ impl MeetingStore {
 
     /// Adds the meeting, or saves its new title.
     pub fn save(&self, meeting: &Meeting) -> Result<(), Failure> {
-        storage::create_folder(&self.folder_of(&meeting.id))?;
-        storage::write(&self.folder_of(&meeting.id).join(DETAILS), &serde_json::to_vec(meeting)?)
+        let folder = self.folder_of(&meeting.id);
+        storage::locked(&folder, || storage::write(&folder.join(DETAILS), &serde_json::to_vec(meeting)?))
     }
 
     pub fn delete(&self, id: &Id) -> Result<(), Failure> {
@@ -100,25 +109,51 @@ impl MeetingStore {
 
     /// Keeps the edit beside the lines, which the recording may still be adding to.
     pub fn add_edit(&self, edit: MeetingEdit, id: &Id) -> Result<(), Failure> {
-        let mut edits = self.edits(id)?;
-        edits.retain(|other| !edit.covers(other.speaker, other.start));
-        edits.push(edit);
-        storage::write(&self.folder_of(id).join(EDITS), &serde_json::to_vec(&edits)?)
+        let folder = self.folder_of(id);
+        storage::locked(&folder, || {
+            let mut edits = self.edits(id)?;
+            edits.retain(|other| !edit.covers(other.speaker, other.start));
+            edits.push(edit);
+            storage::write(&folder.join(EDITS), &serde_json::to_vec(&edits)?)
+        })
     }
 
-    pub fn mark_as_recording(&self, id: &Id) -> Result<RecordingMark, Failure> {
-        let lock = storage::open_lock(&self.folder_of(id).join(RECORDING))?;
-        lock.lock()?;
-        Ok(RecordingMark { _lock: lock })
+    pub fn mark_as_recording(&self, id: &Id) -> Result<ProgressMark, Failure> {
+        let folder = self.folder_of(id);
+        Ok(ProgressMark { lock: Progress::Recording.lock(&folder)?, folder })
     }
 
-    pub fn is_recording(&self, id: &Id) -> bool {
-        let mark = self.folder_of(id).join(RECORDING);
-        mark.exists() && storage::open_lock(&mark).is_ok_and(|lock| lock.try_lock().is_err())
+    pub fn progress(&self, id: &Id) -> Option<Progress> {
+        [Progress::Recording, Progress::Writing].into_iter().find(|progress| {
+            let mark = self.folder_of(id).join(progress.file());
+            mark.exists() && storage::open_lock(&mark).is_ok_and(|lock| lock.try_lock().is_err())
+        })
     }
 
     fn folder_of(&self, id: &Id) -> PathBuf {
         self.folder.join(id.to_string())
+    }
+}
+
+impl Progress {
+    fn file(self) -> &'static str {
+        match self {
+            Self::Recording => "recording",
+            Self::Writing => "writing",
+        }
+    }
+
+    fn lock(self, folder: &Path) -> Result<File, Failure> {
+        let lock = storage::open_lock(&folder.join(self.file()))?;
+        lock.lock()?;
+        Ok(lock)
+    }
+}
+
+impl ProgressMark {
+    pub fn change_to_writing(&mut self) -> Result<(), Failure> {
+        self.lock = Progress::Writing.lock(&self.folder)?;
+        Ok(())
     }
 }
 
@@ -191,15 +226,17 @@ mod tests {
     }
 
     #[test]
-    fn knows_which_meeting_is_being_recorded() {
+    fn knows_what_is_happening_to_a_meeting() {
         let folder = TemporaryFolder::new();
         let store = MeetingStore::new(&*folder);
         let (now, earlier) = (meeting("Now"), meeting("Earlier"));
         store.save(&now).unwrap();
         store.save(&earlier).unwrap();
-        let mark = store.mark_as_recording(&now.id).unwrap();
-        assert!(store.is_recording(&now.id) && !store.is_recording(&earlier.id));
+        let mut mark = store.mark_as_recording(&now.id).unwrap();
+        assert_eq!((store.progress(&now.id), store.progress(&earlier.id)), (Some(Progress::Recording), None));
+        mark.change_to_writing().unwrap();
+        assert_eq!(store.progress(&now.id), Some(Progress::Writing));
         drop(mark);
-        assert!(!store.is_recording(&now.id));
+        assert_eq!(store.progress(&now.id), None);
     }
 }
