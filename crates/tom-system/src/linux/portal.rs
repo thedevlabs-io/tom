@@ -8,8 +8,10 @@ use std::thread;
 use std::time::Duration;
 
 use ashpd::desktop::PersistMode;
-use ashpd::desktop::global_shortcuts::{GlobalShortcuts, NewShortcut, Shortcut};
-use ashpd::desktop::remote_desktop::{DeviceType, KeyState, RemoteDesktop, SelectDevicesOptions};
+use ashpd::desktop::global_shortcuts::{BindShortcutsOptions, GlobalShortcuts, NewShortcut, Shortcut};
+use ashpd::desktop::remote_desktop::{
+    DeviceType, KeyState, NotifyKeyboardKeycodeOptions, RemoteDesktop, SelectDevicesOptions, StartOptions,
+};
 use async_channel::Sender;
 use futures_lite::future::{self, block_on};
 use futures_lite::{StreamExt, stream};
@@ -57,7 +59,7 @@ async fn follow(shortcuts: &[NewShortcut], on_event: &OnEvent) -> ashpd::Result<
     let session = portal.create_session(ashpd::desktop::CreateSessionOptions::default()).await?;
     let pressed = portal.receive_activated().await?.map(|event| (event.shortcut_id().to_owned(), true));
     let released = portal.receive_deactivated().await?.map(|event| (event.shortcut_id().to_owned(), false));
-    let bound = portal.bind_shortcuts(&session, shortcuts, None, Default::default()).await?.response()?;
+    let bound = portal.bind_shortcuts(&session, shortcuts, None, BindShortcutsOptions::default()).await?.response()?;
     remember_names(bound.shortcuts());
     let mut events = stream::or(Box::pin(pressed), Box::pin(released));
     while let Some((id, is_pressed)) = events.next().await {
@@ -187,17 +189,18 @@ async fn press_through_portal(keys: &[u16]) -> ashpd::Result<()> {
         .set_persist_mode(PersistMode::ExplicitlyRevoked)
         .set_restore_token(known_permission.as_deref());
     portal.select_devices(&session, options).await?.response()?;
-    let allowed = portal.start(&session, None, Default::default()).await?.response()?;
+    let allowed = portal.start(&session, None, StartOptions::default()).await?.response()?;
     // Every permission is good for one time, and comes with the next one.
     match allowed.restore_token() {
         Some(token) => drop(fs::write(permission_file(), token)),
         None => drop(fs::remove_file(permission_file())),
     }
+    let no_options = NotifyKeyboardKeycodeOptions::default;
     for &key in keys {
-        portal.notify_keyboard_keycode(&session, key.into(), KeyState::Pressed, Default::default()).await?;
+        portal.notify_keyboard_keycode(&session, key.into(), KeyState::Pressed, no_options()).await?;
     }
     for &key in keys.iter().rev() {
-        portal.notify_keyboard_keycode(&session, key.into(), KeyState::Released, Default::default()).await?;
+        portal.notify_keyboard_keycode(&session, key.into(), KeyState::Released, no_options()).await?;
     }
     Ok(())
 }

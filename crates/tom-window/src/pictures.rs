@@ -56,7 +56,7 @@ fn draw_logo(logo: &Logo, pixels: u32, accent: AccentColor) -> Option<Pixmap> {
 #[cfg(not(target_os = "macos"))]
 pub fn window_icon() -> Option<winit::window::Icon> {
     let picture = draw_logo(&crate::shapes::LOGO, WINDOW_ICON, AccentColor::Orange)?;
-    let colors = picture.pixels().iter().map(|pixel| pixel.demultiply());
+    let colors = picture.pixels().iter().map(tiny_skia::PremultipliedColorU8::demultiply);
     let pixels = colors.flat_map(|color| [color.red(), color.green(), color.blue(), color.alpha()]).collect();
     winit::window::Icon::from_rgba(pixels, WINDOW_ICON, WINDOW_ICON).ok()
 }

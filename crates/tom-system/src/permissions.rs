@@ -17,7 +17,7 @@ pub struct Permissions {
 const FIRST_CODE: i32 = 10;
 
 impl Permissions {
-    /// What this process was told. It may be out of date.
+    /// What this process was told. On a Mac it may be out of date.
     pub fn known() -> Self {
         Self { microphone: microphone::permission(), can_paste: clipboard::may_paste() }
     }

@@ -127,6 +127,7 @@ impl Drop for Recording {
     }
 }
 
+#[expect(clippy::needless_pass_by_value, reason = "map_err passes it like this")]
 fn failure(error: ProtocolError) -> Failure {
     Failure(format!("The sound server refused this: {error}"))
 }

@@ -10,6 +10,8 @@ pub mod desktop;
 mod drawing;
 pub mod fonts;
 pub mod icon;
+#[cfg(not(target_os = "macos"))]
+mod keys;
 pub mod local_time;
 pub mod main_loop;
 pub mod permissions;

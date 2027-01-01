@@ -36,16 +36,14 @@ fn follow(display: &Display, watch: &Watch) -> Result<(), ReplyError> {
         watch.report(|keys| {
             let now = Instant::now();
             let mut events: Vec<KeyEvent> = keys.lone.check(now).into_iter().collect();
-            match event {
-                Some(Event::XinputRawKeyPress(press)) => {
-                    events.extend(key(press.detail).map(|key| keys.press(key, now)).into_iter().flatten())
-                }
+            events.extend(match event {
+                Some(Event::XinputRawKeyPress(press)) => key(press.detail).map_or_default(|key| keys.press(key, now)),
                 Some(Event::XinputRawKeyRelease(release)) => {
-                    events.extend(key(release.detail).map(|key| keys.release(key)).into_iter().flatten());
+                    key(release.detail).map_or_default(|key| keys.release(key))
                 }
-                Some(Event::XinputRawButtonPress(_)) => events.extend(keys.lone.press_other(now)),
-                _ => {}
-            }
+                Some(Event::XinputRawButtonPress(_)) => keys.lone.press_other(now).into_iter().collect(),
+                _ => Vec::new(),
+            });
             events
         });
     }

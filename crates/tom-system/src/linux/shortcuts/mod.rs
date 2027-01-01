@@ -4,7 +4,6 @@
 //! that, and otherwise asks the desktop to watch some keys.
 
 mod devices;
-mod keys;
 mod server;
 
 use std::sync::{Arc, Mutex, PoisonError};
@@ -13,10 +12,10 @@ use tom_core::keys::Key;
 use tom_core::lone_keys::KeyEvent;
 use tom_core::shortcut::{Shortcut, ShortcutAction};
 
-use self::keys::Keys;
 use super::portal::{self, PortalShortcuts};
 use super::x11::{Display, FIRST_KEY};
 use super::{instance, session};
+use crate::keys::Keys;
 use crate::shortcuts::WantedShortcut;
 
 type OnEvent = Arc<dyn Fn(KeyEvent) + Send + Sync>;
@@ -32,7 +31,9 @@ impl Watch {
     /// Changes the keys, and then reports what that means.
     fn report(&self, change: impl FnOnce(&mut Keys) -> Vec<KeyEvent>) {
         let events = change(&mut self.keys.lock().unwrap_or_else(PoisonError::into_inner));
-        events.into_iter().for_each(|event| (self.on_event)(event));
+        for event in events {
+            (self.on_event)(event);
+        }
     }
 }
 

@@ -91,7 +91,7 @@ impl ksni::Tray for Item {
 fn picture(icon: &Icon, size: f32) -> ksni::Icon {
     // Almost all desktops have a dark bar at the edge of the screen.
     let picture = icon.draw(Rgb::hex(0xF4_F3F1), size);
-    let colors = picture.pixels().iter().map(|pixel| pixel.demultiply());
+    let colors = picture.pixels().iter().map(tiny_skia::PremultipliedColorU8::demultiply);
     let data = colors.flat_map(|color| [color.alpha(), color.red(), color.green(), color.blue()]).collect();
     ksni::Icon { width: picture.width() as i32, height: picture.height() as i32, data }
 }
@@ -123,7 +123,7 @@ mod tests {
         let icon = Icon { dictation: DictationState::None, mark: Mark::Recording, accent: Rgb::hex(0xF4_7C20) };
         let picture = picture(&icon, 36.0);
         assert_eq!(picture.data.len(), 36 * 36 * 4);
-        assert!(picture.data.chunks_exact(4).any(|pixel| pixel == [0xFF, 0xF4, 0x7C, 0x20]));
-        assert!(picture.data.chunks_exact(4).any(|pixel| pixel[0] == 0));
+        assert!(picture.data.as_chunks::<4>().0.contains(&[0xFF, 0xF4, 0x7C, 0x20]));
+        assert!(picture.data.as_chunks::<4>().0.iter().any(|pixel| pixel[0] == 0));
     }
 }

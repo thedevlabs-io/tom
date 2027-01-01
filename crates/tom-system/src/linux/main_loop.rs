@@ -27,6 +27,7 @@ pub(super) fn request(event: SystemEvent) {
 }
 
 /// No window belongs to this thread, so it only waits for events.
+#[expect(clippy::needless_pass_by_value, reason = "the other systems keep it")]
 pub fn run(on_event: Box<dyn Fn(SystemEvent)>) -> ! {
     watch_signals();
     on_event(SystemEvent::Launched { is_login: was_opened_at_login() });

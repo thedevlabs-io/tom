@@ -1,0 +1,317 @@
+//! The shortcuts, which work in every app.
+//!
+//! Windows reports every key to a window that asks for it, without slowing down the keyboard as a hook would. Combinations are
+//! registered as well, so that they don't reach the app in front.
+
+use std::sync::mpsc::{self, Sender};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use tom_core::keys::{Key, Modifier};
+use tom_core::lone_keys::{KeyEvent, SHORTEST_HOLD};
+use tom_core::shortcut::{Shortcut, ShortcutAction};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT,
+    KEYEVENTF_KEYUP, MAPVK_VK_TO_CHAR, MAPVK_VSC_TO_VK, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN,
+    MapVirtualKeyW, RegisterHotKey, SendInput, UnregisterHotKey, VIRTUAL_KEY, VK_LBUTTON,
+};
+use windows::Win32::UI::Input::{
+    GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RID_INPUT, RIDEV_INPUTSINK, RIM_TYPEKEYBOARD,
+    RegisterRawInputDevices,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    KillTimer, PostMessageW, SetTimer, WINDOW_EX_STYLE, WM_APP, WM_INPUT, WM_TIMER, WS_OVERLAPPED,
+};
+
+use super::window::{self, Message};
+use crate::keys::Keys;
+use crate::shortcuts::WantedShortcut;
+
+const REGISTER: u32 = WM_APP;
+const CHECK: usize = 1;
+/// In the numbers of USB devices.
+const GENERAL_DEVICES: u16 = 1;
+const KEYBOARDS: u16 = 6;
+/// Flags of a key event.
+const IS_RELEASE: u16 = 1;
+const IS_EXTRA: u16 = 2;
+/// No keyboard has this key, and no app does anything with it.
+const NO_KEY: u16 = 0xE8;
+/// On many layouts, the right Alt key first presses the left Ctrl key, which nobody has touched.
+const TIME_OF_FALSE_CONTROL: Duration = Duration::from_millis(5);
+
+pub struct Shortcuts {
+    window: Option<SharedWindow>,
+}
+
+/// A window that other threads only send messages to.
+#[derive(Clone, Copy)]
+struct SharedWindow(HWND);
+
+// SAFETY: Windows takes messages for a window from every thread.
+unsafe impl Send for SharedWindow {}
+
+/// What the thread of the keys is asked to do, and where it says which shortcuts Windows refused.
+struct Request {
+    wanted: Vec<WantedShortcut>,
+    refused: Sender<Vec<Shortcut>>,
+}
+
+impl Shortcuts {
+    pub fn new(on_event: impl Fn(KeyEvent) + Send + Sync + 'static) -> Self {
+        let (sender, created) = mpsc::channel();
+        thread::spawn(move || {
+            let mut watch = Watch { keys: Keys::default(), on_event: Box::new(on_event), count: 0, left_control: None };
+            let window = window::create("io.thedevlabs.tom.keys", WS_OVERLAPPED, WINDOW_EX_STYLE(0), move |message| {
+                watch.handle(message)
+            });
+            let _ = sender.send(window.ok().filter(|&window| listen(window)).map(SharedWindow));
+            window::run();
+        });
+        Self { window: created.recv().ok().flatten() }
+    }
+
+    /// Replaces the current shortcuts. Returns the ones that other apps already use.
+    pub fn register(&mut self, wanted: &[WantedShortcut]) -> Vec<Shortcut> {
+        let Some(SharedWindow(window)) = self.window else { return Vec::new() };
+        let (refused, answer) = mpsc::channel();
+        let request = Box::into_raw(Box::new(Request { wanted: wanted.to_vec(), refused }));
+        // SAFETY: the other thread takes the request back into a box.
+        if unsafe { PostMessageW(Some(window), REGISTER, WPARAM(0), LPARAM(request as isize)) }.is_err() {
+            // SAFETY: nobody else has it.
+            drop(unsafe { Box::from_raw(request) });
+            return Vec::new();
+        }
+        answer.recv().unwrap_or_default()
+    }
+
+    pub fn unregister(&mut self) {
+        self.register(&[]);
+    }
+}
+
+fn listen(window: HWND) -> bool {
+    let keyboards = RAWINPUTDEVICE {
+        usUsagePage: GENERAL_DEVICES,
+        usUsage: KEYBOARDS,
+        dwFlags: RIDEV_INPUTSINK,
+        hwndTarget: window,
+    };
+    // SAFETY: the size is that of the structure.
+    unsafe { RegisterRawInputDevices(&[keyboards], size_of::<RAWINPUTDEVICE>() as u32) }.is_ok()
+}
+
+/// Lives on the thread of the keys.
+struct Watch {
+    keys: Keys,
+    on_event: Box<dyn Fn(KeyEvent)>,
+    /// How many combinations are registered.
+    count: i32,
+    left_control: Option<Instant>,
+}
+
+impl Watch {
+    fn handle(&mut self, message: Message) -> Option<LRESULT> {
+        match message.id {
+            WM_INPUT => {
+                if let Some((key, is_pressed)) = key_event(HRAWINPUT(message.second.0 as *mut _)) {
+                    self.take(message.window, key, is_pressed);
+                }
+                // Windows has to clean up after this message.
+                return None;
+            }
+            WM_TIMER if message.first.0 == CHECK => self.check(message.window),
+            REGISTER => {
+                // SAFETY: `register` sent it, and has given it away.
+                let request = unsafe { Box::from_raw(message.second.0 as *mut Request) };
+                let _ = request.refused.send(self.register(message.window, &request.wanted));
+            }
+            _ => return None,
+        }
+        Some(LRESULT(0))
+    }
+
+    fn register(&mut self, window: HWND, wanted: &[WantedShortcut]) -> Vec<Shortcut> {
+        for id in 0..self.count {
+            // SAFETY: this thread registered it.
+            drop(unsafe { UnregisterHotKey(Some(window), id) });
+        }
+        self.keys.watch(wanted);
+        let combinations: Vec<&Shortcut> =
+            wanted.iter().map(|wanted| &wanted.shortcut).filter(|shortcut| !shortcut.is_single_modifier()).collect();
+        self.count = combinations.len() as i32;
+        let refused = combinations.into_iter().zip(0..).filter(|(shortcut, id)| {
+            // SAFETY: the window belongs to this thread.
+            unsafe { RegisterHotKey(Some(window), *id, modifiers(shortcut), virtual_key(shortcut.key)) }.is_err()
+        });
+        refused.map(|(shortcut, _)| shortcut.clone()).collect()
+    }
+
+    fn take(&mut self, window: HWND, key: Key, is_pressed: bool) {
+        let now = Instant::now();
+        self.notice_clicks(now);
+        if is_pressed && key.code == "ControlLeft" {
+            self.left_control = Some(now);
+        } else if is_pressed
+            && key.code == "AltRight"
+            && let Some(control) = Key::with_code("ControlLeft")
+            && self.left_control.is_some_and(|time| now - time < TIME_OF_FALSE_CONTROL)
+        {
+            self.keys.release(control);
+        }
+        let was_waiting = self.keys.lone.next_check().is_some();
+        let events = if is_pressed { self.keys.press(key, now) } else { self.keys.release(key) };
+        events.into_iter().for_each(&self.on_event);
+        if !was_waiting && self.keys.lone.is_undecided(now) {
+            keep_menus_closed(key);
+        }
+        if self.keys.lone.next_check().is_some() {
+            // SAFETY: the window belongs to this thread.
+            unsafe { SetTimer(Some(window), CHECK, SHORTEST_HOLD.as_millis() as u32 + 1, None) };
+        }
+    }
+
+    fn check(&mut self, window: HWND) {
+        // SAFETY: as above.
+        drop(unsafe { KillTimer(Some(window), CHECK) });
+        let now = Instant::now();
+        self.notice_clicks(now);
+        self.keys.lone.check(now).into_iter().for_each(&self.on_event);
+    }
+
+    /// Windows would report every movement of the mouse too, so Tom only asks whether it was clicked.
+    fn notice_clicks(&mut self, now: Instant) {
+        // SAFETY: the call has no preconditions. The lowest bit says whether it was pressed since the last time.
+        let was_clicked = unsafe { GetAsyncKeyState(VK_LBUTTON.0.into()) } & 1 != 0;
+        if was_clicked {
+            self.keys.lone.press_other(now).into_iter().for_each(&self.on_event);
+        }
+    }
+}
+
+/// The key of a raw event, and whether it was pressed.
+fn key_event(handle: HRAWINPUT) -> Option<(Key, bool)> {
+    let mut input = RAWINPUT::default();
+    let mut size = size_of::<RAWINPUT>() as u32;
+    // SAFETY: the size is that of the structure, and events of keyboards fit into it.
+    let length = unsafe {
+        let place = Some((&raw mut input).cast());
+        GetRawInputData(handle, RID_INPUT, place, &raw mut size, size_of::<RAWINPUTHEADER>() as u32)
+    };
+    if length == u32::MAX || input.header.dwType != RIM_TYPEKEYBOARD.0 {
+        return None;
+    }
+    // SAFETY: the kind of the event says that it is one of a keyboard.
+    let event = unsafe { input.data.keyboard };
+    Some((key_at(event.MakeCode, event.Flags & IS_EXTRA != 0)?, event.Flags & IS_RELEASE == 0))
+}
+
+/// The key at a place on the keyboard, whatever letter the layout puts there. Windows and Linux number the places of the first
+/// keyboards in the same way. What came later has numbers of its own.
+fn key_at(place: u16, is_extra: bool) -> Option<Key> {
+    let code = match (place, is_extra) {
+        (0x01..=0x58, false) => place,
+        // From F13 to F20.
+        (0x64..=0x6B, false) => place - 0x64 + 183,
+        (_, true) => EXTRA_KEYS.iter().find(|(windows, _)| *windows == place)?.1,
+        _ => return None,
+    };
+    Key::with_linux_code(code)
+}
+
+/// The places of Windows, with the numbers that Linux gives them.
+const EXTRA_KEYS: [(u16, u16); 14] = [
+    (0x1D, 97),
+    (0x38, 100),
+    (0x47, 102),
+    (0x48, 103),
+    (0x49, 104),
+    (0x4B, 105),
+    (0x4D, 106),
+    (0x4F, 107),
+    (0x50, 108),
+    (0x51, 109),
+    (0x52, 110),
+    (0x53, 111),
+    (0x5B, 125),
+    (0x5C, 126),
+];
+
+/// The number that Windows gives the key with the current layout. On a French keyboard, A and Q change places.
+fn virtual_key(key: Key) -> u32 {
+    if !key.is_character() {
+        return key.windows.into();
+    }
+    // SAFETY: the call has no preconditions.
+    unsafe { MapVirtualKeyW(key.linux.into(), MAPVK_VSC_TO_VK) }
+}
+
+/// Alt alone opens the menu of an app, and the Windows key opens the start menu. Not if another key was pressed meanwhile.
+fn keep_menus_closed(key: Key) {
+    if matches!(key.modifier(), Some(Modifier::Alt | Modifier::Super)) {
+        press(&[(NO_KEY, true), (NO_KEY, false)]);
+    }
+}
+
+/// Presses and releases keys, by their Windows numbers.
+pub fn press(strokes: &[(u16, bool)]) {
+    let inputs: Vec<INPUT> = strokes
+        .iter()
+        .map(|&(key, is_press)| {
+            let flags = if is_press { KEYBD_EVENT_FLAGS(0) } else { KEYEVENTF_KEYUP };
+            let event = KEYBDINPUT { wVk: VIRTUAL_KEY(key), dwFlags: flags, ..KEYBDINPUT::default() };
+            INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: event } }
+        })
+        .collect();
+    // SAFETY: the size is that of the structure.
+    unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
+}
+
+fn modifiers(shortcut: &Shortcut) -> HOT_KEY_MODIFIERS {
+    let known = [
+        (Modifier::Control, MOD_CONTROL),
+        (Modifier::Alt, MOD_ALT),
+        (Modifier::Shift, MOD_SHIFT),
+        (Modifier::Super, MOD_WIN),
+    ];
+    let wanted = known.into_iter().filter(|(modifier, _)| shortcut.has(*modifier));
+    wanted.fold(MOD_NOREPEAT, |all, (_, modifier)| all | modifier)
+}
+
+/// Windows says so itself when Tom registers a shortcut.
+pub fn is_used_by_system(_: &Shortcut) -> bool {
+    false
+}
+
+/// What the key types with the current keyboard layout.
+pub fn letter(key: Key) -> Option<String> {
+    // SAFETY: the call has no preconditions. The highest bit marks a key for accents.
+    let letter = unsafe { MapVirtualKeyW(virtual_key(key), MAPVK_VK_TO_CHAR) } & 0x7FFF_FFFF;
+    char::from_u32(letter).filter(|letter| *letter != '\0' && !letter.is_control()).map(String::from)
+}
+
+/// Windows never chooses other keys than the user.
+pub fn name_from_desktop(_: ShortcutAction) -> Option<String> {
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn knows_keys_by_their_place() {
+        let code = |place, is_extra| key_at(place, is_extra).map(|key| key.code);
+        assert_eq!(
+            [(0x10, false), (0x1D, false), (0x1D, true), (0x38, true)].map(|(place, is_extra)| code(place, is_extra)),
+            [Some("KeyQ"), Some("ControlLeft"), Some("ControlRight"), Some("AltRight"),]
+        );
+        assert_eq!(
+            (code(0x3F, false), code(0x64, false), code(0x36, false)),
+            (Some("F5"), Some("F13"), Some("ShiftRight"))
+        );
+        // Windows adds a Shift to some keys that nobody has pressed.
+        assert_eq!((code(0x2A, true), code(0, false)), (None, None));
+    }
+}

@@ -18,11 +18,13 @@ use std::process::ExitCode;
 
 use tom_core::Language;
 use tom_core::speech_model::SpeechModel;
-#[cfg(target_os = "linux")]
+#[cfg(not(target_os = "macos"))]
 use tom_system::desktop;
 use tom_system::permissions::Permissions;
 
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    desktop::use_console();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     let language = arguments.last().and_then(|code| Language::with_code(code));

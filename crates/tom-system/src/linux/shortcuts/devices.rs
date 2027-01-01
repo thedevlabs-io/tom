@@ -79,7 +79,9 @@ fn wait(devices: &HashMap<PathBuf, File>, deadline: Instant) {
 fn read_events(device: &mut File) -> Option<Vec<(u16, i32)>> {
     let mut buffer = [0; 64 * EVENT_SIZE];
     match device.read(&mut buffer) {
-        Ok(length) => Some(buffer[..length].chunks_exact(EVENT_SIZE).filter_map(key_event).collect()),
+        Ok(length) => {
+            Some(buffer[..length].as_chunks::<EVENT_SIZE>().0.iter().filter_map(|event| key_event(event)).collect())
+        }
         Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => Some(Vec::new()),
         Err(_) => None,
     }

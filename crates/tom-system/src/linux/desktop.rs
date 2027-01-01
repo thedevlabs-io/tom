@@ -82,7 +82,7 @@ fn decoded(address: &str) -> String {
 }
 
 fn home() -> PathBuf {
-    env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
+    env::var_os("HOME").map_or_default(PathBuf::from)
 }
 
 /// Linux has no place where an app gets its permissions, except for what the desktop asks.
