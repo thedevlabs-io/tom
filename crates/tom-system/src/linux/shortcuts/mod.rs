@@ -59,15 +59,17 @@ impl Shortcuts {
 
     /// Replaces the current shortcuts. Returns the ones that other apps already use.
     pub fn register(&mut self, wanted: &[WantedShortcut]) -> Vec<Shortcut> {
-        self.unregister();
         self.watch.report(|keys| {
             keys.watch(wanted);
             Vec::new()
         });
         match &mut self.source {
-            Source::Server(display) => server::grab(display, wanted),
+            Source::Server(display) => {
+                server::ungrab(display);
+                server::grab(display, wanted)
+            }
             Source::Portal(current) => {
-                *current = portal::watch_shortcuts(wanted, Arc::clone(&self.watch.on_event));
+                *current = portal::watch_shortcuts(wanted, current.take(), Arc::clone(&self.watch.on_event));
                 Vec::new()
             }
             Source::Devices => Vec::new(),
@@ -75,15 +77,7 @@ impl Shortcuts {
     }
 
     pub fn unregister(&mut self) {
-        self.watch.report(|keys| {
-            keys.watch(&[]);
-            Vec::new()
-        });
-        match &mut self.source {
-            Source::Server(display) => server::ungrab(display),
-            Source::Portal(current) => *current = None,
-            Source::Devices => {}
-        }
+        self.register(&[]);
     }
 }
 

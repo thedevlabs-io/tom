@@ -4,15 +4,15 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::thread;
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use ashpd::desktop::PersistMode;
 use ashpd::desktop::global_shortcuts::{BindShortcutsOptions, GlobalShortcuts, NewShortcut, Shortcut};
 use ashpd::desktop::remote_desktop::{
     DeviceType, KeyState, NotifyKeyboardKeycodeOptions, RemoteDesktop, SelectDevicesOptions, StartOptions,
 };
-use async_channel::Sender;
+use ashpd::desktop::{PersistMode, Session};
+use async_channel::{Receiver, Sender};
 use async_io::Timer;
 use futures_lite::future::{self, block_on};
 use futures_lite::{StreamExt, stream};
@@ -35,11 +35,16 @@ type OnEvent = Arc<dyn Fn(KeyEvent) + Send + Sync>;
 
 /// Shortcuts that the desktop watches until this is dropped.
 pub struct PortalShortcuts {
-    _stop: Sender<()>,
+    stop: Sender<()>,
+    thread: JoinHandle<()>,
 }
 
-/// The desktop may ask the user, and lets them choose other keys.
-pub fn watch_shortcuts(wanted: &[WantedShortcut], on_event: OnEvent) -> Option<PortalShortcuts> {
+/// The desktop may ask the user, and lets them choose other keys. Replaces the previous shortcuts.
+pub fn watch_shortcuts(
+    wanted: &[WantedShortcut],
+    previous: Option<PortalShortcuts>,
+    on_event: OnEvent,
+) -> Option<PortalShortcuts> {
     if wanted.is_empty() {
         return None;
     }
@@ -55,15 +60,15 @@ pub fn watch_shortcuts(wanted: &[WantedShortcut], on_event: OnEvent) -> Option<P
         })
         .collect();
     let (stop, stopped) = async_channel::bounded(1);
-    thread::spawn(move || {
-        let until_stopped = async {
-            // It ends when the other side is dropped, and the session with it.
-            stopped.recv().await.ok();
-            Ok(())
-        };
-        block_on(future::or(follow(&shortcuts, &on_event), until_stopped))
+    let thread = thread::spawn(move || {
+        // With two sessions, the desktop would report every key twice.
+        if let Some(PortalShortcuts { stop, thread }) = previous {
+            drop(stop);
+            drop(thread.join());
+        }
+        drop(block_on(use_session(&shortcuts, &stopped, &on_event)));
     });
-    Some(PortalShortcuts { _stop: stop })
+    Some(PortalShortcuts { stop, thread })
 }
 
 /// A desktop wants to know which app asks, and some refuse without that. Older ones find it out by themselves.
@@ -73,14 +78,30 @@ async fn introduce_tom() {
     }
 }
 
-async fn follow(shortcuts: &[NewShortcut], on_event: &OnEvent) -> ashpd::Result<()> {
+async fn use_session(shortcuts: &[NewShortcut], stopped: &Receiver<()>, on_event: &OnEvent) -> ashpd::Result<()> {
     introduce_tom().await;
     let portal = GlobalShortcuts::new().await?;
     let session = portal.create_session(ashpd::desktop::CreateSessionOptions::default()).await?;
+    let until_stopped = async {
+        // It ends when the other side is dropped.
+        stopped.recv().await.ok();
+        Ok(())
+    };
+    let result = future::or(follow(&portal, &session, shortcuts, on_event), until_stopped).await;
+    session.close().await?;
+    result
+}
+
+async fn follow(
+    portal: &GlobalShortcuts,
+    session: &Session<GlobalShortcuts>,
+    shortcuts: &[NewShortcut],
+    on_event: &OnEvent,
+) -> ashpd::Result<()> {
     let pressed = portal.receive_activated().await?.map(|event| Report::Pressed(event.shortcut_id().to_owned()));
     let released = portal.receive_deactivated().await?.map(|event| Report::Released(event.shortcut_id().to_owned()));
     let changed = portal.receive_shortcuts_changed().await?.map(|event| Report::Changed(event.shortcuts().to_vec()));
-    let bound = portal.bind_shortcuts(&session, shortcuts, None, BindShortcutsOptions::default()).await?.response()?;
+    let bound = portal.bind_shortcuts(session, shortcuts, None, BindShortcutsOptions::default()).await?.response()?;
     remember_names(bound.shortcuts());
     let mut reports = stream::or(Box::pin(pressed), stream::or(Box::pin(released), Box::pin(changed)));
     let mut key = HeldKey::default();
