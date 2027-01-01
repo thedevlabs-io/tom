@@ -3,6 +3,7 @@ pub mod badge_window;
 pub mod call_activity;
 pub mod clipboard;
 pub mod desktop;
+pub mod earlier_settings;
 pub mod main_loop;
 pub mod microphone;
 mod picture;

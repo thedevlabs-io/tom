@@ -3153,6 +3153,7 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "objc2-service-management",
  "pulseaudio",
+ "serde",
  "serde_json",
  "tiny-skia",
  "tom-core",

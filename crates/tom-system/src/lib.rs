@@ -18,6 +18,8 @@ pub mod permissions;
 pub mod sound;
 pub mod tray;
 
+#[cfg(target_os = "macos")]
+pub use system::earlier_settings::earlier_settings;
 pub use system::{call_activity, clipboard, microphone, system_sound};
 
 pub mod shortcuts {

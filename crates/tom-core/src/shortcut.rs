@@ -25,6 +25,15 @@ impl ShortcutAction {
         }
     }
 
+    /// As in the settings.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::DictateEnglish => "dictateEnglish",
+            Self::DictateTanglish => "dictateTanglish",
+            Self::RecordMeeting => "recordMeeting",
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::DictateEnglish => "Dictate in English",

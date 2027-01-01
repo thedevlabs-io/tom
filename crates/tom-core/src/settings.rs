@@ -91,11 +91,11 @@ impl Settings {
     }
 
     pub fn shortcut(&self, action: ShortcutAction) -> Option<Shortcut> {
-        self.shortcuts.get(name(action)).cloned().or_else(|| action.default_shortcut())
+        self.shortcuts.get(action.code()).cloned().or_else(|| action.default_shortcut())
     }
 
     pub fn set_shortcut(&mut self, action: ShortcutAction, shortcut: Shortcut) {
-        self.shortcuts.insert(name(action).to_owned(), shortcut);
+        self.shortcuts.insert(action.code().to_owned(), shortcut);
     }
 
     /// The model that the user chose for the language. Without its file, another one that is there takes over.
@@ -138,15 +138,6 @@ impl SettingsStore {
 
     pub fn file(&self) -> PathBuf {
         self.folder.join("settings.json")
-    }
-}
-
-/// As in the file.
-fn name(action: ShortcutAction) -> &'static str {
-    match action {
-        ShortcutAction::DictateEnglish => "dictateEnglish",
-        ShortcutAction::DictateTanglish => "dictateTanglish",
-        ShortcutAction::RecordMeeting => "recordMeeting",
     }
 }
 

@@ -5,6 +5,8 @@ use std::time::{Duration, Instant};
 use tom_core::helper_event::{HelperEvent, HelperRequest, Message, WindowRequest, WindowUpdate};
 use tom_core::lone_keys::KeyEvent;
 use tom_core::settings::Settings;
+#[cfg(target_os = "macos")]
+use tom_core::settings::SettingsStore;
 use tom_core::shortcut::{Shortcut, ShortcutAction};
 use tom_core::{Language, process};
 use tom_system::desktop::{self, PASTE_KEYS, SYSTEM_NAME, Setting};
@@ -66,6 +68,8 @@ struct Dictation {
 }
 
 pub fn run() -> ! {
+    #[cfg(target_os = "macos")]
+    take_over_earlier_settings();
     let mailbox = Mailbox::new();
     let (keys, tray) = (mailbox.clone(), mailbox.clone());
     let mut app = WaitingApp {
@@ -85,6 +89,17 @@ pub fn run() -> ! {
     };
     app.show_status();
     main_loop::run(&mailbox, Event::System, move |event| app.handle(event))
+}
+
+/// Tom 0.6 and before kept its settings elsewhere.
+#[cfg(target_os = "macos")]
+fn take_over_earlier_settings() {
+    let store = SettingsStore::standard();
+    if !store.file().exists()
+        && let Err(error) = store.save(&tom_system::earlier_settings())
+    {
+        eprintln!("Tom couldn’t take over its earlier settings: {error}");
+    }
 }
 
 impl WaitingApp {

@@ -246,11 +246,17 @@ unsafe extern "C" {
     ) -> i32;
 }
 
-/// Carbon's numbers for the modifiers.
+pub fn carbon_code(modifier: Modifier) -> u32 {
+    match modifier {
+        Modifier::Super => 0x100,
+        Modifier::Shift => 0x200,
+        Modifier::Alt => 0x800,
+        Modifier::Control => 0x1000,
+    }
+}
+
 fn carbon_modifiers(shortcut: &Shortcut) -> u32 {
-    let codes =
-        [(Modifier::Super, 0x100), (Modifier::Shift, 0x200), (Modifier::Alt, 0x800), (Modifier::Control, 0x1000)];
-    codes.into_iter().filter(|(modifier, _)| shortcut.has(*modifier)).map(|(_, code)| code).sum()
+    Modifier::ALL.into_iter().filter(|&modifier| shortcut.has(modifier)).map(carbon_code).sum()
 }
 
 fn hot_key(shortcut: &Shortcut, action: ShortcutAction) -> Option<HotKeyRef> {
