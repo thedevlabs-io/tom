@@ -10,7 +10,7 @@ use tom_core::transcript::{RecognisedWord, text_of};
 use tom_core::vocabulary::{Vocabulary, VocabularyStore};
 use tom_core::{Failure, Language};
 
-use crate::recogniser::Recogniser;
+use crate::recogniser::{Recogniser, surviving};
 
 /// Writes one dictation while it is still being spoken.
 pub struct Transcriber {
@@ -44,7 +44,7 @@ impl Transcriber {
         let recognition =
             Recognition { language, model, vocabulary: vocabulary.clone(), written: Arc::clone(&written) };
         thread::spawn(move || {
-            if let Err(failure) = recognition.run(&work) {
+            if let Err(failure) = surviving(|| recognition.run(&work)) {
                 on_failure();
                 report(&failure, &work);
             }

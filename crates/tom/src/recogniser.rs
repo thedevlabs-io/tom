@@ -1,3 +1,5 @@
+use std::panic::{self, AssertUnwindSafe};
+
 use tom_core::Failure;
 use tom_core::engine_process::EngineProcess;
 use tom_core::speech_model::{Engine, SpeechModel};
@@ -6,6 +8,12 @@ use tom_core::vocabulary::Vocabulary;
 use tom_core::volume;
 
 use crate::tiny_asr::TinyAsr;
+
+/// An engine that crashes must not take the text with it that was written until then.
+pub fn surviving<T>(work: impl FnOnce() -> Result<T, Failure>) -> Result<T, Failure> {
+    let crashed = |_| Err(Failure::new("The model stopped unexpectedly, so some or all of the text is missing."));
+    panic::catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(crashed)
+}
 
 /// Turns sound into words, with the model that the user chose for the language.
 pub enum Recogniser {
@@ -27,5 +35,18 @@ impl Recogniser {
             Self::TinyAsr(engine) => engine.words(&samples),
             Self::Transcribe(engine) => engine.words(&samples),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn survives_an_engine_that_crashes() {
+        assert_eq!(surviving(|| Ok(1)), Ok(1));
+        assert_eq!(surviving(|| Err::<(), _>(Failure::new("No."))), Err(Failure::new("No.")));
+        let crashed = surviving(|| Vec::<i32>::new().first().map(|_| ()).ok_or_else(|| panic!("a bug in the engine")));
+        assert!(crashed.is_err_and(|failure| failure.0.contains("unexpectedly")));
     }
 }

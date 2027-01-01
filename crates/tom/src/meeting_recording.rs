@@ -20,7 +20,7 @@ use tom_system::system_sound::SystemSound;
 use tom_system::{call_activity, desktop};
 
 use crate::helper;
-use crate::recogniser::Recogniser;
+use crate::recogniser::{Recogniser, surviving};
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(5);
 const LONGEST_WAIT_FOR_OTHERS: Duration = Duration::from_secs(20);
@@ -263,7 +263,7 @@ struct Notes {
 impl Notes {
     fn take(mut self, work: &Receiver<Work>) {
         // Lines that were already saved stay, whatever goes wrong.
-        if let Err(failure) = self.write(work) {
+        if let Err(failure) = surviving(|| self.write(work)) {
             if !self.has_lines {
                 drop(self.store.delete(&self.meeting.id));
             }

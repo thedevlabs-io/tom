@@ -40,4 +40,18 @@ too_many_lines = { level = "warn", priority = 1 }
 [profile.release]
 strip = true
 lto = "thin"
-panic = "abort"
+
+# What people download. It takes longer to build, and needs less room on the disk and in memory.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+
+[profile.dist.package."*"]
+opt-level = "s"
+
+[profile.dist.package.tinyasr]
+opt-level = 3
+
+# Without this, a test that listens to a sentence would take a minute.
+[profile.dev.package.tinyasr]
+opt-level = 3
