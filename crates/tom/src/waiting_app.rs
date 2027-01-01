@@ -23,7 +23,7 @@ use crate::helper_process::HelperProcess;
 use crate::menu::{Menu, MenuAction};
 
 /// Dictations and meetings say all the time that they are still writing. They give up by themselves when their model has done
-/// nothing for half an hour, and need up to 24 minutes more to notice it.
+/// nothing for half an hour, and need up to 14 minutes more to notice it.
 const LONGEST_SILENCE: Duration = Duration::from_hours(1);
 /// Shorter presses of a key are accidents.
 const SHORTEST_HOLD: Duration = Duration::from_millis(300);
@@ -434,6 +434,9 @@ impl WaitingApp {
             HelperEvent::CallEnded => self.notify_own_stop("The call ended, so Tom stopped recording."),
             HelperEvent::MeetingWentQuiet => {
                 self.notify_own_stop("Tom heard no words for 10 minutes, so it stopped recording.");
+            }
+            HelperEvent::ModelStandsStill => {
+                self.notify_own_stop("The model has written nothing for half an hour, so Tom stopped recording.");
             }
             HelperEvent::NothingHeard => self.notify("Tom heard no words in the meeting, so it saved nothing."),
             event => self.handle_problem(event),

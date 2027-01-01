@@ -56,9 +56,8 @@ dictation or meeting process (`tiny_asr.rs`). The bigger models need
 [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), which can crash or run out of memory, so they run in
 `tom-engine`. `engine_process.rs` starts it, sends it the sound (`engine_pipe.rs`), and starts another one if it dies or hangs.
 On one core of a processor, Whisper needs 40 s for 10 s of sound, so the time limit is for each run of the model and not for a
-piece of sound. It is ten minutes, because two meetings at once take twice as long on a slow computer. In a meeting, a piece
-that fails twice becomes "[…]", and Tom goes on recording. A meeting ends by itself after ten minutes without words. For
-that, Tom looks how far the model has come and not at the clock, because a slow one may be far behind (`NotesProgress`).
+piece of sound. It is five minutes, because two meetings at once take twice as long on a slow computer. In a meeting, a piece
+that fails twice becomes "[…]", and Tom goes on recording.
 Four habits of these models need care in `engine.rs`:
 
 - They write invented sentences when nobody speaks, so a voice detector comes first.
@@ -89,7 +88,8 @@ In `tom-core`:
   memory grows with the length of the audio it gets: a clip of 52 seconds peaked at 218 MB whole and at 131 MB in pieces.
 - `meeting_track.rs` gives the sentences of one side their times. Sound can arrive late, but never too early.
   `meeting_text.rs` puts both sides in order and leaves out what the microphone picked up from the speakers.
-- `call_watcher.rs` notices when a call ends.
+- `call_watcher.rs` notices when a call ends, and `silence_watcher.rs` when nobody has spoken for ten minutes. A model can be far
+  behind, so sound that still waits for it never counts as silence. Try a change of that rule with the simulation in its tests.
 - `tanglish.rs` writes Tamil in English letters. `known_words.txt` lists words with a fixed spelling, mostly English words that
   TinyASR writes in Tamil letters. `tamil_spelling.rs` spells the rest by sound.
 - `volume.rs` makes quiet speech louder. TinyASR doesn't do that itself, and at 25 dB below the test recordings it got 56% of

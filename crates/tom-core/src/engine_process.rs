@@ -11,9 +11,9 @@ use crate::speech_model::SpeechModel;
 use crate::transcript::RecognisedWord;
 use crate::vocabulary::Vocabulary;
 
-/// One core of a processor needs 40 s to run Whisper once. An old laptop needs longer, and much longer when it writes two
-/// meetings at the same time. Only a model that takes even longer than this hangs: to give up too early loses text.
-const LONGEST_RUN: Duration = Duration::from_mins(10);
+/// One core of a processor needs 40 s to run Whisper once. An old laptop that writes two meetings at the same time needs more than
+/// two minutes. Only a model that takes even longer than this hangs: to give up too early loses text.
+const LONGEST_RUN: Duration = Duration::from_mins(5);
 const LONGEST_START: Duration = Duration::from_mins(2);
 /// The first time, the system prepares the model's code for the graphics processor.
 const LONGEST_PREPARATION: Duration = Duration::from_mins(5);

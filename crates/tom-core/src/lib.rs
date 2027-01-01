@@ -32,6 +32,7 @@ pub mod process;
 pub mod resources;
 pub mod settings;
 pub mod shortcut;
+pub mod silence_watcher;
 pub mod speech_model;
 pub mod storage;
 mod tamil_spelling;

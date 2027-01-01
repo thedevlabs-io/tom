@@ -12,6 +12,7 @@ use tom_core::meeting_track::MeetingTrack;
 use tom_core::moment::Moment;
 use tom_core::piece_cutter::{SAMPLE_RATE, seconds};
 use tom_core::settings::Settings;
+use tom_core::silence_watcher::SilenceWatcher;
 use tom_core::transcript::{GAP, RecognisedWord};
 use tom_core::vocabulary::VocabularyStore;
 use tom_core::{Failure, Language};
@@ -28,10 +29,11 @@ use crate::waiting_sound::WaitingSound;
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(5);
 const LONGEST_WAIT_FOR_OTHERS: Duration = Duration::from_secs(20);
-const LONGEST_SILENCE: Duration = Duration::from_mins(10);
-/// A model that hangs is replaced within 24 minutes. One that has done nothing for even longer doesn't work, and then nobody
-/// knows whether anybody still speaks.
+/// A piece that makes the model hang every time takes up to 28 minutes, because it is heard twice. One that has done nothing for
+/// even longer doesn't work, and then nobody knows whether anybody still speaks.
 const LONGEST_STANDSTILL: Duration = Duration::from_mins(30);
+/// With more sound from both sides waiting for it, a model is behind.
+const MOST_UNHEARD_SAMPLES: usize = 30 * SAMPLE_RATE;
 /// With so much sound from both sides waiting for it, a model won't catch up any more, and the user should know.
 const MOST_WAITING_SAMPLES: usize = 2 * 60 * SAMPLE_RATE;
 /// So many in a row mean that the model doesn't work at all. A passage that is too difficult can fail eight times: both sides may
@@ -63,6 +65,7 @@ struct MeetingRecording {
     notes: NotesQueue,
     badge: Option<Badge>,
     call_watcher: CallWatcher,
+    silence_watcher: SilenceWatcher,
     microphone: Option<Microphone>,
     has_heard_microphone: bool,
     has_warned_about_microphone: bool,
@@ -119,6 +122,7 @@ impl MeetingRecording {
             start,
             notes: Notes::start(meeting, store, mailbox.clone()),
             call_watcher: CallWatcher::default(),
+            silence_watcher: SilenceWatcher::default(),
             microphone: Some(microphone),
             has_heard_microphone: false,
             has_warned_about_microphone: false,
@@ -223,16 +227,16 @@ impl MeetingRecording {
         if self.call_watcher.has_call_ended(&activities, now) {
             return self.finish(Some(HelperEvent::CallEnded));
         }
-        let (silence, does_stand_still) = {
+        let (last_words, is_behind, does_stand_still) = {
             let progress = locked(&self.notes.progress);
-            (progress.silence(now), progress.does_stand_still(Instant::now()))
+            let is_behind = progress.waiting_samples > MOST_UNHEARD_SAMPLES;
+            (progress.last_words, is_behind, progress.does_stand_still(Instant::now()))
         };
-        if silence > LONGEST_SILENCE.as_secs_f64() {
+        if self.silence_watcher.is_quiet(last_words, is_behind, now) {
             return self.finish(Some(HelperEvent::MeetingWentQuiet));
         }
         if does_stand_still {
-            let reason = "The model has written nothing for half an hour, so Tom stopped recording.";
-            return self.finish(Some(HelperEvent::Warning(reason.to_owned())));
+            return self.finish(Some(HelperEvent::ModelStandsStill));
         }
         self.check_microphone();
         if self.system_sound.is_none() {
@@ -323,12 +327,11 @@ impl NotesQueue {
     }
 }
 
-/// What the two threads know of each other. The times are in seconds after the start of the meeting.
+/// What the two threads know of each other.
 struct NotesProgress {
     waiting_samples: usize,
     is_recording_over: bool,
-    /// How far the model has come. A slow one may be an hour behind.
-    heard_until: f64,
+    /// When somebody last spoke, as far as the model knows, in seconds after the start of the meeting.
     last_words: f64,
     /// When the model last did a part of its work.
     last_success: Instant,
@@ -336,19 +339,7 @@ struct NotesProgress {
 
 impl NotesProgress {
     fn new() -> Self {
-        Self {
-            waiting_samples: 0,
-            is_recording_over: false,
-            heard_until: 0.0,
-            last_words: 0.0,
-            last_success: Instant::now(),
-        }
-    }
-
-    /// How long nobody has spoken. What the model hasn't heard yet may be speech.
-    fn silence(&self, now: f64) -> f64 {
-        let known_until = if self.waiting_samples == 0 { now } else { self.heard_until };
-        known_until - self.last_words
+        Self { waiting_samples: 0, is_recording_over: false, last_words: 0.0, last_success: Instant::now() }
     }
 
     fn does_stand_still(&self, now: Instant) -> bool {
@@ -421,10 +412,8 @@ impl Notes {
                     let track = if speaker == Speaker::You { &mut you } else { &mut others };
                     let lines = track.add(&sound, time, &mut |sound| self.hear(sound, &mut recogniser))?;
                     self.save(&lines)?;
-                    let mut progress = locked(&self.progress);
-                    progress.heard_until = time;
                     // Only now, so that this sound counts as waiting while the model is busy with it.
-                    progress.waiting_samples -= sound.len();
+                    locked(&self.progress).waiting_samples -= sound.len();
                 }
                 Work::Finish => {
                     for track in [&mut you, &mut others] {
@@ -509,15 +498,6 @@ fn gap(sound: &[f32]) -> RecognisedWord {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn takes_no_slow_model_for_silence() {
-        let mut progress = NotesProgress { heard_until: 130.0, last_words: 120.0, ..NotesProgress::new() };
-        assert_eq!(progress.silence(4000.0), 3880.0);
-        // Nobody knows yet what was said in the last hour.
-        progress.waiting_samples = 1;
-        assert_eq!(progress.silence(4000.0), 10.0);
-    }
 
     #[test]
     fn notices_a_model_that_does_nothing() {

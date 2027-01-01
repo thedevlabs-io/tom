@@ -28,6 +28,8 @@ pub enum HelperEvent {
     /// Why Tom stopped the recording by itself. The text may still take a while.
     CallEnded,
     MeetingWentQuiet,
+    /// The model has done nothing for so long that it won't come back.
+    ModelStandsStill,
     MeetingSaved,
 }
 
@@ -103,6 +105,7 @@ messages!(HelperEvent {
     MeetingSaved = "meeting saved",
     CallEnded = "call ended",
     MeetingWentQuiet = "meeting went quiet",
+    ModelStandsStill = "model stands still",
 } with text {
     Problem = "problem",
     Warning = "warning",
@@ -145,6 +148,7 @@ impl HelperEvent {
                 | Self::Warning(_)
                 | Self::CallEnded
                 | Self::MeetingWentQuiet
+                | Self::ModelStandsStill
         )
     }
 }
@@ -168,6 +172,7 @@ mod tests {
             HelperEvent::MeetingSaved,
             HelperEvent::CallEnded,
             HelperEvent::MeetingWentQuiet,
+            HelperEvent::ModelStandsStill,
             HelperEvent::Problem(text()),
             HelperEvent::Warning(text()),
             HelperEvent::Pasted(text()),
