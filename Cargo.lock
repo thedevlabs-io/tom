@@ -3191,6 +3191,7 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "objc2-service-management",
  "pulseaudio",
+ "rustix 1.1.7",
  "serde",
  "serde_json",
  "tiny-skia 0.12.0",

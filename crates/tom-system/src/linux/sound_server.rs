@@ -2,9 +2,9 @@
 
 use std::ffi::CString;
 use std::fs;
-use std::io::{self, BufReader, Read};
+use std::io::{self, BufReader, IoSlice, Read, Write};
+use std::mem::MaybeUninit;
 use std::net::Shutdown;
-use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,6 +16,8 @@ use pulseaudio::protocol::{
     ProtocolError, RecordStreamParams, SampleFormat, SampleSpec, SetClientNameReply, stream::BufferAttr,
     stream::StreamFlags,
 };
+use rustix::net::{self, SendAncillaryBuffer, SendAncillaryMessage, SendFlags, UCred};
+use rustix::process;
 use tom_core::Failure;
 use tom_core::piece_cutter::SAMPLE_RATE;
 
@@ -44,7 +46,6 @@ impl Connection {
         let socket = UnixStream::connect(path).map_err(|_| missing())?;
         socket.set_read_timeout(Some(LONGEST_ANSWER))?;
         socket.set_write_timeout(Some(LONGEST_ANSWER))?;
-        show_user(&socket)?;
         let mut connection = Self { socket: BufReader::new(socket), version: protocol::MAX_VERSION, last_request: 0 };
         let mut cookie = pulseaudio::cookie_path_from_env().and_then(|path| fs::read(path).ok()).unwrap_or_default();
         cookie.resize(COOKIE_LENGTH, 0);
@@ -68,7 +69,9 @@ impl Connection {
     pub fn ask<Answer: CommandReply>(&mut self, command: &Command) -> Result<Answer, Failure> {
         self.last_request += 1;
         let request = self.last_request;
-        protocol::write_command_message(self.socket.get_mut(), request, command, self.version).map_err(failure)?;
+        let mut message = Vec::new();
+        protocol::write_command_message(&mut message, request, command, self.version).map_err(failure)?;
+        send(self.socket.get_ref(), &message)?;
         let (_, answer) = protocol::read_reply_message::<Answer>(&mut self.socket, self.version).map_err(failure)?;
         Ok(answer)
     }
@@ -134,15 +137,15 @@ impl Drop for Recording {
     }
 }
 
-/// Tells the server whose program this is. It asks for that itself, but often only after the first message was sent, and then
-/// turns away an app in a sandbox, which can't read the cookie.
-fn show_user(socket: &UnixStream) -> io::Result<()> {
-    let (is_on, length) = (1_i32, size_of::<i32>() as libc::socklen_t);
-    // SAFETY: the socket is open, and the pointer and the length describe a number that lives until the call returns.
-    let result = unsafe {
-        libc::setsockopt(socket.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PASSCRED, (&raw const is_on).cast(), length)
-    };
-    if result == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+/// Sends a message together with the user whose program this is. PulseAudio turns away a program that shows neither that nor
+/// the cookie, which an app in a sandbox can't read. Linux adds the user by itself only if the server has asked for it in time.
+fn send(mut socket: &UnixStream, message: &[u8]) -> io::Result<()> {
+    let user = UCred { pid: process::getpid(), uid: process::getuid(), gid: process::getgid() };
+    let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmCredentials(1))];
+    let mut sender = SendAncillaryBuffer::new(&mut space);
+    sender.push(SendAncillaryMessage::ScmCredentials(user));
+    let sent = net::sendmsg(socket, &[IoSlice::new(message)], &mut sender, SendFlags::NOSIGNAL)?;
+    socket.write_all(&message[sent..])
 }
 
 #[expect(clippy::needless_pass_by_value, reason = "map_err passes it like this")]
