@@ -31,10 +31,6 @@ pub struct PortalShortcuts {
     _stop: Sender<()>,
 }
 
-pub fn has_shortcuts() -> bool {
-    block_on(GlobalShortcuts::new()).is_ok_and(|portal| portal.version() > 0)
-}
-
 /// The desktop may ask the user, and lets them choose other keys.
 pub fn watch_shortcuts(wanted: &[WantedShortcut], on_event: OnEvent) -> Option<PortalShortcuts> {
     let shortcuts: Vec<NewShortcut> = wanted

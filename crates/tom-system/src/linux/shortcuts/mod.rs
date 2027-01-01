@@ -39,9 +39,8 @@ impl Watch {
 enum Source {
     Server(Arc<Display>),
     Devices,
+    /// A desktop that can't watch keys only leaves commands such as `tom press en`.
     Portal(Option<PortalShortcuts>),
-    /// Only commands such as `tom press en`.
-    Nothing,
 }
 
 pub struct Shortcuts {
@@ -70,7 +69,7 @@ impl Shortcuts {
                 *current = portal::watch_shortcuts(wanted, Arc::clone(&self.watch.on_event));
                 Vec::new()
             }
-            Source::Devices | Source::Nothing => Vec::new(),
+            Source::Devices => Vec::new(),
         }
     }
 
@@ -82,7 +81,7 @@ impl Shortcuts {
         match &mut self.source {
             Source::Server(display) => server::ungrab(display),
             Source::Portal(current) => *current = None,
-            Source::Devices | Source::Nothing => {}
+            Source::Devices => {}
         }
     }
 }
@@ -99,7 +98,7 @@ impl Source {
         if devices::watch(watch) {
             return Self::Devices;
         }
-        if portal::has_shortcuts() { Self::Portal(None) } else { Self::Nothing }
+        Self::Portal(None)
     }
 }
 

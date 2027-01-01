@@ -98,6 +98,8 @@ pub struct App {
     /// Shown for a moment at the bottom of the window, until this time.
     notice: Option<(String, f64)>,
     is_confirming_close: bool,
+    /// What the desktop said about it, if the toolkit doesn't know.
+    prefers_dark: Option<bool>,
     updates: Receiver<Update>,
 }
 
@@ -121,6 +123,7 @@ impl App {
             options,
             notice: None,
             is_confirming_close: false,
+            prefers_dark: None,
             updates: receiver,
         };
         (app, updater)
@@ -172,6 +175,7 @@ impl App {
                 return Some(WindowAction::Close);
             }
             Update::Permissions(permissions) => self.options.use_permissions(permissions),
+            Update::PrefersDark(is_dark) => self.prefers_dark = Some(is_dark),
             Update::Download(model, update) => {
                 if let Some(ready) = self.models.handle(model, update) {
                     // Whoever downloads a model wants to use it.
@@ -212,7 +216,10 @@ impl App {
 
     fn apply_theme(&self, ui: &Ui) {
         let is_dark = match self.options.settings.appearance {
-            Appearance::System => ui.input(|input| input.raw.system_theme) != Some(egui::Theme::Light),
+            Appearance::System => {
+                let known = ui.input(|input| input.raw.system_theme).map(|theme| theme == egui::Theme::Dark);
+                known.or(self.prefers_dark).unwrap_or(true)
+            }
             Appearance::Light => false,
             Appearance::Dark => true,
         };

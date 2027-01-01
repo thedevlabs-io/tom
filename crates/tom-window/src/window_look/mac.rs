@@ -6,7 +6,7 @@ use objc2_app_kit::{NSApplication, NSMenu, NSMenuItem};
 use objc2_foundation::NSString;
 use winit::event_loop::EventLoopBuilder;
 use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS, WindowAttributesExtMacOS};
-use winit::window::{Theme, Window, WindowAttributes};
+use winit::window::WindowAttributes;
 
 /// The waiting app has no Dock icon. The window has one for as long as it is open.
 pub fn prepare<T>(builder: &mut EventLoopBuilder<T>) {
@@ -21,10 +21,6 @@ pub fn prepare<T>(builder: &mut EventLoopBuilder<T>) {
 /// The page goes up to the top of the window, below the three buttons.
 pub fn with_look(attributes: WindowAttributes) -> WindowAttributes {
     attributes.with_titlebar_transparent(true).with_title_hidden(true).with_fullsize_content_view(true)
-}
-
-pub fn system_theme(window: &Window) -> Option<Theme> {
-    window.theme()
 }
 
 /// Quitting closes the window, which asks first if a download is going on. Tom itself keeps waiting for its keys.

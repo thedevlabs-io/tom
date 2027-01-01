@@ -143,7 +143,7 @@ impl Runner {
         let window = event_loop.create_window(attributes.with_visible(false)).expect("the system can open a window");
         let window = Rc::new(window);
         let scale = Some(window.scale_factor() as f32);
-        let theme = window_look::system_theme(&window);
+        let theme = window.theme();
         let mut state = egui_winit::State::new(
             self.context.clone(),
             ViewportId::ROOT,

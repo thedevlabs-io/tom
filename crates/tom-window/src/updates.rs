@@ -8,6 +8,7 @@ use egui::Context;
 use tom_core::Failure;
 use tom_core::helper_event::{Message, WindowRequest, WindowUpdate};
 use tom_core::speech_model::SpeechModel;
+use tom_system::desktop;
 use tom_system::permissions::Permissions;
 
 pub enum Update {
@@ -15,6 +16,8 @@ pub enum Update {
     /// Tom was quit, and so the window goes too.
     TomQuit,
     Permissions(Permissions),
+    /// Whether the desktop asks apps to be dark.
+    PrefersDark(bool),
     Download(&'static SpeechModel, DownloadUpdate),
 }
 
@@ -53,6 +56,16 @@ impl Updater {
                 }
             }
             updater.send(Update::TomQuit);
+        });
+    }
+
+    /// Many desktops on Linux only say it when they are asked, and some take long to answer.
+    pub fn look_up_theme(&self) {
+        let updater = self.clone();
+        thread::spawn(move || {
+            if let Some(is_dark) = desktop::prefers_dark() {
+                updater.send(Update::PrefersDark(is_dark));
+            }
         });
     }
 

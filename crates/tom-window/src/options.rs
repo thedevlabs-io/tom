@@ -63,6 +63,7 @@ impl Options {
 
     /// The user may come back from the system's settings, or have plugged in a microphone.
     pub fn look_again(&mut self) {
+        self.updater.look_up_theme();
         self.updater.look_up_permissions();
         self.microphones = microphone::input_devices();
         self.opens_at_login = desktop::opens_at_login();

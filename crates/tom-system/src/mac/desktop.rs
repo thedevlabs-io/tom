@@ -69,6 +69,11 @@ pub fn free_space(folder: &Path) -> Option<u64> {
     keys.into_iter().filter_map(space).max()
 }
 
+/// macOS tells the toolkit of the window whether it is dark.
+pub fn prefers_dark() -> Option<bool> {
+    None
+}
+
 /// Whether times look like 16:05 and not like 4:05 pm.
 pub fn uses_24_hours() -> bool {
     let (template, locale) = (NSString::from_str("j"), NSLocale::currentLocale());
