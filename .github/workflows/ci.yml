@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  mac:
     # GitHub has few machines with macOS 27. One is enough, for trying the app.
     runs-on: macos-26
     timeout-minutes: 30
@@ -25,11 +25,10 @@ jobs:
           persist-credentials: false
       - name: The tag has the version of the app
         if: github.ref_type == 'tag'
-        run: test "v$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)" = "$GITHUB_REF_NAME"
+        run: test "v$(scripts/version.sh)" = "$GITHUB_REF_NAME"
       - run: scripts/release-notes.sh
-      - run: scripts/build-engine.sh
-      - run: scripts/fetch-models.sh
-      - run: swift test
+      - run: rustup toolchain install
+      - run: scripts/check.sh
       - run: scripts/build-app.sh
       # An artifact forgets which files can be run. An archive inside it doesn't.
       - run: tar -czf Tom.tar.gz -C build Tom.app
@@ -42,7 +41,7 @@ jobs:
   # Signs releases with Tom's certificate, so that macOS keeps the permissions when people update. The certificate is a
   # secret that only tags can use, and this job runs none of the code that was built.
   pack:
-    needs: build
+    needs: mac
     runs-on: macos-26
     timeout-minutes: 10
     environment: ${{ github.ref_type == 'tag' && 'release' || '' }}
@@ -76,12 +75,62 @@ jobs:
       - run: scripts/pack-image.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: disk-image
+          name: download-mac
           path: dist/*.dmg
           if-no-files-found: error
 
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { machine: x86_64, runner: ubuntu-24.04 }
+          - { machine: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: scripts/check.sh
+      - run: scripts/package-linux.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: download-linux-${{ matrix.machine }}
+          path: dist/*
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install && rustup component add llvm-tools
+      - run: scripts/check.sh
+      - run: scripts/package-windows.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: download-windows
+          path: dist/*
+          if-no-files-found: error
+
+  # Nothing gets into the main branch without this check, so it stands for all systems.
+  build:
+    needs: [mac, linux, windows]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ join(needs.*.result) }}" = success,success,success
+
   # The oldest macOS that Tom supports, and the ones after it.
-  try:
+  try-mac:
     needs: pack
     strategy:
       fail-fast: false
@@ -95,14 +144,87 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: disk-image
+          name: download-mac
           path: dist
-      - run: scripts/smoke-test.sh dist/*.dmg
+      - run: scripts/smoke-test-mac.sh dist/*.dmg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pictures-${{ matrix.runner }}
+          path: build/test/pictures
+
+  # The oldest and the newest version of each family of distributions.
+  try-linux:
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - debian:11
+          - debian:13
+          - ubuntu:20.04
+          - ubuntu:26.04
+          - almalinux:8
+          - almalinux:10
+          - fedora:latest
+          - archlinux:latest
+          - opensuse/leap:15.6
+          - opensuse/tumbleweed:latest
+        machine: [x86_64]
+        runner: [ubuntu-24.04]
+        include:
+          - { image: "debian:13", machine: aarch64, runner: ubuntu-24.04-arm }
+          - { image: "fedora:latest", machine: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: download-linux-${{ matrix.machine }}
+          path: dist
+      - run: sudo apt-get update -qq && sudo apt-get install -qq -y imagemagick pulseaudio xclip xdotool xterm xvfb > /dev/null
+      - run: scripts/smoke-test-linux.sh "docker.io/${{ matrix.image }}"
+      - name: Name the pictures
+        if: always()
+        run: echo "NAME=$(tr :/ -- <<< '${{ matrix.image }}')" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pictures-${{ env.NAME }}-${{ matrix.machine }}
+          path: build/test/pictures
+
+  try-windows:
+    needs: windows
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2022, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: download-windows
+          path: dist
+      - run: scripts/fetch-test-files.sh
+        shell: bash
+      - run: scripts/smoke-test-windows.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pictures-${{ matrix.runner }}
+          path: build/test/pictures
 
   # Only this job may write, and it runs none of the code that was built.
   release:
     if: github.ref_type == 'tag'
-    needs: try
+    needs: [try-mac, try-linux, try-windows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -115,16 +237,17 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: disk-image
+          pattern: download-*
+          merge-multiple: true
           path: dist
-      - name: Prove that this workflow built the disk image
+      - name: Prove that this workflow built the downloads
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: dist/*.dmg
+          subject-path: dist/*
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           scripts/release-notes.sh > notes.md
-          printf '\n**SHA-256:** `%s`\n' "$(sha256sum dist/*.dmg | cut -d' ' -f1)" >> notes.md
-          gh release create "$GITHUB_REF_NAME" dist/*.dmg --verify-tag --title "Tom ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          (cd dist && printf '\n**SHA-256**\n\n```\n%s\n```\n' "$(sha256sum -- *)") >> notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "Tom ${GITHUB_REF_NAME#v}" --notes-file notes.md

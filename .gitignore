@@ -1,7 +1,5 @@
 .DS_Store
-.build/
 build/
 dist/
 Models/
-Vendor/
 /target/

@@ -4,7 +4,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# The hardened runtime keeps other programs from putting their code into Tom and using its permissions.
-codesign --force --options runtime --entitlements Resources/Tom.entitlements --sign "${TOM_SIGN_IDENTITY:--}" build/Tom.app
-codesign --verify --strict build/Tom.app
+# The hardened runtime keeps other programs from putting their code into Tom and using its permissions. The engine for the
+# bigger models never uses the microphone itself.
+sign() {
+  codesign --force --options runtime --sign "${TOM_SIGN_IDENTITY:--}" "$@"
+}
+sign --identifier io.thedevlabs.tom.engine build/Tom.app/Contents/MacOS/tom-engine
+sign --entitlements Resources/Tom.entitlements build/Tom.app
+codesign --verify --strict --deep build/Tom.app
 echo "Signed build/Tom.app"

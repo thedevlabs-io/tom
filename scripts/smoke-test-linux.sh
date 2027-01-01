@@ -1,0 +1,81 @@
+#!/bin/bash
+# Installs Tom from dist in a distribution of Linux and uses it there: Tom writes down a recording, shows its window, and
+# types what it hears while a key is held. The screen, the keys and the microphone are simulated outside the container, so
+# that nothing is in it but what Tom's package asks for.
+# Needs Podman, Xvfb, xdotool, xclip, xterm, ImageMagick and PulseAudio. Usage: scripts/smoke-test-linux.sh debian:12
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+image=$1
+distribution=$(basename "${image//:/-}")
+package=dist/Tom-$(scripts/version.sh)-linux-$(uname -m)
+pictures=build/test/pictures
+mkdir -p "$pictures"
+scripts/fetch-test-files.sh
+
+export DISPLAY=:7
+Xvfb $DISPLAY -ac -screen 0 1280x800x24 > /dev/null 2>&1 &
+trap 'kill %1; podman rm -f -t 0 tom-test > /dev/null 2>&1' EXIT
+pactl info > /dev/null 2>&1 || pulseaudio --start --exit-idle-time=-1
+pactl list short sinks | grep -q test-voice || {
+  pactl load-module module-null-sink sink_name=test-voice
+  pactl load-module module-remap-source master=test-voice.monitor source_name=test-microphone
+} > /dev/null
+pactl set-default-source test-microphone
+
+podman run --rm -d --name tom-test --ipc host -v "$PWD:/tom" -w /tom -v /tmp/.X11-unix:/tmp/.X11-unix \
+  -v "${XDG_RUNTIME_DIR:-/run/user/$UID}/pulse/native:/pulse" -e PULSE_SERVER=unix:/pulse -e DISPLAY -e TOM_HOME=/tmp/tom \
+  "$image" sleep infinity > /dev/null
+inside() {
+  podman exec tom-test "$@"
+}
+
+echo "Installing Tom in $image"
+chmod +x "$package.AppImage"
+inside sh -euc '
+  cp -r build/test/home $TOM_HOME
+  if command -v apt-get; then
+    apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -qq -y --no-install-recommends "./$0.deb"
+  elif command -v dnf; then
+    dnf install -q -y --nogpgcheck "./$0.rpm"
+  elif command -v zypper; then
+    zypper -q --non-interactive install --allow-unsigned-rpm "./$0.rpm"
+  elif command -v pacman; then
+    pacman -Syu --noconfirm && pacman -U --noconfirm "./$0.pkg.tar.zst"
+  fi' "$package" > build/test/install.log 2>&1 || { tail -20 build/test/install.log; exit 1; }
+
+says_the_sentence() {
+  grep -qi "what you can do for your country"
+}
+for model in tinyasr-en cohere-2-nano; do
+  text=$(inside tom --file build/test/speech.wav $model)
+  echo "$model wrote: $text"
+  says_the_sentence <<< "$text"
+done
+
+text=$(inside "$package.AppImage" --appimage-extract-and-run --file build/test/speech.wav tinyasr-en)
+echo "The AppImage wrote: $text"
+says_the_sentence <<< "$text"
+
+podman exec -d tom-test tom
+timeout 20 xdotool search --sync --name '^Tom$' > /dev/null
+sleep 2
+import -window root "$pictures/$distribution-window.png"
+
+typed=$(mktemp build/test/typed.XXXXXX)
+xterm -e "cat > $typed" &
+timeout 20 xdotool search --sync --class xterm windowfocus
+# The code of the right Ctrl key. Its name would press another one as well.
+xdotool keydown 105
+sleep 1
+paplay --device=test-voice build/test/speech.wav
+import -window root "$pictures/$distribution-listening.png"
+xdotool keyup 105
+sleep 5
+xdotool key Return ctrl+d
+sleep 1
+echo "Tom typed: $(cat "$typed")"
+says_the_sentence < "$typed"
+xclip -selection clipboard -o | says_the_sentence
+echo "The waiting app takes $(awk '/VmRSS/ { printf "%.1f MB", $2 / 1000 }' "/proc/$(pgrep -xo tom)/status")"
+echo "Tom works in $image"

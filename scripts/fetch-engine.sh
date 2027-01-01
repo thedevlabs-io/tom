@@ -19,7 +19,7 @@ if [ ! -f "$folder/lib/transcribe-link.json" ]; then
   mkdir -p "$folder/lib" "$folder/bin" "$folder/include"
   curl -fsSL --retry 3 -o "$folder/engine.tar.gz" \
     "https://github.com/handy-computer/transcribe.cpp/releases/download/v$version/transcribe-native-$version-$1-cpu-vulkan.tar.gz"
-  echo "$checksum  $folder/engine.tar.gz" | (sha256sum --check --quiet 2>/dev/null || shasum -a 256 --check --quiet) >&2
+  [[ $(sha256sum "$folder/engine.tar.gz") == "$checksum "* ]] || { echo "The engine doesn't match its checksum." >&2; exit 1; }
   tar -xzf "$folder/engine.tar.gz" -C "$folder/lib" --strip-components 1
   rm "$folder/engine.tar.gz"
 

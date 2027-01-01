@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 is_intact() {
-  shasum -a 256 --check --status 2>/dev/null <<< "$2  $1"
+  [ -f "$1" ] && [[ $(sha256sum "$1") == "$2 "* ]]
 }
 
 # Usage: fetch <file> <its SHA-256> <address>. Unpacks what ends in .gz.

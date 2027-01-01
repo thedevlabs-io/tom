@@ -5,6 +5,22 @@ All notable changes to Tom are documented here. This project follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-01
+
+Tom now also runs on Windows and Linux.
+
+### Added
+
+- **Windows.** Tom sits next to the clock. Hold the right Ctrl key and speak English, or the
+  right Alt key and speak Tanglish. Tom types the text for you.
+- **Linux.** There are packages for Debian, Ubuntu, Fedora, openSUSE and Arch Linux, and an
+  AppImage for others. Tom works with X11 and Wayland.
+
+### Changed
+
+- **Tom is a new program inside.** It is now written in Rust instead of Swift, and does the
+  same things as before. Your dictations, meetings, words, models and settings stay.
+
 ## [0.6.0] - 2027-01-01
 
 The first public version.

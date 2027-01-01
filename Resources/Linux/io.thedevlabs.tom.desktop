@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Tom
+GenericName=Dictation
+Comment=Turns what you say into text, in English and Tanglish
+Exec=tom
+Icon=io.thedevlabs.tom
+Terminal=false
+Categories=Utility;AudioVideo;Audio;
+Keywords=dictation;speech;voice;transcription;meeting;tanglish;tamil;
+StartupWMClass=io.thedevlabs.tom

@@ -1,0 +1,68 @@
+# For nfpm, which makes the packages of the distributions. scripts/pack-linux.sh fills in the variables.
+name: tom
+version: ${VERSION}
+arch: ${ARCHITECTURE}
+platform: linux
+maintainer: The Dev Labs <https://github.com/thedevlabs-io/tom/issues>
+vendor: The Dev Labs
+homepage: https://github.com/thedevlabs-io/tom
+license: MIT
+section: utils
+description: |-
+  Turns what you say into text, in English and Tanglish
+  Hold a key, speak, and let go: Tom writes down what you said and puts it where
+  you type. It can also write down meetings. Everything happens on your computer.
+
+contents:
+  - src: build/linux/
+    dst: /usr
+    type: tree
+
+deb:
+  compression: xz
+rpm:
+  compression: xz
+
+# The window opens these libraries by name, so the packages can't find them out by themselves. Vulkan makes the bigger
+# models faster, and they also work without it.
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.28)
+      - libgcc-s1 | libgcc1
+      - libstdc++6
+      - libwayland-client0
+      - libx11-6
+      - libx11-xcb1
+      - libxcursor1
+      - libxi6
+      - libxkbcommon0
+    recommends:
+      - libvulkan1
+      - pipewire-pulse | pulseaudio
+      - xdg-desktop-portal
+      - xdg-utils
+  rpm:
+    depends:
+      - glibc >= 2.28
+      - libX11.so.6()(64bit)
+      - libX11-xcb.so.1()(64bit)
+      - libXcursor.so.1()(64bit)
+      - libXi.so.6()(64bit)
+      - libgcc_s.so.1()(64bit)
+      - libstdc++.so.6()(64bit)
+      - libwayland-client.so.0()(64bit)
+      - libxkbcommon.so.0()(64bit)
+    recommends:
+      - libvulkan.so.1()(64bit)
+      - xdg-desktop-portal
+      - xdg-utils
+  archlinux:
+    depends:
+      - gcc-libs
+      - glibc
+      - libx11
+      - libxcursor
+      - libxi
+      - libxkbcommon
+      - wayland
