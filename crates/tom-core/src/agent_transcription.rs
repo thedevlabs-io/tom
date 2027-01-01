@@ -2,7 +2,7 @@
 
 use std::fs::File;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
@@ -46,6 +46,9 @@ impl TranscriptionRequest {
         if let Some(file) = save_to.as_ref().filter(|file| file.exists()) {
             return Err(Failure(format!("There is already a file at {}. Choose another name.", file.display())));
         }
+        if let Some(folder) = save_to.as_ref().and_then(|file| file.parent()).filter(|folder| !folder.is_dir()) {
+            return Err(Failure(format!("There is no folder {}. Make it first.", folder.display())));
+        }
         let with_times = arguments["times"].as_bool().unwrap_or(true);
         let models = find_models(language, with_times || save_to.is_some());
         let Some(&best) = models.first() else {
@@ -64,7 +67,7 @@ impl TranscriptionRequest {
     }
 
     /// Saves what the agent wants to have in a file, and returns what it reads at once.
-    pub fn answer(&self, transcription: &Transcription) -> Result<String, Failure> {
+    pub fn answer(&self, transcription: &Transcription) -> String {
         let mut notes = vec![about(self.model)];
         if self.model.language == Language::Tanglish {
             notes.push(SPELLED_BY_SOUND.to_owned());
@@ -72,22 +75,31 @@ impl TranscriptionRequest {
         if let Some(problem) = &transcription.problem {
             notes.push(format!("Some of it is missing. {problem}"));
         }
-        if let Some(file) = &self.save_to {
-            let json = transcription.json()?;
-            let saved = File::create_new(file).and_then(|mut new| new.write_all(json.as_bytes()));
-            saved.map_err(|error| Failure(format!("Tom couldn’t save {}: {error}", file.display())))?;
-            notes.push(format!("All of it is in {}, with the start and end of every word.", file.display()));
+        let saved = self.save_to.as_ref().map(|file| (file.display(), save(transcription, file)));
+        match &saved {
+            Some((file, Ok(()))) => {
+                notes.push(format!("All of it is in {file}, with the start and end of every word."));
+            }
+            // A recording can take long, so its text isn't thrown away.
+            Some((file, Err(error))) => notes.push(format!("Tom couldn’t save {file}: {error}")),
+            None => {}
         }
         let mut text = transcription.text(self.with_times);
         if text.is_empty() {
             text.push_str("Tom heard no words in it.");
-        } else if self.save_to.is_some() && text.len() > MOST_TEXT {
+        } else if matches!(saved, Some((_, Ok(())))) && text.len() > MOST_TEXT {
             notes.push("Below is only the beginning.".to_owned());
             let end = text[..text.floor_char_boundary(MOST_TEXT)].rfind('\n').unwrap_or(0);
             text.truncate(end);
         }
-        Ok(format!("{}\n\n{}", notes.join(" "), text.trim_end()))
+        format!("{}\n\n{}", notes.join(" "), text.trim_end())
     }
+}
+
+/// Never replaces a file.
+fn save(transcription: &Transcription, file: &Path) -> Result<(), Failure> {
+    let json = transcription.json()?;
+    Ok(File::create_new(file)?.write_all(json.as_bytes())?)
 }
 
 /// The agent may have another working folder than Tom.
@@ -203,6 +215,7 @@ mod tests {
             (json!({"file": recording()}), "which language"),
             (json!({"file": recording(), "language": "fr"}), "which language"),
             (json!({"file": recording(), "language": "ta", "save_to": recording()}), "end in .json"),
+            (json!({"file": recording(), "language": "ta", "save_to": recording().join("a.json")}), "no folder"),
             (json!({"file": recording(), "language": "en"}), "no model for English"),
         ] {
             assert!(refusal(&arguments, only_tamil).contains(expected), "{arguments}");
@@ -236,21 +249,22 @@ mod tests {
             problem: Some("The file is damaged.".into()),
             sentences: sentences(&words, Language::English, &Vocabulary::default()),
         };
-        let answer = request.answer(&transcription).unwrap();
+        let answer = request.answer(&transcription);
         assert!(answer.ends_with("\n\nIt works.") && answer.contains("The file is damaged."), "{answer}");
         let saved: Transcription = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
         assert_eq!(saved, transcription);
         assert!(refusal(&arguments, three).contains("already a file"));
-        // It may have come while Tom was writing.
-        assert!(request.answer(&transcription).is_err());
+        // It may have come while Tom was writing. The text isn't lost then.
+        let answer = request.answer(&transcription);
+        assert!(answer.contains("couldn’t save") && answer.ends_with("It works."), "{answer}");
         let long = Transcription { sentences: vec![transcription.sentences[0].clone(); 9000], ..transcription.clone() };
         let request = TranscriptionRequest { save_to: Some(folder.join("long.json")), ..request };
-        let answer = request.answer(&long).unwrap();
+        let answer = request.answer(&long);
         assert!(
             answer.contains("only the beginning") && answer.len() < MOST_TEXT + 500 && answer.ends_with("It works.")
         );
         let silence = Transcription { sentences: Vec::new(), ..transcription };
         let request = TranscriptionRequest { save_to: None, ..request };
-        assert!(request.answer(&silence).unwrap().ends_with("Tom heard no words in it."));
+        assert!(request.answer(&silence).ends_with("Tom heard no words in it."));
     }
 }

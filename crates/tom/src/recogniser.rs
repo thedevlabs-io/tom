@@ -9,6 +9,10 @@ use tom_core::volume;
 
 use crate::tiny_asr::TinyAsr;
 
+/// So many pieces in a row that couldn't be written mean that the model doesn't work at all. A passage that is too difficult can fail
+/// eight times: both sides of a meeting may have heard it, and the parts of a piece are heard again.
+pub const MOST_FAILURES: usize = 12;
+
 /// An engine that crashes must not take the text with it that was written until then.
 pub fn surviving<T>(work: impl FnOnce() -> Result<T, Failure>) -> Result<T, Failure> {
     let crashed = |_| Err(Failure::new("The model stopped unexpectedly, so some or all of the text is missing."));

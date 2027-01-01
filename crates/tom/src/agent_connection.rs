@@ -66,7 +66,7 @@ impl Transcriptions {
         };
         let running = Arc::clone(&self.running);
         thread::spawn(move || {
-            let result = read_transcription(output, errors, &answer).and_then(|written| wanted.answer(&written));
+            let result = read_transcription(output, errors, &answer).map(|written| wanted.answer(&written));
             // An agent that has changed its mind wants no answer any more.
             if let Some(mut process) = taken(&running, &request) {
                 drop(process.wait());
@@ -94,7 +94,8 @@ impl Drop for Transcriptions {
 fn start_process(wanted: &TranscriptionRequest) -> Result<Child, Failure> {
     let mut command = Command::new(own_program()?);
     command.arg("--transcribe").arg(&wanted.file).args([wanted.model.id, "--json-with-progress"]);
-    Ok(command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?)
+    // The process also ends when this one is ended by force, because its input then closes.
+    Ok(command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?)
 }
 
 /// First comes a line for every percent, and then all of it at once. Without it, the process has said why.

@@ -21,6 +21,7 @@ pub mod keys;
 mod known_words;
 pub mod language;
 pub mod lone_keys;
+pub mod media_timeline;
 pub mod meeting;
 pub mod meeting_store;
 pub mod meeting_text;

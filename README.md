@@ -171,8 +171,8 @@ compared 2,900 words in Tanglish and Tamil and 1,400 in English with the times o
 [forced alignment](https://docs.pytorch.org/audio/stable/generated/torchaudio.pipelines.MMS_FA.html), which is given the right text
 and only looks for its place. 19 of 20 words in Tanglish began within 0.2 seconds of it.
 
-Tom reads MP4, MOV, MKV, M4A, MP3, WAV, AIFF, CAF, FLAC and OGG files with AAC, ALAC, MP3, FLAC, Vorbis or uncompressed sound. It
-can't read Opus, which most WebM files have, or AAC with more than two channels. Turn those into a WAV file first.
+Tom reads most MP4, MOV, MKV, M4A, MP3, WAV, AIFF, CAF, FLAC and OGG files. It can't read Opus, which most WebM files have, or AAC
+with more than two channels. If it can't read a file, it says so. Turn that into a WAV file first.
 
 ## Let coding agents talk to you
 

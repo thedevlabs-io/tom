@@ -1,7 +1,7 @@
 //! Writes down what is said in a video or another recording, with the time of every word.
 
 use std::collections::BTreeMap;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::mpsc::{self, Receiver, SyncSender};
@@ -15,15 +15,13 @@ use tom_core::speech_model::SpeechModel;
 use tom_core::transcript::RecognisedWord;
 use tom_core::transcription::{Transcription, models, rounded, sentences};
 use tom_core::vocabulary::{Vocabulary, VocabularyStore};
-use tom_core::{Failure, Language, storage};
+use tom_core::{Failure, Language, process, storage};
 
 use crate::media_file::MediaFile;
-use crate::recogniser::Recogniser;
+use crate::recogniser::{MOST_FAILURES, Recogniser};
 
 /// Each one needs its own memory and a core of the processor, so more of them would slow down everything else.
 const MOST_AT_ONCE: usize = 4;
-/// So many pieces in a row mean that the model doesn't work at all.
-const MOST_FAILURES: usize = 12;
 
 /// What to print.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -71,6 +69,9 @@ fn write_down(
         Failure(format!("Download {name} in Tom first."))
     })?;
     let media = MediaFile::open(file)?;
+    if output == Output::JsonWithProgress {
+        end_with_agent();
+    }
     let _turn = take_turn()?;
     let on_progress = |percent: u8| {
         if output == Output::JsonWithProgress {
@@ -87,6 +88,14 @@ fn write_down(
         eprintln!("Some of it is missing. {problem}");
     }
     Ok(())
+}
+
+/// The connection of the agent holds the other end of the input, which closes when that process ends, whatever the reason.
+fn end_with_agent() {
+    thread::spawn(|| {
+        drop(io::stdin().read_to_end(&mut Vec::new()));
+        process::end_at_once();
+    });
 }
 
 /// Several agents may want something at the same time, and one recording already keeps the computer busy. The turn ends with the
@@ -120,14 +129,14 @@ fn transcribe(
     });
     let Notes { written, .. } = notes;
     let Written { sections, problem, is_hopeless, .. } = written.into_inner().unwrap_or_else(PoisonError::into_inner);
-    if let Some(problem) = problem.clone().filter(|_| is_hopeless) {
+    if let Some(problem) = problem.clone().filter(|_| is_hopeless || media.length() == 0.0) {
         return Err(problem);
     }
     let words: Vec<RecognisedWord> = sections.into_values().flatten().collect();
     Ok(Transcription {
         language: model.language,
         model: model.id.to_owned(),
-        duration: rounded(media.position()),
+        duration: rounded(media.length()),
         problem: problem.map(|failure| failure.0),
         sentences: sentences(&words, model.language, &vocabulary),
     })
@@ -252,7 +261,8 @@ fn write_sections(waiting: &Mutex<Receiver<(usize, Section)>>, mut recogniser: R
 
 fn words_of(section: &Section, recogniser: &mut Recogniser, notes: &Notes) -> Result<Vec<RecognisedWord>, Failure> {
     let mut hear = |sound: &[f32]| {
-        if notes.is_hopeless() {
+        // Where something is missing in a recording, it can be silent for hours.
+        if notes.is_hopeless() || sound.iter().all(|&sample| sample == 0.0) {
             return Ok(Vec::new());
         }
         notes.words(recogniser.words(sound, &|| {}), seconds(sound.len()))

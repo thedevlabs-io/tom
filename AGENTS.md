@@ -79,9 +79,13 @@ without a microphone. With the id of a model, such as `cohere-2-nano`, it uses t
   the model. The bigger models take one at a time, because each run uses the whole graphics processor. Only one recording is
   written down at a time on a computer, whoever asks.
 - `media_file.rs` reads the sound with [Symphonia](https://github.com/pdeljanov/Symphonia), and `resampler.rs` turns it into 16 kHz.
-  Most encoders put some silence before the sound, 44 ms in a video from an iPhone, and players leave it out. Symphonia only does
-  that for MP3. So `video_index.rs` reads it from the index of the file. It also hides the pictures from Symphonia, which would
-  read every byte of them.
+  Symphonia doesn't know about cuts in a video, or the silence that most encoders put before the sound, 44 ms on an iPhone. Players
+  leave both out. So `video_index.rs` reads them from the index of the file, and `media_timeline.rs` puts the sound where a player
+  has it. It also fills gaps and leaves out overlaps, which clips have that were joined without encoding them again.
+- `video_index.rs` also hides the pictures from Symphonia, which would read every byte of them, and tells it how long a download
+  that stopped early should have been. Otherwise, it wouldn't read such a file at all.
+- When more than about a second is damaged or cut off, the answer has to say so. `next_part` in `media_file.rs` then fails, but only
+  after everything that could be read.
 - TinyASR assumes that it writes every word 0.32 s after hearing it. In Tamil that is too much, and the words came 0.2 s too early.
   `tiny_asr.rs` sets the right number, only for `--transcribe`. Dictations and meetings don't show times that exact.
 - `time_error` in `speech_model.rs` is how far off a model usually is, and decides which one Tom takes when nobody chose. Measure it
