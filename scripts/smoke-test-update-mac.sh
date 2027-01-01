@@ -10,11 +10,13 @@ mkdir -p build
 folder=$(mktemp -d "$PWD/build/update.XXXXXX")
 app=$folder/installed/Tom.app
 keychain=$folder/trial.keychain-db
+# Before macOS 27, codesign only finds what is in the user's list of keychains. Another home folder has a list of its own.
+person=$folder/person
 server=
 close_everything() {
   pkill -f "$app/Contents/MacOS/Tom" || true
   [ -z "$server" ] || kill "$server"
-  security delete-keychain "$keychain"
+  HOME=$person security delete-keychain "$keychain"
   rm -rf "$folder"
 }
 trap close_everything EXIT
@@ -29,8 +31,10 @@ make_certificate() {
   security import "$folder/trial.p12" -k "$keychain" -P trial -T /usr/bin/codesign > /dev/null
   security set-key-partition-list -S apple-tool:,apple: -s -k trial "$keychain" > /dev/null
 }
+mkdir -p "$person/Library/Preferences"
 security create-keychain -p trial "$keychain"
 security unlock-keychain -p trial "$keychain"
+HOME=$person security list-keychains -d user -s "$keychain"
 make_certificate "Tom trial"
 make_certificate "Somebody else"
 
@@ -40,7 +44,10 @@ make_app() {
   ditto "$source" "$1"
   plutil -replace CFBundleIdentifier -string io.thedevlabs.tom.trial "$1/Contents/Info.plist"
   plutil -replace CFBundleShortVersionString -string "$2" "$1/Contents/Info.plist"
-  codesign --force --deep --options runtime --keychain "$keychain" --sign "$3" "$1" 2> /dev/null
+  HOME=$person codesign --force --deep --options runtime --keychain "$keychain" --sign "$3" "$1" 2> "$folder/signing" || {
+    cat "$folder/signing" >&2
+    return 1
+  }
 }
 version_of() {
   plutil -extract CFBundleShortVersionString raw "$1/Contents/Info.plist"
