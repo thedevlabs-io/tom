@@ -2,8 +2,8 @@ use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
 use egui::{
-    Align, Align2, Area, Context, CursorIcon, Frame, Id, Layout, Margin, Order, Rect, Role, Sense, Ui, UiBuilder,
-    WidgetInfo, pos2, vec2,
+    Align, Align2, Area, Context, CursorIcon, Frame, Id, Layout, Margin, Order, Rect, Response, Role, Sense, Ui,
+    UiBuilder, WidgetInfo, pos2, vec2,
 };
 use tom_core::accent_color::AccentColor;
 use tom_core::agent_messages::AgentMessages;
@@ -11,6 +11,7 @@ use tom_core::dictation_history::DictationHistory;
 use tom_core::helper_event::{WindowRequest, WindowUpdate};
 use tom_core::meeting_store::MeetingStore;
 use tom_core::settings::{Appearance, SettingsStore, USUAL_SIDEBAR_WIDTH};
+use tom_core::update::{CURRENT_VERSION, UpdateStatus};
 use tom_core::vocabulary::VocabularyStore;
 use tom_core::voice_files::VoiceFiles;
 
@@ -117,6 +118,9 @@ pub struct App {
     is_confirming_close: bool,
     /// What the desktop said about it, if the toolkit doesn't know.
     prefers_dark: Option<bool>,
+    pub update_status: UpdateStatus,
+    /// Whether the page Settings has to scroll to the updates.
+    pub scrolls_to_updates: bool,
     updates: Receiver<Update>,
 }
 
@@ -143,6 +147,8 @@ impl App {
             notice: None,
             is_confirming_close: false,
             prefers_dark: None,
+            update_status: UpdateStatus::default(),
+            scrolls_to_updates: false,
             updates: receiver,
         };
         (app, updater)
@@ -161,6 +167,11 @@ impl App {
             self.options.stop_picking();
             self.pane = pane;
         }
+    }
+
+    fn show_updates(&mut self) {
+        self.go_to(Pane::Settings);
+        self.scrolls_to_updates = true;
     }
 
     /// Whether the window may close now. Otherwise it asks the user.
@@ -199,7 +210,14 @@ impl App {
                 self.go_to(Pane::Models);
                 return Some(WindowAction::ComeToFront);
             }
+            Update::WaitingApp(WindowUpdate::ShowUpdates) => {
+                self.show_updates();
+                return Some(WindowAction::ComeToFront);
+            }
             Update::WaitingApp(WindowUpdate::Notice(text)) => self.show_notice_since(text, now),
+            Update::WaitingApp(WindowUpdate::UpdateStatus(line)) => {
+                self.update_status = UpdateStatus::from_line(&line).unwrap_or_default();
+            }
             Update::TomQuit => {
                 self.save_drafts();
                 return Some(WindowAction::Close);
@@ -333,7 +351,14 @@ impl App {
         let layout = Layout::top_down(Align::Center);
         let mut bottom = ui.new_child(UiBuilder::new().id_salt("version").max_rect(version).layout(layout));
         let ink = theme.muted.gamma_multiply(0.75);
-        line(&mut bottom, concat!("v", env!("CARGO_PKG_VERSION")), sans(10.0).letters(0.4), ink);
+        line(&mut bottom, &format!("v{CURRENT_VERSION}"), sans(10.0).letters(0.4), ink);
+        if let Some(version) = self.update_status.waiting_version().map(str::to_owned) {
+            let place = Rect::from_min_size(pos2(inside.left(), place.bottom() - 116.0), vec2(inside.width(), 34.0));
+            if update_button(&mut ui.new_child(UiBuilder::new().id_salt("update").max_rect(place)), &version).clicked()
+            {
+                self.show_updates();
+            }
+        }
     }
 
     fn show_item(&self, ui: &mut Ui, pane: Pane) -> bool {
@@ -376,6 +401,20 @@ impl App {
             self.options.change(|_| {});
         }
     }
+}
+
+/// Says above the maker that a newer version waits.
+fn update_button(ui: &mut Ui, version: &str) -> Response {
+    let theme = Theme::of(ui);
+    let name = format!("Update to {version}");
+    let (place, response) = ui.allocate_exact_size(ui.available_size(), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, &name));
+    let surface = if response.hovered() || response.has_focus() { theme.raised } else { theme.selected };
+    ui.painter().rect_filled(place, CONTROL_CORNER, surface);
+    ui.painter().circle_filled(place.left_center() + vec2(19.0, 0.0), 3.5, theme.accent);
+    let text = ui.painter().layout_job(sans(13.0).medium().job(&name, theme.text));
+    ui.painter().galley(pos2(place.left() + 39.0, place.center().y - text.size().y / 2.0), text, theme.text);
+    response
 }
 
 fn show_name(ui: &mut Ui, accent: AccentColor) {

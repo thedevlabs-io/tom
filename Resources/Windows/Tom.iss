@@ -33,6 +33,14 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\Tom.exe"; Description: "Open Tom"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Tom.exe"; Parameters: "{param:open}"; Flags: nowait; Check: IsUpdate
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM Tom.exe"; Flags: runhidden; RunOnceId: "CloseTom"
+
+; Tom runs the installer itself to update, and says how it wants to be opened after that.
+[Code]
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:open}') <> '';
+end;

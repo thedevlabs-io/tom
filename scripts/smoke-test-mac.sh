@@ -20,6 +20,8 @@ for model in tinyasr-en cohere-2-nano; do
   grep -qi "what you can do for your country" <<< "$text"
 done
 
+scripts/smoke-test-update-mac.sh "$folder/Tom.app"
+
 # The window closes when nobody is at the other end any more.
 mkdir -p build/test/pictures
 sleep 6 | "$tom" --window > /dev/null &

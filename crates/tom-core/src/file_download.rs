@@ -81,6 +81,16 @@ pub(crate) fn download(wanted: &Wanted, is_stopped: &AtomicBool, on_progress: &i
     }
 }
 
+/// Returns a short text, such as the answer to a question.
+pub(crate) fn text(address: &str) -> Result<String, Failure> {
+    let response = agent().get(address).call();
+    let mut response = response.map_err(|error| Failure(format!("Tom can’t reach the server: {error}")))?;
+    if !response.status().is_success() {
+        return Err(Failure::new("The server doesn’t answer right now. Please try again later."));
+    }
+    response.body_mut().read_to_string().map_err(|error| Failure(format!("Tom can’t reach the server: {error}")))
+}
+
 /// Asks for the rest of the file. Returns it with the place where it starts.
 fn open(wanted: &Wanted, received: u64, file: &mut File) -> Result<(impl Read + Send + use<>, u64), Failure> {
     let mut request = agent().get(&wanted.source);

@@ -1,5 +1,5 @@
-# Installs Tom from dist and uses it: Tom writes down a recording and shows its window. Then it is updated while it runs, and
-# removed. With a sound card whose microphone hears what the speakers play, Tom also types what it hears while a key is held,
+# Installs Tom from dist and uses it: Tom writes down a recording and shows its window. Then it updates itself, is updated by
+# hand while it runs, and is removed. With a sound card whose microphone hears what the speakers play, Tom also types what it hears while a key is held,
 # and records a meeting. Usage, after scripts/fetch-test-files.sh: scripts/smoke-test-windows.ps1 [-HasSound]
 param([switch] $HasSound)
 $ErrorActionPreference = "Stop"
@@ -94,6 +94,25 @@ if ($HasSound) {
     }
     $form.Close()
 }
+
+# GitHub's place is taken by a small server, which offers the same installer as a newer version.
+$offer = "Tom-999.0.0-windows-x86_64.exe"
+$releases = New-Item -ItemType Directory -Force build/test/releases
+Copy-Item $installer "$releases/$offer"
+$file = @{ name = $offer; size = $installer.Length; browser_download_url = "http://127.0.0.1:8765/$offer" }
+$file.digest = "sha256:" + (Get-FileHash $installer -Algorithm SHA256).Hash.ToLower()
+@{ tag_name = "v999.0.0"; assets = @($file) } | ConvertTo-Json -Depth 4 | Set-Content "$releases/latest"
+$server = Start-Process python -ArgumentList "-m", "http.server", "8765", "--bind", "127.0.0.1", "--directory", $releases -PassThru
+$env:TOM_RELEASES = "http://127.0.0.1:8765/latest"
+Wait-Until "the server" { try { Invoke-WebRequest $env:TOM_RELEASES -UseBasicParsing } catch { $false } }
+$news = "" | & $tom --install-update --after-update | Out-String
+"The update: $news"
+if ($news -notmatch "restarting") { throw "Tom can't update itself." }
+Wait-Until "the old Tom to close" { $app.HasExited }
+function Get-UpdatedTom { Get-CimInstance Win32_Process | Where-Object CommandLine -match 'Tom\.exe"? +--after-update$' }
+Wait-Until "the new Tom to start" { Get-UpdatedTom }
+$app = Get-Process -Id (Get-UpdatedTom).ProcessId
+Stop-Process $server
 
 Start-Process $installer -ArgumentList /VERYSILENT -Wait
 Wait-Until "the old Tom to close" { $app.HasExited }

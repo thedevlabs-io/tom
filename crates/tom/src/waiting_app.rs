@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::io::{self, Write};
-use std::thread;
 use std::time::{Duration, Instant};
+use std::{env, thread};
 
 use tom_core::helper_event::{HelperEvent, HelperRequest, Message, WindowRequest, WindowUpdate};
 use tom_core::lone_keys::KeyEvent;
@@ -9,7 +9,8 @@ use tom_core::settings::Settings;
 #[cfg(target_os = "macos")]
 use tom_core::settings::SettingsStore;
 use tom_core::shortcut::{Shortcut, ShortcutAction};
-use tom_core::{Language, process};
+use tom_core::update::{self, UpdateStatus};
+use tom_core::{Language, process, storage};
 use tom_system::desktop::{self, PASTE_KEYS, SYSTEM_NAME, Setting};
 use tom_system::icon::{DictationState, Icon, Mark};
 use tom_system::main_loop::{self, Mailbox, SystemEvent};
@@ -18,9 +19,10 @@ use tom_system::permissions::{Permission, Permissions};
 use tom_system::shortcuts::{Shortcuts, WantedShortcut};
 use tom_system::tray::{Tray, TrayEvent};
 
-use crate::dictation;
 use crate::helper_process::HelperProcess;
 use crate::menu::{Menu, MenuAction};
+use crate::updater::{AFTER_UPDATE, AFTER_UPDATE_WITH_WINDOW, Updater};
+use crate::{agent_connection, dictation};
 
 /// Dictations and meetings say all the time that they are still writing. They give up by themselves when their model has done
 /// nothing for half an hour, and need up to 14 minutes more to notice it.
@@ -29,6 +31,10 @@ const LONGEST_SILENCE: Duration = Duration::from_hours(1);
 const SHORTEST_HOLD: Duration = Duration::from_millis(300);
 /// Someone who wants to stop may press the key just after Tom stopped by itself. That must not start again.
 const PAUSE_AFTER_OWN_STOP: Duration = Duration::from_secs(5);
+/// The network may not be there yet when the user has just logged in.
+const TIME_UNTIL_FIRST_LOOK: Duration = Duration::from_mins(1);
+/// How often Tom thinks of updates. It installs one by itself only if nobody has used Tom for so long.
+const TIME_BETWEEN_THOUGHTS: Duration = Duration::from_mins(10);
 
 enum Event {
     System(SystemEvent),
@@ -39,6 +45,8 @@ enum Event {
     Meeting(u32, Option<String>),
     Window(Option<String>),
     PermissionsKnown(Permissions),
+    Update(Option<String>),
+    ThinkOfUpdates,
 }
 
 /// The part of Tom that is always running. It only watches the shortcuts and shows an icon; dictations, meetings and the
@@ -62,6 +70,8 @@ struct WaitingApp {
     window: Option<HelperProcess>,
     last_number: u32,
     last_own_stops: HashMap<ShortcutAction, Instant>,
+    last_use: Instant,
+    updater: Updater,
 }
 
 struct Dictation {
@@ -91,6 +101,8 @@ pub fn run() -> ! {
         window: None,
         last_number: 0,
         last_own_stops: HashMap::new(),
+        last_use: Instant::now(),
+        updater: Updater::default(),
     };
     app.show_status();
     main_loop::run(&mailbox, Event::System, move |event| app.handle(event))
@@ -109,6 +121,9 @@ fn take_over_earlier_settings() {
 
 impl WaitingApp {
     fn handle(&mut self, event: Event) {
+        if !matches!(event, Event::Update(_) | Event::ThinkOfUpdates) {
+            self.last_use = Instant::now();
+        }
         match event {
             Event::System(event) => self.handle_system(event),
             Event::Key(KeyEvent::Pressed(action)) => self.press(action),
@@ -122,6 +137,11 @@ impl WaitingApp {
                 self.menu.permissions = Some(permissions);
                 self.show_status();
             }
+            Event::Update(line) => self.hear_from_updater(line.as_deref()),
+            Event::ThinkOfUpdates => self.think_of_updates(),
+        }
+        if matches!(self.updater.status(), UpdateStatus::Restarting(_)) && !self.is_busy() {
+            process::end_at_once();
         }
     }
 
@@ -132,14 +152,22 @@ impl WaitingApp {
                     process::end_at_once();
                 }
                 self.register_shortcuts();
-                if !is_login {
+                let is_after = |update: &str| env::args().any(|argument| argument == update);
+                if !is_login && !is_after(AFTER_UPDATE) {
                     self.open_window(&WindowUpdate::ComeToFront);
+                }
+                if is_after(AFTER_UPDATE) || is_after(AFTER_UPDATE_WITH_WINDOW) {
+                    update::delete_downloads();
+                }
+                // A copy that is being tested isn't replaced by another one.
+                if storage::test_folder().is_none() {
+                    self.mailbox.send_after(TIME_UNTIL_FIRST_LOOK, Event::ThinkOfUpdates);
+                    self.mailbox.send_every(TIME_BETWEEN_THOUGHTS, || Event::ThinkOfUpdates);
                 }
             }
             SystemEvent::OpenedAgain => self.open_window(&WindowUpdate::ComeToFront),
             SystemEvent::KeysChosen => self.tell_window(&WindowUpdate::KeysChosen),
-            // Dictations and meetings notice it, and save what they heard.
-            SystemEvent::Quit => process::end_at_once(),
+            SystemEvent::Quit => self.quit(),
         }
     }
 
@@ -187,7 +215,17 @@ impl WaitingApp {
             MenuAction::AllowMicrophone => self.ask_for_microphone(),
             MenuAction::AllowSystemSound => desktop::open_setting(Setting::SystemSound),
             MenuAction::AllowPasting => desktop::ask_to_paste(),
-            MenuAction::Quit => process::end_at_once(),
+            MenuAction::LookForUpdate => {
+                self.look_for_update();
+                self.open_window(&WindowUpdate::ShowUpdates);
+            }
+            MenuAction::InstallUpdate => self.install_update(),
+            MenuAction::OpenUpdatePage => {
+                if let Some(version) = self.updater.status().waiting_version() {
+                    desktop::open(&update::page(version));
+                }
+            }
+            MenuAction::Quit => self.quit(),
         }
     }
 
@@ -468,6 +506,7 @@ impl WaitingApp {
                 Ok(process) => self.window = Some(process),
                 Err(error) => return self.notify(&format!("Tom couldn’t open its window: {error}")),
             }
+            self.tell_window(&WindowUpdate::UpdateStatus(self.updater.status().line()));
         }
         self.tell_window(update);
     }
@@ -490,6 +529,8 @@ impl WaitingApp {
             }
             Some(WindowRequest::AskToPaste) => desktop::ask_to_paste(),
             Some(WindowRequest::LookChanged) => self.use_new_look(),
+            Some(WindowRequest::LookForUpdate) => self.look_for_update(),
+            Some(WindowRequest::InstallUpdate) => self.install_update(),
             Some(WindowRequest::StartMeeting | WindowRequest::StopMeeting) | None => {}
         }
     }
@@ -508,7 +549,72 @@ impl WaitingApp {
         }
     }
 
+    // MARK: - Updates
+
+    fn think_of_updates(&mut self) {
+        if !Settings::load().updates_itself {
+            return;
+        }
+        if self.updater.is_due() {
+            self.look_for_update();
+        } else if matches!(self.updater.status(), UpdateStatus::Ready(_)) && self.is_unused() {
+            let mailbox = self.mailbox.clone();
+            self.updater.install(false, move |line| mailbox.send(Event::Update(line)));
+        }
+    }
+
+    fn look_for_update(&mut self) {
+        let mailbox = self.mailbox.clone();
+        self.updater.look(move |line| mailbox.send(Event::Update(line)));
+        self.show_update();
+    }
+
+    /// The user asked for it.
+    fn install_update(&mut self) {
+        if self.is_busy() {
+            return self.notify("Tom is still at work. Restart it when your recording is written down.");
+        }
+        let mailbox = self.mailbox.clone();
+        self.updater.install(true, move |line| mailbox.send(Event::Update(line)));
+        self.show_update();
+    }
+
+    fn hear_from_updater(&mut self, line: Option<&str>) {
+        self.updater.hear(line);
+        if let Some(version) = self.updater.take_news() {
+            self.notify(&format!("Tom {version} is out."));
+        }
+        self.show_update();
+    }
+
+    fn show_update(&mut self) {
+        let status = self.updater.status().clone();
+        self.tell_window(&WindowUpdate::UpdateStatus(status.line()));
+        // The menu doesn't say how far a download is.
+        if std::mem::discriminant(&status) != std::mem::discriminant(&self.menu.update) {
+            self.menu.update = status;
+            self.show_status();
+        }
+    }
+
+    /// Whether nobody would notice a restart. On Windows, the installer also closes the connections of agents.
+    fn is_unused(&self) -> bool {
+        let is_quiet = self.window.is_none() && self.last_use.elapsed() >= TIME_BETWEEN_THOUGHTS;
+        is_quiet && !self.is_busy() && !(cfg!(windows) && agent_connection::is_any_open())
+    }
+
+    /// Whether ending Tom now would lose something.
+    fn is_busy(&self) -> bool {
+        !self.dictations.is_empty() || !self.meetings.is_empty()
+    }
+
     // MARK: - Shared
+
+    /// Dictations and meetings notice it, and save what they heard.
+    fn quit(&mut self) -> ! {
+        self.updater.stop();
+        process::end_at_once()
+    }
 
     fn next_number(&mut self) -> u32 {
         self.last_number += 1;

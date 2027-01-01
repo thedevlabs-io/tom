@@ -28,7 +28,8 @@ Open Tom, choose Meetings and click Record Meeting when your call begins. macOS 
 system audio, which is how it hears the others. Tell them that you're recording.
 
 
-Tom only goes online to download a model. What you say stays on your Mac, and Tom keeps the text, not the sound.
+What you say stays on your Mac, and Tom keeps the text, not the sound. It only goes online to download a model and
+new versions of itself. You can turn that off in its settings.
 
 To remove Tom, quit it from its icon and drag it from Applications to the Bin. Your dictations, meetings and
 models are in the folder Library/Application Support/Tom in your home folder.

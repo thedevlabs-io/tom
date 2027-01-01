@@ -41,6 +41,7 @@ pub mod tanglish;
 mod testing;
 mod text;
 pub mod transcript;
+pub mod update;
 pub mod vocabulary;
 pub mod voice_files;
 pub mod volume;

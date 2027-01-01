@@ -5,6 +5,12 @@ All notable changes to Tom are documented here. This project follows
 
 ## [Unreleased]
 
+### Added
+
+- **Tom updates itself** on macOS and Windows, when you haven't used it for ten minutes. On
+  Linux it tells you about new versions. You can turn that off under Settings, look for a new
+  version yourself, and see there and in the menu when one is waiting.
+
 ## [0.7.0] - 2027-01-01
 
 Tom now also runs on Windows and Linux.
