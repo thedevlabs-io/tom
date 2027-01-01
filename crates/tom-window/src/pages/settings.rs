@@ -114,7 +114,7 @@ const BEFORE_PASTING: &str = if cfg!(target_os = "macos") {
 const WAITING_TO_PASTE: &str = if cfg!(target_os = "macos") {
     "macOS doesn’t allow it yet. If Tom is already on in the list, it belongs to an older version: remove it with − and add Tom again."
 } else {
-    "Your desktop doesn’t allow it yet."
+    "Your desktop calls this remote control. When it asks you, allow the interaction and let it remember your answer."
 };
 
 /// Some systems ask the user whether Tom may paste. On the others, they say it here.
