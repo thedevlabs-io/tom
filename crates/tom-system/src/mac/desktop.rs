@@ -12,7 +12,7 @@ use objc2_foundation::{
     NSURLResourceKey, NSURLVolumeAvailableCapacityForImportantUsageKey, NSURLVolumeAvailableCapacityKey,
 };
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
-use tom_core::Failure;
+use tom_core::{Failure, storage};
 
 use super::main_loop::first_thread;
 use crate::desktop::{Pasting, Setting};
@@ -102,6 +102,10 @@ pub fn ask_to_paste() {
 /// Two copies would both answer the same keys, such as an old one and the one on a disk image. The newest stays, so the
 /// answer is always that this one may run.
 pub fn become_the_only_copy() -> bool {
+    // A test must not close the Tom that somebody is using.
+    if storage::test_folder().is_some() {
+        return true;
+    }
     let Some(identifier) = NSBundle::mainBundle().bundleIdentifier() else { return true };
     let own = std::process::id().cast_signed();
     for copy in NSRunningApplication::runningApplicationsWithBundleIdentifier(&identifier) {

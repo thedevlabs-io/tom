@@ -7,9 +7,13 @@ use std::path::{Path, PathBuf};
 
 use crate::failure::Failure;
 
-/// Tom's folder. TOM_HOME moves it, for tests.
 pub fn folder() -> PathBuf {
-    env::var_os("TOM_HOME").map_or_else(usual_folder, PathBuf::from)
+    test_folder().unwrap_or_else(usual_folder)
+}
+
+/// A copy of Tom that is only being tested keeps its files elsewhere.
+pub fn test_folder() -> Option<PathBuf> {
+    env::var_os("TOM_HOME").map(PathBuf::from)
 }
 
 #[cfg(target_os = "macos")]

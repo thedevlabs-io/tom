@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread;
 
-use tom_core::Failure;
 use tom_core::moment::Moment;
+use tom_core::{Failure, storage};
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, FILETIME, GetLastError, LPARAM, SYSTEMTIME, WPARAM};
 use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_ITIME};
 use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
@@ -91,9 +91,9 @@ pub fn ask_to_paste() {}
 
 /// Returns false if another copy was there first. That one then shows its window.
 pub fn become_the_only_copy() -> bool {
-    // A copy with files of its own, as for a test, doesn't count.
-    let name =
-        Wide::new(format!("Local\\{WAITING_CLASS} {}", env::var("TOM_HOME").unwrap_or_default().replace('\\', "/")));
+    // A test has nothing to do with the Tom that somebody is using.
+    let test = storage::test_folder().map_or_default(|folder| folder.display().to_string().replace('\\', "/"));
+    let name = Wide::new(format!("Local\\{WAITING_CLASS}{test}"));
     // SAFETY: the text lives during the call. The mutex stays until this process ends.
     let is_first = unsafe {
         let mutex = CreateMutexW(None, false, name.pointer());
