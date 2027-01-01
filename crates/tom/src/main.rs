@@ -1,5 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod agent_connection;
 mod dictation;
 mod file_transcription;
 mod helper;
@@ -9,8 +10,10 @@ mod meeting_recording;
 mod menu;
 mod paster;
 mod recogniser;
+mod speech;
 mod tiny_asr;
 mod transcriber;
+mod voice;
 mod waiting_app;
 mod waiting_sound;
 
@@ -28,6 +31,10 @@ fn main() -> ExitCode {
     desktop::use_small_pages();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    #[cfg(windows)]
+    if let ["--mcp" | "--speak" | "--say" | "--voice", ..] = arguments[..] {
+        desktop::end_when_asked();
+    }
     let language = arguments.last().and_then(|code| Language::with_code(code));
     match (&arguments[..], language) {
         (["--dictate", ..], Some(language)) => {
@@ -40,6 +47,10 @@ fn main() -> ExitCode {
         }
         (["--window"], _) => tom_window::run(),
         (["--permissions"], _) => std::process::exit(Permissions::known().code()),
+        (["--mcp"], _) => agent_connection::run(),
+        (["--speak", message], _) => speech::run(message),
+        (["--say", text], _) => speech::try_out(text),
+        (["--voice"], _) => voice::run(),
         (["--file", file, language_or_model], _) => transcribe(file, language_or_model),
         ([] | ["--at-login"], _) => waiting_app::run(),
         #[cfg(target_os = "linux")]

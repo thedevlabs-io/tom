@@ -52,6 +52,12 @@ opt-level = "s"
 [profile.dist.package.tinyasr]
 opt-level = 3
 
+[profile.dist.package.xn]
+opt-level = 3
+
 # Without this, a test that listens to a sentence would take a minute.
 [profile.dev.package.tinyasr]
+opt-level = 3
+
+[profile.dev.package.xn]
 opt-level = 3
