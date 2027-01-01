@@ -9,6 +9,10 @@ use tom_core::volume;
 
 use crate::tiny_asr::TinyAsr;
 
+/// So many pieces in a row that couldn't be written mean that the model doesn't work at all. A passage that is too difficult can fail
+/// eight times: both sides of a meeting may have heard it, and the parts of a piece are heard again.
+pub const MOST_FAILURES: usize = 12;
+
 /// An engine that crashes must not take the text with it that was written until then.
 pub fn surviving<T>(work: impl FnOnce() -> Result<T, Failure>) -> Result<T, Failure> {
     let crashed = |_| Err(Failure::new("The model stopped unexpectedly, so some or all of the text is missing."));
@@ -27,6 +31,15 @@ impl Recogniser {
             Engine::TinyAsr => Self::TinyAsr(Box::new(TinyAsr::new(model, vocabulary)?)),
             Engine::Transcribe => Self::Transcribe(EngineProcess::new(model, vocabulary)?),
         })
+    }
+
+    /// One more with the same model in memory, to hear several things at once. The bigger models have none: a single one uses the
+    /// whole graphics processor.
+    pub fn another(&self) -> Option<Self> {
+        match self {
+            Self::TinyAsr(engine) => Some(Self::TinyAsr(engine.clone())),
+            Self::Transcribe(_) => None,
+        }
     }
 
     /// Calls back each time that the model has done a part of the work. After a failure, it can still be used for other sound.

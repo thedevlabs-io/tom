@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
+use std::ops::Range;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -8,6 +9,8 @@ use crate::failure::Failure;
 use crate::id::Id;
 use crate::storage;
 use crate::text::{is_word_part, tidy, with_capital};
+use crate::transcript::{RecognisedWord, text_of};
+use crate::word_times;
 
 /// A word or name that Tom should know, and how Tom has got it wrong before.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -107,26 +110,68 @@ impl Vocabulary {
     /// otherwise "The Dev Labs" instead of "Dev Labs" would turn into "The The Dev Labs".
     pub fn corrected(&self, text: &str) -> String {
         let mut result = String::with_capacity(text.len());
-        let mut previous = None;
-        let mut rest = text;
-        while let Some(letter) = rest.chars().next() {
-            if !previous.is_some_and(is_word_part)
-                && let Some((wanted, length)) = self.find_at_start(rest)
-            {
-                let found = &rest[..length];
-                match &wanted.correction {
-                    Some(correction) => result.push_str(&capitalised(correction, found)),
-                    None => result.push_str(found),
-                }
-                previous = found.chars().next_back();
-                rest = &rest[length..];
-                continue;
-            }
-            result.push(letter);
-            previous = Some(letter);
-            rest = &rest[letter.len_utf8()..];
+        let mut end = 0;
+        for (place, correction) in self.corrections(text) {
+            result.push_str(&text[end..place.start]);
+            result.push_str(&correction);
+            end = place.end;
         }
+        result + &text[end..]
+    }
+
+    /// Corrects the words of a sentence. What takes the place of several words shares their time.
+    pub fn corrected_words(&self, sentence: &[RecognisedWord]) -> Vec<RecognisedWord> {
+        let mut result = Vec::with_capacity(sentence.len());
+        let mut end = 0;
+        for changed in self.changed_words(sentence) {
+            result.extend_from_slice(&sentence[end..changed.start]);
+            let words = &sentence[changed.clone()];
+            let text = self.corrected(&text_of(words));
+            let texts: Vec<&str> = text.split_whitespace().collect();
+            if texts.len() == words.len() {
+                let renamed = words.iter().zip(texts);
+                result.extend(renamed.map(|(word, text)| RecognisedWord { text: text.to_owned(), ..word.clone() }));
+            } else {
+                result.extend(word_times::spread(&texts, words[0].start..words[words.len() - 1].end, &[]));
+            }
+            end = changed.end;
+        }
+        result.extend_from_slice(&sentence[end..]);
         result
+    }
+
+    /// Which words of the sentence have to be corrected together.
+    fn changed_words(&self, sentence: &[RecognisedWord]) -> Vec<Range<usize>> {
+        let starts = sentence.iter().scan(0, |next, word| Some(std::mem::replace(next, *next + word.text.len() + 1)));
+        let starts: Vec<usize> = starts.collect();
+        let word_at = |position: usize| starts.partition_point(|&start| start <= position) - 1;
+        let mut changed: Vec<Range<usize>> = Vec::new();
+        for (place, _) in self.corrections(&text_of(sentence)) {
+            let words = word_at(place.start)..word_at(place.end - 1) + 1;
+            match changed.last_mut().filter(|last| words.start < last.end) {
+                Some(last) => last.end = last.end.max(words.end),
+                None => changed.push(words),
+            }
+        }
+        changed
+    }
+
+    /// Every place in the text that is wrong, and what belongs there.
+    fn corrections(&self, text: &str) -> Vec<(Range<usize>, String)> {
+        let mut corrections = Vec::new();
+        let mut previous = None;
+        let mut start = 0;
+        while let Some(letter) = text[start..].chars().next() {
+            let found = if previous.is_some_and(is_word_part) { None } else { self.find_at_start(&text[start..]) };
+            let place = start..start + found.map_or(letter.len_utf8(), |(_, length)| length);
+            let part = &text[place.clone()];
+            if let Some(correction) = found.and_then(|(wanted, _)| wanted.correction.as_deref()) {
+                corrections.push((place.clone(), capitalised(correction, part)));
+            }
+            previous = part.chars().next_back();
+            start = place.end;
+        }
+        corrections
     }
 
     fn find_at_start(&self, text: &str) -> Option<(&Wanted, usize)> {
@@ -299,6 +344,35 @@ mod tests {
                 ("Use the port, not the bort.", "Use the board, not the port."),
             ],
         );
+    }
+
+    #[test]
+    fn keeps_the_times_of_corrected_words() {
+        let vocabulary = Vocabulary::new(vec![
+            VocabularyWord::new("midweek", &["mid weed"], false),
+            VocabularyWord::new("The Dev Labs", &["Dev Labs"], false),
+            VocabularyWord::new("Karthik", &["Cartic"], false),
+        ]);
+        let corrected = |text: &str| -> Vec<(String, f64, f64)> {
+            let words = text.split(' ').enumerate();
+            let words: Vec<_> = words.map(|(at, word)| RecognisedWord::new(word, at as f64, at as f64 + 0.8)).collect();
+            let words = vocabulary.corrected_words(&words);
+            words.into_iter().map(|word| (word.text, word.start, word.end)).collect()
+        };
+        let word = |text: &str, start, end| (text.to_owned(), start, end);
+        assert_eq!(
+            corrected("Call cartic, please."),
+            [word("Call", 0.0, 0.8), word("Karthik,", 1.0, 1.8), word("please.", 2.0, 2.8)]
+        );
+        assert_eq!(
+            corrected("The mid weed's (mid weed) call"),
+            [word("The", 0.0, 0.8), word("midweek's", 1.0, 2.8), word("(midweek)", 3.0, 4.8), word("call", 5.0, 5.8)]
+        );
+        // Three words share the time of two.
+        let names = corrected("At Dev Labs");
+        assert_eq!(names.iter().map(|(text, ..)| text.as_str()).collect::<Vec<_>>(), ["At", "The", "Dev", "Labs"]);
+        assert!(names[1].1 == 1.0 && names[1].2 == names[2].1 && (names[3].2 - 2.8).abs() < 1e-9, "{names:?}");
+        assert_eq!(corrected("Nothing here"), [word("Nothing", 0.0, 0.8), word("here", 1.0, 1.8)]);
     }
 
     #[test]

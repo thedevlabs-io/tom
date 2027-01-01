@@ -32,6 +32,14 @@ pub fn show(ui: &mut Ui, app: &mut App) {
             ui.add_space(12.0);
         }
         setting_group(ui, |rows| offer_invitation(rows, agents));
+        if options.settings.agents.may_transcribe {
+            ui.add_space(12.0);
+            let note = "Then ask it to transcribe a video or another recording, and say whether it is in English or Tanglish. It chooses one of the models that you have downloaded, and whether it needs the times.";
+            label(ui, note, sans(12.5).lines(3.0), Theme::of(ui).muted);
+        }
+        if !options.settings.agents.may_speak {
+            return;
+        }
         section_title(ui, "How they talk");
         setting_group(ui, |rows| show_manners(rows, agents, options));
         ui.add_space(12.0);
@@ -234,6 +242,22 @@ pub fn show_switch(rows: &mut Rows, agents: &mut Agents, options: &mut Options) 
             && icon_button(ui, "Remove the voice and all messages", shapes::TRASH, Theme::of(ui).muted).clicked()
         {
             agents.is_confirming_removal = true;
+        }
+    });
+}
+
+/// This needs no download: it uses the models that are there for dictations.
+pub fn show_transcription_switch(rows: &mut Rows, options: &mut Options) {
+    let is_on = options.settings.agents.may_transcribe;
+    let title = "Let coding agents transcribe";
+    let detail = if is_on {
+        "The page Agents shows how to connect them."
+    } else {
+        "They can have Tom write down a video or another recording, with the time of every word."
+    };
+    rows.row(Row { title, detail: Some(detail), ..Row::default() }, |ui| {
+        if toggle(ui, title, is_on).clicked() {
+            options.change(|settings| settings.agents.may_transcribe = !is_on);
         }
     });
 }

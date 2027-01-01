@@ -31,6 +31,8 @@ pub struct SpeechModel {
     pub drawback: Option<&'static str>,
     /// How many of 100 words it got wrong in our test.
     pub mistakes: u8,
+    /// How far off the start of a word usually was in our test, in milliseconds.
+    pub time_error: u16,
     /// In gigabytes, while the user speaks. The bigger models also need their whole file in memory.
     pub memory: f32,
     /// Where its publisher keeps it, fixed to one version.
@@ -145,7 +147,9 @@ macro_rules! tinyasr {
     };
 }
 
-/// The mistakes come from 104 dictations of 45 seconds, joined from FLEURS recordings, and the memory from an M4 Pro.
+/// The mistakes come from 104 dictations of 45 seconds, joined from FLEURS recordings, and the memory from an M4 Pro. The errors
+/// of the times come from 12 of these recordings, and for Tamil from 14 others and 21 videos in Tanglish, compared with a forced
+/// alignment.
 static MODELS: [SpeechModel; 7] = [
     SpeechModel {
         id: "tinyasr-en",
@@ -156,6 +160,7 @@ static MODELS: [SpeechModel; 7] = [
         suggestion: Some("Lightest"),
         drawback: None,
         mistakes: 9,
+        time_error: 60,
         memory: 0.1,
         address: tinyasr!("en-ru-uk.tzf.gz"),
         checksum: "78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69",
@@ -169,6 +174,7 @@ static MODELS: [SpeechModel; 7] = [
         suggestion: Some("Best balance"),
         drawback: None,
         mistakes: 6,
+        time_error: 30,
         memory: 0.6,
         address: "handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q5_K_M.gguf",
         checksum: "b4777c482d026ef4f9b9df26692e41abf0a214cf4324ebbee86756e97c16286f",
@@ -182,6 +188,7 @@ static MODELS: [SpeechModel; 7] = [
         suggestion: Some("Most accurate"),
         drawback: None,
         mistakes: 5,
+        time_error: 30,
         memory: 1.7,
         address: "handy-computer/cohere-transcribe-2.0-gguf/resolve/c5ee570b152bafdede71a08da15a10526d889209/cohere-transcribe-2.0-Q4_K_M.gguf",
         checksum: "27ce7f9d9a69bf00353e8d69a17a4a79f070fad993a3e836ab76514589da8890",
@@ -195,6 +202,7 @@ static MODELS: [SpeechModel; 7] = [
         suggestion: None,
         drawback: None,
         mistakes: 7,
+        time_error: 270,
         memory: 0.7,
         address: "handy-computer/parakeet-unified-en-0.6b-gguf/resolve/843b1b175ace04f5a89d379c79e2518c0d065b25/parakeet-unified-en-0.6b-Q4_K_M.gguf",
         checksum: "a8bf3de2b393bd14ead5a858c3748d5e3b07a20fdeabdd3b498fba4f463fa929",
@@ -208,6 +216,7 @@ static MODELS: [SpeechModel; 7] = [
         suggestion: None,
         drawback: Some("Sometimes writes a short answer in another language."),
         mistakes: 7,
+        time_error: 60,
         memory: 0.8,
         address: "handy-computer/parakeet-tdt-0.6b-v3-gguf/resolve/d8d8c32cb2017c57e5307767343e97870f8a7f53/parakeet-tdt-0.6b-v3-Q4_K_M.gguf",
         checksum: "b68557be1e3c40207fd7c4bd9d63f1d3316b963f15325bfb0cc16a8bb0ffd181",
@@ -221,6 +230,7 @@ static MODELS: [SpeechModel; 7] = [
         suggestion: Some("Best with vocabulary"),
         drawback: Some("Slower than the others."),
         mistakes: 6,
+        time_error: 140,
         memory: 0.9,
         address: "handy-computer/whisper-large-v3-turbo-gguf/resolve/18ada752005f5fddef499256f9a458d0b37a203a/whisper-large-v3-turbo-Q5_K_M.gguf",
         checksum: "06fc9923c09fb3ae878ea12c34d1be3ed18fad039ab14b4b045c7b6c40af56b2",
@@ -234,6 +244,7 @@ static MODELS: [SpeechModel; 7] = [
         suggestion: None,
         drawback: None,
         mistakes: 26,
+        time_error: 60,
         memory: 0.1,
         address: tinyasr!("ta-te-kn-ml.tzf.gz"),
         checksum: "f00f25e36f8c93b2fa5dc013551082da6084efc23154eab9f60aaf35500659e4",

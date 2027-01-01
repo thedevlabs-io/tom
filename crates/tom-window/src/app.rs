@@ -38,7 +38,7 @@ pub enum Pane {
     Dictations,
     Meetings,
     Vocabulary,
-    /// Only while the user lets agents speak.
+    /// Only while the user lets agents do something.
     Agents,
     Models,
     Shortcuts,
@@ -338,8 +338,8 @@ impl App {
         let mut upper = ui.new_child(UiBuilder::new().max_rect(top).layout(Layout::top_down(Align::Min)));
         show_name(&mut upper, self.options.settings.accent_color);
         upper.add_space(22.0);
-        let may_agents_speak = self.options.settings.agents.may_speak;
-        for pane in Pane::ALL.into_iter().filter(|&pane| pane != Pane::Agents || may_agents_speak) {
+        let are_agents_on = self.options.settings.agents.are_on();
+        for pane in Pane::ALL.into_iter().filter(|&pane| pane != Pane::Agents || are_agents_on) {
             if self.show_item(&mut upper, pane) {
                 self.go_to(pane);
             }

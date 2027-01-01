@@ -24,7 +24,7 @@ use tom_system::system_sound::SystemSound;
 use tom_system::{call_activity, desktop};
 
 use crate::helper;
-use crate::recogniser::{Recogniser, surviving};
+use crate::recogniser::{MOST_FAILURES, Recogniser, surviving};
 use crate::waiting_sound::WaitingSound;
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(5);
@@ -36,9 +36,6 @@ const LONGEST_STANDSTILL: Duration = Duration::from_mins(30);
 const MOST_UNHEARD_SAMPLES: usize = 30 * SAMPLE_RATE;
 /// With so much sound from both sides waiting for it, a model won't catch up any more, and the user should know.
 const MOST_WAITING_SAMPLES: usize = 2 * 60 * SAMPLE_RATE;
-/// So many in a row mean that the model doesn't work at all. A passage that is too difficult can fail eight times: both sides may
-/// have heard it, and the parts of a piece are heard again.
-const MOST_FAILURES: usize = 12;
 
 enum Event {
     /// What the microphone reports, and how long after the start. Starting a microphone again can keep this thread busy for
@@ -447,7 +444,7 @@ impl Notes {
                 return Err(failure);
             }
             self.failure = Some(failure);
-            Ok(vec![gap(sound)])
+            Ok(vec![RecognisedWord::gap(seconds(sound.len()))])
         })
     }
 
@@ -488,11 +485,6 @@ impl Notes {
 /// A line that is only a gap says nothing about whether somebody spoke.
 fn has_words(line: &MeetingLine) -> bool {
     line.text.replace(GAP, "").contains(char::is_alphanumeric)
-}
-
-/// Takes the place of a piece that the model couldn't write.
-fn gap(sound: &[f32]) -> RecognisedWord {
-    RecognisedWord::new(GAP, 0.0, seconds(sound.len()))
 }
 
 #[cfg(test)]

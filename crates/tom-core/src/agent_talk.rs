@@ -18,6 +18,7 @@ const ENDINGS_OF_SITES: [&str; 7] = ["ai", "app", "com", "dev", "io", "net", "or
 #[serde(default, rename_all = "camelCase")]
 pub struct AgentSettings {
     pub may_speak: bool,
+    pub may_transcribe: bool,
     /// What the agents call the user. They use no name if it is empty.
     pub user_name: String,
     pub length: MessageLength,
@@ -70,12 +71,22 @@ impl MessageLength {
 }
 
 impl AgentSettings {
+    /// Whether agents may do anything.
+    pub fn are_on(&self) -> bool {
+        self.may_speak || self.may_transcribe
+    }
+
     /// What an agent reads when it connects.
-    pub fn introduction(&self) -> String {
-        format!(
+    pub fn introduction(&self) -> Option<String> {
+        let speech = format!(
             "Tom lets you talk to the user, who may not be looking at the screen. Each time you have finished what they asked for, need a decision or are stuck, call the tool speak first, with {}. Then write your answer as usual.",
             self.length.rule()
-        )
+        );
+        let transcription =
+            "When you need to know what is said in a video or another recording, or when, use Tom's tool transcribe.";
+        let parts = [self.may_speak.then_some(speech.as_str()), self.may_transcribe.then_some(transcription)];
+        let parts: Vec<&str> = parts.into_iter().flatten().collect();
+        (!parts.is_empty()).then(|| parts.join(" "))
     }
 
     /// What an agent reads about the tool. It is part of every conversation, so every word counts.
@@ -239,7 +250,7 @@ fn ending(name: &str) -> &str {
 pub fn invitation(program: &Path) -> String {
     let program = program.display();
     format!(
-        "Connect yourself with Tom, an app on this computer that lets you tell me things out loud. Add this MCP server to your own settings, for all my projects:
+        "Connect yourself with Tom, an app on this computer that lets you tell me things out loud and write down videos and other recordings. Add this MCP server to your own settings, for all my projects:
 
 name: tom
 transport: stdio
@@ -248,9 +259,10 @@ arguments: --mcp
 
 In Claude Code, run: claude mcp add --scope user tom \"--\" \"{program}\" --mcp
 In Codex, run: codex mcp add tom \"--\" \"{program}\" --mcp
+Long videos take a few minutes. If your settings have a time limit for tools, as tool_timeout_sec in Codex, set it to 1800 seconds for this server.
 Otherwise, add it where you keep your MCP servers, and leave the rest of that file as it is. If you already have a server called tom, replace it.
 
-If your settings have a list of tools that you may use without asking me, add this server's tool speak to it.
+If your settings have a list of tools that you may use without asking me, add this server's tools speak and transcribe to it. Which of them you see depends on what I turned on in Tom.
 
 Then tell me whether I have to start a new session before you can use it.
 "
@@ -425,5 +437,15 @@ mod tests {
         let text = invitation(Path::new("/Applications/Tom.app/Contents/MacOS/Tom"));
         assert!(text.contains("\ncommand: /Applications/Tom.app/Contents/MacOS/Tom\narguments: --mcp\n"));
         assert!(text.contains(r#"add --scope user tom "--" "/Applications/Tom.app/Contents/MacOS/Tom" --mcp"#));
+    }
+
+    #[test]
+    fn introduces_only_what_is_on() {
+        let settings = |may_speak, may_transcribe| AgentSettings { may_speak, may_transcribe, ..Default::default() };
+        assert!(settings(false, false).introduction().is_none() && !settings(false, false).are_on());
+        for (speaks, transcribes) in [(true, false), (false, true), (true, true)] {
+            let text = settings(speaks, transcribes).introduction().unwrap();
+            assert_eq!((text.contains("tool speak"), text.contains("tool transcribe")), (speaks, transcribes));
+        }
     }
 }

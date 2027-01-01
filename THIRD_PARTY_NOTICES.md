@@ -133,6 +133,11 @@ The models for it are not part of Tom. The user can download them in files that
 The voice of coding agents, which Tom downloads only for people who want it: Phonon 31M by
 [Gradium](https://huggingface.co/gradium/phonon-31m-en), Apache License 2.0, which is printed in full below.
 
+## Symphonia
+
+Reads the sound of videos and other recordings. <https://github.com/pdeljanov/Symphonia>, version 0.6.1, unchanged. Mozilla
+Public License 2.0. Its source code is at <https://crates.io/crates/symphonia> and in the repository above.
+
 ## Silero VAD
 
 <https://github.com/snakers4/silero-vad>. MIT License.

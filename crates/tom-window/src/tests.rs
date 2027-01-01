@@ -558,6 +558,22 @@ fn keeps_agents_away_until_the_user_wants_them() {
     assert!(!stores.voice.exist() && !stores.agent_messages.file().exists());
 }
 
+#[test]
+fn lets_agents_transcribe_without_a_voice() {
+    let mut window = TestWindow::with_size(&set_up(), 960.0, 1400.0);
+    window.click("Settings");
+    window.click("Let coding agents transcribe");
+    let agents = stores(window.folder.path()).settings.load().agents;
+    assert!(agents.may_transcribe && !agents.may_speak);
+    window.save_picture("dark-experiments-transcribe");
+    window.click("Agents");
+    assert!(window.has("Copy Prompt") && !window.has("How they talk") && !window.has("What they said"));
+    window.save_picture("dark-agents-transcribe");
+    window.click("Settings");
+    window.click("Let coding agents transcribe");
+    assert!(!window.has("Agents"));
+}
+
 /// Agents speak whenever they want, and the window looks for it once in a while.
 fn wait_for(window: &mut TestWindow, text: &str) {
     for _ in 0..50 {

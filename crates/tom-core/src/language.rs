@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::tanglish;
+use crate::transcript::{RecognisedWord, text_of};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Language {
@@ -37,5 +38,13 @@ impl Language {
             Self::English => text.to_owned(),
             Self::Tanglish => tanglish::in_english_letters(text),
         }
+    }
+
+    /// The words of a sentence as the user should see them. Other letters don't make more or fewer words of it, so each one
+    /// keeps its time.
+    pub fn readable_words(self, sentence: &[RecognisedWord]) -> Vec<RecognisedWord> {
+        let text = self.readable(&text_of(sentence));
+        let words = sentence.iter().zip(text.split(' '));
+        words.map(|(word, text)| RecognisedWord { text: text.to_owned(), ..word.clone() }).collect()
     }
 }

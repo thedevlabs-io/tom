@@ -6,6 +6,8 @@ use crate::text::{is_word_part, with_capital, with_small_letter};
 
 /// Stands for what a model couldn't understand.
 pub const GAP: &str = "[…]";
+/// A longer one ends the sentence, whatever the model wrote.
+const LONGEST_PAUSE_IN_SENTENCE: f64 = 1.5;
 
 /// One word as a model reports it, with times in seconds.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -21,6 +23,11 @@ pub struct RecognisedWord {
 impl RecognisedWord {
     pub fn new(text: impl Into<String>, start: f64, end: f64) -> Self {
         Self { text: text.into(), start, end, join: false }
+    }
+
+    /// Takes the place of sound that a model couldn't write.
+    pub fn gap(duration: f64) -> Self {
+        Self::new(GAP, 0.0, duration)
     }
 
     pub fn moved(&self, seconds: f64) -> Self {
@@ -47,6 +54,10 @@ pub fn text_of(words: &[RecognisedWord]) -> String {
         text.push_str(&word.text);
     }
     text
+}
+
+pub fn sentences(words: &[RecognisedWord]) -> impl Iterator<Item = &[RecognisedWord]> {
+    words.chunk_by(|word, next| !word.ends_sentence() && next.start - word.end < LONGEST_PAUSE_IN_SENTENCE)
 }
 
 /// Whether one text says clearly more than another. A digit takes as long to say as a word. Every word counts once,

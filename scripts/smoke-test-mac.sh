@@ -20,6 +20,9 @@ for model in tinyasr-en cohere-2-nano; do
   grep -qi "what you can do for your country" <<< "$text"
 done
 
+times=$("$tom" --transcribe build/test/speech.wav en --times)
+echo "With times: $times"
+grep -qE '^\[[0-9.]+-(9|10|11)\.[0-9]+\] .*your country' <<< "$times"
 scripts/smoke-test-update-mac.sh "$folder/Tom.app"
 
 # The window closes when nobody is at the other end any more.

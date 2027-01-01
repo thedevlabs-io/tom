@@ -5,9 +5,11 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-hound = "3.5"
 # Reads the messages of agents. Its own way to cut a text into pieces would add as much to Tom as all the rest of it.
 ptts = { version = "0.10.2", default-features = false }
+serde_json.workspace = true
+# Reads the sound of videos and other recordings.
+symphonia = { version = "0.6.1", default-features = false, features = ["aac", "alac", "caf", "aiff", "flac", "isomp4", "mkv", "mp3", "ogg", "opt-simd", "pcm", "vorbis", "wav"] }
 tinyasr = { path = "../../third-party/tinyasr" }
 tom-core.workspace = true
 tom-system.workspace = true
