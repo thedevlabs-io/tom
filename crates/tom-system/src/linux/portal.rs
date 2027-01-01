@@ -271,7 +271,8 @@ async fn press_through_portal(keys: &[u16]) -> ashpd::Result<()> {
     for &key in keys.iter().rev() {
         portal.notify_keyboard_keycode(&session, key.into(), KeyState::Released, no_options()).await?;
     }
-    Ok(())
+    // Until then, GNOME shows that somebody controls the computer.
+    session.close().await
 }
 
 #[cfg(test)]
