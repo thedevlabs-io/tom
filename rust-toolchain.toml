@@ -1,0 +1,4 @@
+# The models' texts depend on the order in which the compiler adds numbers, so every build uses the same one.
+[toolchain]
+channel = "1.101.0"
+components = ["clippy", "rustfmt"]

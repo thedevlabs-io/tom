@@ -2,51 +2,101 @@
 
 # Tom
 
-Tom types what you say on your Mac, and writes down your meetings. It works in English and Tanglish, with the Tamil in
-English letters: "Naalaikku client call irukku."
+Tom types what you say, and writes down your meetings. It runs on macOS, Windows and Linux, and works in English and Tanglish,
+with the Tamil in English letters: "Naalaikku client call irukku."
 
-What you say stays on your Mac. Tom keeps the text, not the sound, and only goes online to download a model.
+What you say stays on your computer. Tom keeps the text, not the sound, and only goes online to download a model.
 
 Tom is built by [The Dev Labs](https://www.thedevlabs.io). Its speech recognition is
-[tinyasr](https://github.com/dkaraush/tinyasr).
+[TinyASR](https://github.com/dkaraush/tinyasr).
 
 ## Install it
 
-You need a Mac with Apple silicon and macOS 15 or later. Every release writes down a test sentence on macOS 15, 26 and 27,
-but the shortcuts, the microphone and meetings have only been tried on macOS 27.3.
+Download Tom from the [releases](https://github.com/thedevlabs-io/tom/releases/latest). When it opens for the first time, choose
+your languages. Tom downloads a small model for each from its
+[publisher](https://huggingface.co/TelegramMessenger/TinyASR): English is 33 MB, Tanglish 39 MB.
 
-1. Download the newest `.dmg` from the [releases](https://github.com/thedevlabs-io/tom/releases/latest).
-2. Open it and follow "How to open Tom.txt" inside. Tom isn't registered with Apple, so macOS blocks it until you click
-   **Open Anyway** in System Settings.
-3. When Tom opens for the first time, choose your languages. Tom downloads a small model for each from its
-   [publisher](https://huggingface.co/TelegramMessenger/TinyASR): English is 33 MB, Tanglish 39 MB.
+### macOS
+
+You need a Mac with Apple silicon and macOS 15 or later. Open the `.dmg` and follow "How to open Tom.txt" inside. Tom isn't
+registered with Apple, so macOS blocks it until you click **Open Anyway** in System Settings.
+
+### Windows
+
+You need Windows 10 (version 1809) or 11. Run the file that ends in `windows-x86_64.exe`. It installs Tom for you alone and needs
+no password. Tom isn't signed, so Windows warns you first: click **More info**, then **Run anyway**.
+
+Tom sits next to the clock. Windows may hide it behind the small arrow there, from where you can drag it out.
+
+### Linux
+
+| Distribution | Take the file that ends in | Install it with |
+|---|---|---|
+| Debian 11, Ubuntu 20.04, Linux Mint 20 or later | `.deb` | `sudo apt install ./Tom-*.deb` |
+| Fedora, RHEL, AlmaLinux 8 or later | `.rpm` | `sudo dnf install ./Tom-*.rpm` |
+| openSUSE | `.rpm` | `sudo zypper install --allow-unsigned-rpm ./Tom-*.rpm` |
+| Arch Linux | `.pkg.tar.zst` | `sudo pacman -U Tom-*.pkg.tar.zst` |
+| Alpine Linux | `.apk` | `sudo apk add --allow-untrusted ./Tom-*.apk` |
+| Any other | `.AppImage` | `chmod +x Tom-*.AppImage`, then open it |
+
+There are files for `x86_64` and for `aarch64`, which are ARM computers. Tom needs PipeWire or PulseAudio. GNOME only shows
+Tom's icon with the extension [AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/). Without it, open
+Tom again to see its window.
+
+### Where it comes from
 
 GitHub builds every release from the code in this repository. You can check that with the
-[GitHub CLI](https://cli.github.com): `gh attestation verify Tom-0.6.0.dmg -R thedevlabs-io/tom`
+[GitHub CLI](https://cli.github.com): `gh attestation verify <file> -R thedevlabs-io/tom`
+
+It also tries every release on macOS 15, 26 and 27, on three versions of Windows and on eleven distributions of Linux: Tom
+writes down a recording there and opens its window.
 
 ## Dictate
 
-- Hold the **right ⌥** and speak English.
-- Hold the **right ⌘** and speak Tanglish.
+Hold a key, speak, and let go:
 
-A small badge at the top right of the screen moves with your voice while Tom is listening. When you let go, the text
-replaces what is on the clipboard, and you press ⌘V to paste it. A dictation can be up to five minutes long.
+| | English | Tanglish |
+|---|---|---|
+| macOS | right ⌥ | right ⌘ |
+| Windows, and Linux with X11 | right Ctrl | right Alt |
+| Linux with Wayland | the key that you choose when your desktop asks | the same |
 
-Tom can press ⌘V for you. Turn that on in its settings, then allow Tom under System & App Protection Override, which is
-called Accessibility before macOS 27.3. [Apple warns](https://support.apple.com/en-us/149699) that an app with this
-permission can control your Mac. Tom uses it only to press ⌘V, and works without it.
+A small badge at the top right of the screen moves with your voice while Tom is listening. When you let go, the text goes
+where your cursor is. It also replaces what is on the clipboard. A dictation can be up to five minutes long.
+
+If you use an audio interface or a mixer with a Mac, plug your microphone into its first input. Tom doesn't hear the others.
+
+On macOS and with Wayland, you press ⌘V or Ctrl+V yourself until you let Tom do that in its settings. On a Mac, Tom then needs
+System & App Protection Override, which is called Accessibility before macOS 27.3.
+[Apple warns](https://support.apple.com/en-us/149699) that an app with this permission can control your Mac. Tom uses it only to
+press ⌘V, and works without it.
+
+With Wayland, GNOME 48 and KDE Plasma 6 or later ask you which keys Tom may use. Other desktops, such as Sway, can only run
+commands. Give them keys of your own:
+
+```
+bindsym --no-repeat Control_R exec tom press en
+bindsym --release Control_R exec tom release en
+```
+
+`tom press ta` and `tom press meeting` work the same way. If your desktop can't run a command when a key is let go, pressing
+it again ends the dictation.
 
 ## Record a meeting
 
 Click **Record Meeting** in the menu or the window. You can also give it a shortcut. Tom writes down your microphone as
-"You" and everything your Mac plays as "Others", so it works with Teams, Google Meet, Zoom and any other app. It can't tell
-the others apart.
+"You" and everything your computer plays as "Others", so it works with Teams, Google Meet, Zoom and any other app. It can't
+tell the others apart.
 
 The badge stays on the screen while Tom records. Drag it away if it covers something. The settings can add the time and a
 stop button to it.
 
 Click **Stop Recording** when you are done. Tom also stops by itself about 30 seconds after the call ends, and after 10
-minutes without a word. While it records, it writes down other sounds that your Mac plays too, such as a video.
+minutes without a word. While it records, it writes down other sounds that your computer plays too, such as a video.
+
+If you chose a bigger model and your computer is too slow for it, Tom writes the rest after the meeting. It says "Still
+writing" until then. You can already record the next meeting. If you switch the computer off before Tom has finished, the end is
+missing, and the meeting says "Cut off".
 
 Tell the others that you're recording. In some places the law requires it.
 
@@ -75,8 +125,9 @@ bigger ones, which make fewer mistakes but need more memory while you speak:
 | Whisper Large v3 Turbo, the best with a vocabulary, but slower | 620 MB | 6.1% | 0.9 GB |
 
 The words come from 104 dictations of about 45 seconds, joined from recordings of real speakers. The bigger models have only
-been tried on an M4 Pro with macOS 27.3. None of them understands Tamil words in an English sentence. For Tanglish, TinyASR
-is the only one: Whisper got three of four Tamil words wrong.
+been measured on an M4 Pro with macOS 27.3. On Windows and Linux they use the graphics card if it supports Vulkan. If not, they
+use the processor, and may then write more slowly than you speak. They don't run on Alpine Linux. None of them understands Tamil
+words in an English sentence. For Tanglish, TinyASR is the only one: Whisper got three of four Tamil words wrong.
 
 If a bigger model gets stuck, Tom writes "[…]" in that place. Now and then, a model leaves out a sentence, or part of one,
 without any mark. In 75 more dictations, that happened three times with Whisper, twice with Parakeet v3 and once with
@@ -85,34 +136,60 @@ Parakeet Unified. Cohere Transcribe 2 was only tried on 25 of them.
 Parakeet v3 knows 25 languages and can take a short answer for another one: it wrote 2 of 100 short English sentences in
 Russian letters.
 
+## Let coding agents talk to you
+
+This is an experiment, and off until you want it. Under **Settings**, download the voice, which is 65 MB. Then copy the prompt on
+the page **Agents** and give it to Claude Code, Codex or any other agent that knows [MCP](https://modelcontextprotocol.io). It
+connects itself with Tom. From then on, it tells you out loud when it is done, is stuck, or needs a decision.
+
+It should sound like an assistant who looks in for a moment, so Tom only takes a sentence or two in plain English. It sends long
+texts, lists, and most links and code back to the agent. You can give the agents your name and tell them how you want them to talk.
+If the voice gets a word wrong, write it the way it sounds, such as "cube control" for kubectl.
+
+The page also shows what each agent said, with its program and its model. Tom keeps the newest 200 messages on your computer. The
+agents name their models themselves, and may be wrong.
+
+Agents stay silent while any app uses the microphone, so they never talk into a call, a meeting or a dictation. To cut one off,
+start a dictation. You can read later what you missed.
+
+The voice is [Phonon 31M](https://huggingface.co/gradium/phonon-31m-en) by Gradium. It runs on your computer, and its memory is
+free again before you hear it. To get rid of everything, turn the experiment off, click the bin beside it, and tell your agents to
+remove the MCP server called tom.
+
 ## The window
 
 Click **Open Tom** in the menu to:
 
 - find your dictations and meetings. Tom keeps dictations for 30 days unless you change that, and meetings until you
   delete them.
-- change the shortcuts. One key is enough, such as the right ⌥ or fn.
+- change the shortcuts. One key is enough, such as the right ⌥ or the right Ctrl key.
 - download, choose or remove models, and choose a microphone.
 - choose where the badge appears, a light or dark theme, and a colour.
 
 ## Memory
 
-Tom is built to use little memory. Dictations, meetings and the window each run in a process of their own, and macOS gets
+Tom is built to use little memory. Dictations, meetings and the window each run in a process of their own, and the system gets
 that memory back when they end.
 
-| | Memory |
-|---|---|
-| Waiting for a shortcut | 15 MB, or 25 MB once its menu has been open |
-| A dictation of 4 seconds, at its peak | 82 to 94 MB more |
-| A dictation of 1 minute, at its peak | 122 to 135 MB more |
-| A meeting | 140 to 187 MB more |
-| The open window | 30 to 45 MB more |
+| | macOS | Linux |
+|---|---|---|
+| Waiting for a shortcut | 13 MB | 9 MB |
+| A dictation of 4 seconds, at its peak | 81 MB | 74 MB |
+| A dictation of 1 minute, at its peak | 110 MB | 101 MB |
+| A meeting | 82 MB | 82 MB |
+| The open window | 30 MB | 13 MB |
+| Each coding agent that is connected | 2 MB | 5 MB |
+| A sentence from one, while you hear it | 7 MB | 4 MB |
+| Its voice, for about a second before that | 171 MB | 161 MB |
+
+Each line is one process, and comes on top of the waiting one. The last three are only there if you let coding agents talk to
+you. On Windows, Tom takes 2 MB while it waits, 7 MB for the window and 2 MB for each connected agent.
 
 These are the figures with TinyASR. A bigger model runs in one more process, for as long as you speak or the meeting lasts,
 and needs what the table above says.
 
-Measured on an M4 Pro with macOS 27.3. The badge was on the screen, but the speech came from recordings, so the microphone's
-share is missing.
+Measured on an M4 Pro with macOS 27.3, in a Linux machine on that Mac, and on GitHub's Windows machines. The dictations came
+from recordings, so the microphone's share is missing.
 
 ## Accuracy
 
@@ -124,20 +201,19 @@ Mixing the two is an experiment. We had the Mac's Tamil voice say 195 common Eng
 sentence, and Tom wrote 100 of them correctly.
 
 Some words sound the same in both languages. Tom picks the one that is likelier at work, so கோடு becomes "code" and not
-"kodu". To change a spelling, edit `Sources/TomCore/KnownWords.swift`.
+"kodu". To change a spelling, edit `crates/tom-core/src/known_words.txt`.
 
 ## Build it
 
-You need Apple's Command Line Tools or Xcode, [Rust](https://rustup.rs) and [CMake](https://cmake.org).
+You need [Rust](https://rustup.rs), and on a Mac also Apple's Command Line Tools and [CMake](https://cmake.org).
 
 ```bash
-scripts/build-engine.sh
 scripts/fetch-models.sh
-scripts/build-app.sh
-open build/Tom.app
+cargo run -p tom                # Tom, with a folder of its own in target/home
+scripts/package.sh              # the disk image for the Mac
+scripts/package-linux.sh        # the packages for Linux, with Docker or Podman
+scripts/package-windows.sh      # the installer for Windows, in Git Bash, with Visual Studio, Python and Inno Setup
 ```
-
-`scripts/package.sh` makes the disk image to share.
 
 macOS forgets the app's permissions after every build, unless you sign it with a certificate of your own:
 
@@ -152,5 +228,5 @@ security problems through the contact page, not as an issue.
 
 ## Licence
 
-Tom is under the [MIT licence](LICENSE). It includes tinyasr, transcribe.cpp and other software listed in
+Tom is under the [MIT licence](LICENSE). It includes TinyASR, transcribe.cpp and other software listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.thedevlabs.tom</id>
+  <name>Tom</name>
+  <summary>Turns what you say into text, in English and Tanglish</summary>
+  <developer id="io.thedevlabs">
+    <name>The Dev Labs</name>
+  </developer>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>
+      Hold a key, speak, and let go: Tom writes down what you said and puts it where you type. It understands English and
+      Tanglish, which is Tamil in English letters.
+    </p>
+    <p>
+      Tom can also write down your meetings, with what you said and what the others said. Everything happens on your
+      computer. Tom only goes online to download a model.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.thedevlabs.tom.desktop</launchable>
+  <url type="homepage">https://github.com/thedevlabs-io/tom</url>
+  <url type="bugtracker">https://github.com/thedevlabs-io/tom/issues</url>
+  <categories>
+    <category>Utility</category>
+  </categories>
+  <provides>
+    <binary>tom</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+</component>

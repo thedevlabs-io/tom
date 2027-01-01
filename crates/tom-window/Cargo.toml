@@ -1,0 +1,39 @@
+[package]
+name = "tom-window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+egui = { version = "0.38", default-features = false }
+egui-winit = { version = "0.38", default-features = false, features = ["accesskit", "clipboard", "wayland", "x11"] }
+memmap2 = "0.9"
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+tom-core.workspace = true
+tom-system.workspace = true
+ttf-parser = "0.25"
+unicode-normalization = "0.1"
+winit = { version = "0.30", default-features = false, features = [
+    "rwh_06", "wayland", "wayland-csd-adwaita-notitle", "wayland-dlopen", "x11",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+dispatch2 = "0.3"
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+objc2-core-foundation = "0.3"
+objc2-core-graphics = "0.3"
+objc2-foundation = "0.3"
+objc2-io-surface = "0.3"
+objc2-quartz-core = "0.3"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+softbuffer = { version = "0.4", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
+
+[dev-dependencies]
+egui_kittest = { version = "0.38", default-features = false }
+tiny-skia = { version = "0.12", features = ["png-format"] }
+
+[lints]
+workspace = true

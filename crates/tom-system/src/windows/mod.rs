@@ -1,0 +1,15 @@
+pub mod badge_window;
+pub mod call_activity;
+pub mod clipboard;
+pub mod desktop;
+pub mod main_loop;
+pub mod microphone;
+pub mod outputs;
+mod picture;
+mod recording;
+mod registry;
+pub mod shortcuts;
+pub mod speakers;
+pub mod tray;
+mod wide;
+mod window;

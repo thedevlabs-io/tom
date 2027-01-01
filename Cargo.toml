@@ -1,0 +1,67 @@
+[workspace]
+resolver = "3"
+members = ["crates/tom", "crates/tom-core", "crates/tom-engine", "crates/tom-system", "crates/tom-window"]
+exclude = ["third-party"]
+
+[workspace.package]
+version = "0.7.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+tom-core = { path = "crates/tom-core" }
+tom-system = { path = "crates/tom-system" }
+tom-window = { path = "crates/tom-window" }
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+# Sound and pixels are full of conversions between numbers.
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+assert_is_empty = "allow"
+case_sensitive_file_extension_comparisons = "allow"
+doc_markdown = "allow"
+float_cmp = "allow"
+format_collect = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+return_self_not_must_use = "allow"
+struct_excessive_bools = "allow"
+type_complexity = "allow"
+too_many_lines = { level = "warn", priority = 1 }
+
+[profile.release]
+strip = true
+lto = "thin"
+
+# What people download. It takes longer to build, and needs less room on the disk and in memory.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+
+[profile.dist.package."*"]
+opt-level = "s"
+
+[profile.dist.package.tinyasr]
+opt-level = 3
+
+[profile.dist.package.xn]
+opt-level = 3
+
+# Without this, a test that listens to a sentence would take a minute.
+[profile.dev.package.tinyasr]
+opt-level = 3
+
+[profile.dev.package.xn]
+opt-level = 3
+
+# Otherwise it doesn't build for Linux on ARM: it has instructions that only some of these processors know.
+[profile.dev.package.xn-gemm-f16]
+opt-level = 3
