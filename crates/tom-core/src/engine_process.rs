@@ -11,8 +11,10 @@ use crate::speech_model::SpeechModel;
 use crate::transcript::RecognisedWord;
 use crate::vocabulary::Vocabulary;
 
-/// One core of a processor needs 40 s to run Whisper once, and more while it is busy. A model that takes this long hangs.
-const LONGEST_RUN: Duration = Duration::from_mins(2);
+/// One core of a processor needs 40 s to run Whisper once. An old laptop needs longer, and much longer when it writes two
+/// meetings at the same time. Only a model that takes even longer than this hangs: to give up too early loses text.
+const LONGEST_RUN: Duration = Duration::from_mins(10);
+const LONGEST_START: Duration = Duration::from_mins(2);
 /// The first time, the system prepares the model's code for the graphics processor.
 const LONGEST_PREPARATION: Duration = Duration::from_mins(5);
 
@@ -37,7 +39,7 @@ impl EngineProcess {
 
     pub fn new(model: &SpeechModel, vocabulary: &Vocabulary) -> Result<Self, Failure> {
         let start = engine_start(model, vocabulary);
-        Ok(Self { connection: Connection::open(&start, LONGEST_RUN)?, start })
+        Ok(Self { connection: Connection::open(&start, LONGEST_START)?, start })
     }
 
     /// Calls back each time that the model has run. After a failure, it can still be used for other sound.
@@ -46,7 +48,7 @@ impl EngineProcess {
             // It crashed, hangs, or was ended because the computer ran out of memory, which has no room for two of them. A new
             // one gets the same sound once more.
             self.connection.end();
-            self.connection = Connection::open(&self.start, LONGEST_RUN)?;
+            self.connection = Connection::open(&self.start, LONGEST_START)?;
             self.connection.words(samples, on_run).inspect_err(|_| self.connection.end())
         })
     }

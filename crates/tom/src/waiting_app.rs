@@ -22,8 +22,9 @@ use crate::dictation;
 use crate::helper_process::HelperProcess;
 use crate::menu::{Menu, MenuAction};
 
-/// Dictations and meetings say all the time that they are still writing. To replace a model that hangs takes up to eight minutes.
-const LONGEST_SILENCE: Duration = Duration::from_mins(10);
+/// Dictations and meetings say all the time that they are still writing. To replace a model that hangs takes up to 24 minutes, and
+/// up to four more if it has only just started.
+const LONGEST_SILENCE: Duration = Duration::from_mins(30);
 /// Shorter presses of a key are accidents.
 const SHORTEST_HOLD: Duration = Duration::from_millis(300);
 /// Someone who wants to stop may press the key just after Tom stopped by itself. That must not start again.

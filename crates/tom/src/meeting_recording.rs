@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
@@ -32,8 +32,8 @@ const LONGEST_WAIT_FOR_OTHERS: Duration = Duration::from_secs(20);
 const LONGEST_SILENCE: Duration = Duration::from_mins(10);
 /// With so much sound from both sides waiting for it, a model won't catch up any more, and the user should know.
 const MOST_WAITING_SAMPLES: usize = 2 * 60 * SAMPLE_RATE;
-/// So many in a row mean that the model doesn't work at all. One piece that is too difficult can fail four times, because its
-/// parts are heard again.
+/// So many in a row on one side mean that the model doesn't work at all. One piece that is too difficult can fail four times,
+/// because its parts are heard again.
 const MOST_FAILURES: usize = 6;
 
 enum Event {
@@ -209,6 +209,7 @@ impl MeetingRecording {
             helper::report(&reason);
         }
         self.mark.change_to_writing();
+        self.notes.is_recording_over.store(true, Ordering::Relaxed);
         helper::report_stop();
         if let Some(badge) = &self.badge {
             badge.show_writing();
@@ -307,6 +308,7 @@ enum Work {
 struct NotesQueue {
     work: Sender<Work>,
     waiting_samples: Arc<AtomicUsize>,
+    is_recording_over: Arc<AtomicBool>,
 }
 
 impl NotesQueue {
@@ -322,16 +324,35 @@ struct Notes {
     store: MeetingStore,
     mailbox: Mailbox<Event>,
     waiting_samples: Arc<AtomicUsize>,
+    is_recording_over: Arc<AtomicBool>,
     has_lines: bool,
     has_fallen_behind: bool,
+    /// Why the model failed the last time. The user doesn't know yet.
+    failure: Option<Failure>,
+    has_warned_about_gap: bool,
+}
+
+/// What one person or the others say, and how often in a row the model couldn't write it.
+struct Side {
+    track: MeetingTrack,
+    failures: usize,
 }
 
 impl Notes {
     fn start(meeting: Meeting, store: MeetingStore, mailbox: Mailbox<Event>) -> NotesQueue {
         let (sender, work) = mpsc::channel();
-        let waiting_samples = Arc::new(AtomicUsize::new(0));
-        let queue = NotesQueue { work: sender, waiting_samples: Arc::clone(&waiting_samples) };
-        let notes = Self { meeting, store, mailbox, waiting_samples, has_lines: false, has_fallen_behind: false };
+        let queue = NotesQueue { work: sender, waiting_samples: Arc::default(), is_recording_over: Arc::default() };
+        let notes = Self {
+            meeting,
+            store,
+            mailbox,
+            waiting_samples: Arc::clone(&queue.waiting_samples),
+            is_recording_over: Arc::clone(&queue.is_recording_over),
+            has_lines: false,
+            has_fallen_behind: false,
+            failure: None,
+            has_warned_about_gap: false,
+        };
         thread::spawn(move || notes.take(&work));
         queue
     }
@@ -352,14 +373,7 @@ impl Notes {
         let model = Settings::load().usable_model(language).ok_or_else(missing)?;
         let vocabulary = VocabularyStore::standard().load().unwrap_or_default();
         let mut recogniser = Recogniser::new(model, &vocabulary)?;
-        let (mailbox, mut failures) = (self.mailbox.clone(), 0);
-        let mut hear = |sound: &[f32]| {
-            let words = recogniser.words(sound, &|| mailbox.send(Event::ModelWorks));
-            failures = if words.is_err() { failures + 1 } else { 0 };
-            // What still waits must not be lost with one piece.
-            words.or_else(|failure| if failures < MOST_FAILURES { Ok(vec![gap(sound)]) } else { Err(failure) })
-        };
-        let [mut you, mut others] = Speaker::ALL.map(MeetingTrack::new);
+        let [mut you, mut others] = Speaker::ALL.map(|speaker| Side { track: MeetingTrack::new(speaker), failures: 0 });
         for work in work {
             match work {
                 Work::Hear(speaker, sound, time) => {
@@ -368,12 +382,14 @@ impl Notes {
                     if waiting > MOST_WAITING_SAMPLES {
                         self.warn_about_slow_model();
                     }
-                    let track = if speaker == Speaker::You { &mut you } else { &mut others };
-                    self.save(&track.add(&sound, time, &mut hear)?)?;
+                    let Side { track, failures } = if speaker == Speaker::You { &mut you } else { &mut others };
+                    let lines = track.add(&sound, time, &mut |sound| self.hear(sound, &mut recogniser, failures))?;
+                    self.save(&lines)?;
                 }
                 Work::Finish => {
-                    for track in [&mut you, &mut others] {
-                        self.save(&track.finish(&mut hear)?)?;
+                    for Side { track, failures } in [&mut you, &mut others] {
+                        let lines = track.finish(&mut |sound| self.hear(sound, &mut recogniser, failures))?;
+                        self.save(&lines)?;
                     }
                     if self.has_lines {
                         drop(self.store.mark_as_written(&self.meeting.id));
@@ -385,6 +401,36 @@ impl Notes {
             }
         }
         Ok(())
+    }
+
+    /// A piece that the model can't write becomes a gap. The meeting goes on: the model may only have been too slow for a while,
+    /// and nobody can record the rest again. Once the recording is over, a model that only fails ends it.
+    fn hear(
+        &mut self,
+        sound: &[f32],
+        recogniser: &mut Recogniser,
+        failures: &mut usize,
+    ) -> Result<Vec<RecognisedWord>, Failure> {
+        let words = recogniser.words(sound, &|| self.mailbox.send(Event::ModelWorks));
+        *failures = if words.is_err() { *failures + 1 } else { 0 };
+        words.or_else(|failure| {
+            if *failures >= MOST_FAILURES && self.is_recording_over.load(Ordering::Relaxed) {
+                return Err(failure);
+            }
+            self.failure = Some(failure);
+            Ok(vec![gap(sound)])
+        })
+    }
+
+    fn warn_about_gap(&mut self, lines: &[MeetingLine]) {
+        if !self.has_warned_about_gap
+            && lines.iter().any(|line| line.text.contains(GAP))
+            && let Some(failure) = self.failure.take()
+        {
+            self.has_warned_about_gap = true;
+            let warning = format!("A part of this meeting is missing, and marked with {GAP}. {failure}");
+            helper::report(&HelperEvent::Warning(warning));
+        }
     }
 
     fn warn_about_slow_model(&mut self) {
@@ -400,6 +446,7 @@ impl Notes {
         }
         self.store.add(lines, &self.meeting.id)?;
         self.has_lines = true;
+        self.warn_about_gap(lines);
         helper::report(&HelperEvent::MeetingChanged);
         self.mailbox.send(Event::LinesSaved);
         Ok(())
