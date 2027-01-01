@@ -111,14 +111,15 @@ function Get-Tom($arguments) {
     $found = Get-CimInstance Win32_Process | Where-Object CommandLine -match "Tom\.exe`"? +$arguments$"
     if ($found) { Get-Process -Id $found.ProcessId }
 }
+Set-Content build/test/nothing ""
 # Returns the Tom that is there after the update, which should have these arguments.
 function Update-Tom($old, $arguments) {
     # Tom inherits these files. With a pipe, this script would wait until it closes.
-    Set-Content build/test/nothing ""
-    $options = @{ RedirectStandardInput = "build/test/nothing"; RedirectStandardOutput = "build/test/news" }
+    $news = "build/test/news-$(Get-Random)"
+    $options = @{ RedirectStandardInput = "build/test/nothing"; RedirectStandardOutput = $news }
     $update = Start-Process $tom "--install-update", "--after-update" -PassThru @options
     Wait-Until "the update" { $update.HasExited }
-    $news = Get-Content build/test/news
+    $news = Get-Content $news -Raw
     Write-Host "The update: $news"
     if ($news -notmatch "restarting") { throw "Tom can't update itself." }
     Wait-Until "the old Tom to close" { $old.HasExited }
