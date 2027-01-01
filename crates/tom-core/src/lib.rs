@@ -4,6 +4,7 @@ pub mod accent_color;
 pub mod agent_messages;
 pub mod agent_server;
 pub mod agent_talk;
+pub mod agent_transcription;
 pub mod badge_position;
 pub mod call_watcher;
 pub mod clock;
