@@ -1,10 +1,10 @@
-use egui::{Align, Layout, Ui, UiBuilder, vec2};
+use egui::Ui;
 use tom_core::vocabulary::VocabularyWord;
 
 use crate::app::App;
 use crate::components::{
-    Row, card, empty_note, filled_button, icon_button, input_field, is_submitted, label, line, problem_label,
-    quiet_button, section_title, setting_group,
+    Row, card, empty_note, field_pair, filled_button, icon_button, label, line, problem_label, quiet_button,
+    section_title, setting_group,
 };
 use crate::page::Page;
 use crate::shapes;
@@ -61,35 +61,21 @@ fn show_form(ui: &mut Ui, words: &mut Words) -> Option<Action> {
     let theme = Theme::of(ui);
     let mut action = None;
     card(ui, 18, |ui| {
-        let row = vec2(ui.available_width(), 57.0);
-        let (place, _) = ui.allocate_exact_size(row, egui::Sense::hover());
-        let buttons = place.with_min_y(place.bottom() - 34.0);
-        let mut side = ui.new_child(UiBuilder::new().max_rect(buttons).layout(Layout::right_to_left(Align::Center)));
-        side.spacing_mut().item_spacing.x = 10.0;
-        if words.changing.is_some() && quiet_button(&mut side, "Cancel").clicked() {
-            action = Some(Action::Clear);
-        }
-        let name = if words.changing.is_some() { "Save" } else { "Add" };
-        side.add_enabled_ui(words.can_submit(), |ui| {
-            if filled_button(ui, name).clicked() {
-                action = Some(Action::Submit);
+        let (is_changing, can_submit) = (words.changing.is_some(), words.can_submit());
+        let fields =
+            [("Word or name", "Postbox", &mut words.text), ("Mistakes", "post box, post bugs", &mut words.mistakes)];
+        let is_entered = field_pair(ui, fields, |ui| {
+            if is_changing && quiet_button(ui, "Cancel").clicked() {
+                action = Some(Action::Clear);
             }
+            ui.add_enabled_ui(can_submit, |ui| {
+                if filled_button(ui, if is_changing { "Save" } else { "Add" }).clicked() {
+                    action = Some(Action::Submit);
+                }
+            });
         });
-        let fields = place.with_max_x(side.min_rect().left() - 10.0);
-        let width = (fields.width() - 10.0) / 2.0;
-        let (first, second) = (fields.with_max_x(fields.left() + width), fields.with_min_x(fields.right() - width));
-        for (place, name, prompt, text) in [
-            (first, "Word or name", "Postbox", &mut words.text),
-            (second, "Mistakes", "post box, post bugs", &mut words.mistakes),
-        ] {
-            let mut field =
-                ui.new_child(UiBuilder::new().id_salt(name).max_rect(place).layout(Layout::top_down(Align::Min)));
-            line(&mut field, name, sans(12.5).medium(), theme.muted);
-            field.add_space(7.0);
-            let response = input_field(&mut field, name, None, prompt, text);
-            if is_submitted(ui, &response) {
-                action = Some(Action::Submit);
-            }
+        if is_entered {
+            action = Some(Action::Submit);
         }
         ui.add_space(14.0);
         label(ui, HELP, sans(12.5).lines(3.0), theme.muted);

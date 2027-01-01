@@ -1,11 +1,14 @@
-use egui::{Sense, Ui, vec2};
+use egui::Ui;
 use tom_core::Language;
 use tom_core::helper_event::WindowRequest;
 use tom_core::speech_model::SpeechModel;
 use tom_system::desktop::COMPUTER;
 
 use crate::app::App;
-use crate::components::{Row, Rows, done_label, icon_button, label, line, quiet_button, section_title, setting_group};
+use crate::components::{
+    Row, Rows, done_label, download_progress, icon_button, label, line, percent, quiet_button, section_title,
+    setting_group,
+};
 use crate::models::{ModelState, Models, is_in_use, size};
 use crate::page::Page;
 use crate::shapes;
@@ -97,19 +100,9 @@ fn show_step(ui: &mut Ui, text: &str) {
 }
 
 fn show_progress(ui: &mut Ui, models: &mut Models, model: &'static SpeechModel, share: f32) {
-    let theme = Theme::of(ui);
-    if icon_button(ui, "Cancel", shapes::CROSS, theme.muted).clicked() {
-        return models.cancel(model);
+    if download_progress(ui, share) {
+        models.cancel(model);
     }
-    let (place, _) = ui.allocate_exact_size(vec2(38.0, 16.0), Sense::hover());
-    let text = ui.painter().layout_job(mono(12.0).job(&percent(share), theme.muted));
-    let corner = place.right_center() - vec2(text.size().x, text.size().y / 2.0);
-    ui.painter().galley(corner, text, theme.muted);
-    ui.add_space(4.0);
-    let (bar, _) = ui.allocate_exact_size(vec2(130.0, 6.0), Sense::hover());
-    ui.painter().rect_filled(bar, 2.0, theme.raised);
-    let width = (bar.width() * share).max(6.0);
-    ui.painter().rect_filled(bar.with_max_x(bar.left() + width), 2.0, theme.accent);
 }
 
 fn show_ready(ui: &mut Ui, models: &mut Models, model: &'static SpeechModel, is_used: Option<bool>) -> bool {
@@ -129,8 +122,4 @@ fn show_ready(ui: &mut Ui, models: &mut Models, model: &'static SpeechModel, is_
             false
         }
     }
-}
-
-fn percent(share: f32) -> String {
-    format!("{:.0}%", share * 100.0)
 }

@@ -73,7 +73,7 @@ impl Models {
         if self.downloads.contains_key(model.id) {
             return;
         }
-        if let Err(failure) = check_space(model) {
+        if let Err(failure) = check_space(missing_size(&model.part(), model.download_size)) {
             return self.fail(model, failure);
         }
         self.states.insert(model.id, ModelState::Downloading(model.part_progress().unwrap_or(0.0)));
@@ -155,9 +155,9 @@ fn state_on_disk(model: &SpeechModel) -> ModelState {
     model.part_progress().map_or(ModelState::Missing, ModelState::Paused)
 }
 
-fn check_space(model: &SpeechModel) -> Result<(), Failure> {
+/// Whether there is room for so many more bytes.
+pub fn check_space(missing: u64) -> Result<(), Failure> {
     let folder = SpeechModel::create_folder()?;
-    let missing = missing_size(&model.part(), model.download_size);
     // A system that doesn't know how much is free will say so when the disk is full.
     let free = desktop::free_space(&folder).unwrap_or(u64::MAX);
     if free >= missing {

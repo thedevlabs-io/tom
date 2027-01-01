@@ -327,6 +327,30 @@ pub fn input_field(ui: &mut Ui, name: &str, icon: Option<&'static str>, prompt: 
     response
 }
 
+/// Two fields beside each other, with their names above and buttons behind them. Each has a name, a prompt and its text.
+/// Returns whether the user pressed Enter in one of them.
+pub fn field_pair(ui: &mut Ui, fields: [(&str, &str, &mut String); 2], buttons: impl FnOnce(&mut Ui)) -> bool {
+    let theme = Theme::of(ui);
+    let (place, _) = ui.allocate_exact_size(vec2(ui.available_width(), 57.0), Sense::hover());
+    let end = place.with_min_y(place.bottom() - 34.0);
+    let mut side = ui.new_child(UiBuilder::new().max_rect(end).layout(Layout::right_to_left(Align::Center)));
+    side.spacing_mut().item_spacing.x = 10.0;
+    buttons(&mut side);
+    let rest = place.with_max_x(side.min_rect().left() - 10.0);
+    let width = (rest.width() - 10.0) / 2.0;
+    let places = [rest.with_max_x(rest.left() + width), rest.with_min_x(rest.right() - width)];
+    let mut is_entered = false;
+    for (place, (name, prompt, text)) in places.into_iter().zip(fields) {
+        let mut field =
+            ui.new_child(UiBuilder::new().id_salt(name).max_rect(place).layout(Layout::top_down(Align::Min)));
+        line(&mut field, name, sans(12.5).medium(), theme.muted);
+        field.add_space(7.0);
+        let response = input_field(&mut field, name, None, prompt, text);
+        is_entered |= is_submitted(ui, &response);
+    }
+    is_entered
+}
+
 /// For people who can't see the text above a field.
 pub fn name_field(ui: &Ui, field: &Response, name: &str) {
     ui.ctx().accesskit_node_builder(field.id, |node| node.set_label(name));
@@ -429,6 +453,26 @@ pub fn done_label(ui: &mut Ui, text: &str, ink: Color32) {
     line(ui, text, sans(13.0).medium(), ink);
     let (place, _) = ui.allocate_exact_size(vec2(20.0, 16.0), Sense::hover());
     pictures::icon(ui, shapes::CHECK, 14.0, place.left_center() + vec2(7.0, 0.0), ink);
+}
+
+/// How much of a download has arrived. Returns whether the user wants to stop it.
+pub fn download_progress(ui: &mut Ui, share: f32) -> bool {
+    let theme = Theme::of(ui);
+    let is_cancelled = icon_button(ui, "Cancel", shapes::CROSS, theme.muted).clicked();
+    let (place, _) = ui.allocate_exact_size(vec2(38.0, 16.0), Sense::hover());
+    let text = ui.painter().layout_job(mono(12.0).job(&percent(share), theme.muted));
+    let corner = place.right_center() - vec2(text.size().x, text.size().y / 2.0);
+    ui.painter().galley(corner, text, theme.muted);
+    ui.add_space(4.0);
+    let (bar, _) = ui.allocate_exact_size(vec2(130.0, 6.0), Sense::hover());
+    ui.painter().rect_filled(bar, 2.0, theme.raised);
+    let width = (bar.width() * share).max(6.0);
+    ui.painter().rect_filled(bar.with_max_x(bar.left() + width), 2.0, theme.accent);
+    is_cancelled
+}
+
+pub fn percent(share: f32) -> String {
+    format!("{:.0}%", share * 100.0)
 }
 
 // MARK: - Bigger parts
