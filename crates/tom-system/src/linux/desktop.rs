@@ -13,7 +13,7 @@ use ashpd::desktop::inhibit::{InhibitFlags, InhibitOptions, InhibitProxy};
 use ashpd::desktop::settings::{ColorScheme, Settings};
 use futures_lite::future::block_on;
 use tom_core::Failure;
-use tom_core::process::own_program;
+use tom_core::process::lasting_program;
 
 pub use super::instance::{become_the_only_copy, shortcut_event, tell};
 use super::portal;
@@ -129,8 +129,7 @@ pub fn open_at_login(is_wanted: bool) -> Result<(), Failure> {
     if !is_wanted {
         return Ok(fs::remove_file(file)?);
     }
-    // An AppImage runs from a folder that is gone after a restart.
-    let program = env::var_os("APPIMAGE").map_or_else(own_program, |file| Ok(PathBuf::from(file)))?;
+    let program = lasting_program()?;
     let content = format!(
         "[Desktop Entry]\nType=Application\nName=Tom\nIcon={APP_ID}\nExec=\"{}\" {AT_LOGIN}\n",
         program.display().to_string().replace('\\', "\\\\").replace('"', "\\\"")

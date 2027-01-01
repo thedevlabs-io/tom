@@ -9,6 +9,14 @@ pub fn own_program() -> io::Result<PathBuf> {
     Ok(replaced.filter(|file| file.is_file()).unwrap_or(program))
 }
 
+/// The place of this program that is still right after a restart, for everybody who starts Tom later. An AppImage runs from a
+/// folder that is gone then. Its variables also reach every program that it starts, so they may be those of another app.
+pub fn lasting_program() -> io::Result<PathBuf> {
+    let program = own_program()?;
+    let is_appimage = env::var_os("APPDIR").is_some_and(|folder| program.starts_with(folder));
+    Ok(env::var_os("APPIMAGE").filter(|_| is_appimage).map_or(program, PathBuf::from))
+}
+
 /// Ends this process without taking anything down first. The frameworks for the graphics processor sometimes crash while
 /// they are taken down, and nobody needs that.
 pub fn end_at_once() -> ! {
