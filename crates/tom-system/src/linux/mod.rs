@@ -3,6 +3,7 @@ pub mod call_activity;
 pub mod clipboard;
 pub mod desktop;
 mod instance;
+pub mod keyboard_libraries;
 pub mod main_loop;
 pub mod microphone;
 mod portal;

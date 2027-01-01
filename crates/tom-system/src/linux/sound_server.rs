@@ -1,6 +1,7 @@
 //! Talks to PulseAudio, or to PipeWire, which speaks the same language.
 
 use std::ffi::CString;
+use std::fs;
 use std::io::{BufReader, Read};
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
@@ -21,6 +22,8 @@ use crate::sound::SoundEvent;
 const BYTES_PER_SAMPLE: usize = size_of::<f32>();
 /// 50 milliseconds.
 const BYTES_AT_ONCE: u32 = (SAMPLE_RATE / 20 * BYTES_PER_SAMPLE) as u32;
+/// Programs of the same user need no cookie, but PipeWire insists on one of the right length.
+const COOKIE_LENGTH: usize = 256;
 /// The channel of messages. The others carry sound.
 const MESSAGES: u32 = u32::MAX;
 
@@ -36,7 +39,8 @@ impl Connection {
         let path = pulseaudio::socket_path_from_env().ok_or_else(missing)?;
         let socket = UnixStream::connect(path).map_err(|_| missing())?;
         let mut connection = Self { socket: BufReader::new(socket), version: protocol::MAX_VERSION, last_request: 0 };
-        let cookie = pulseaudio::cookie_path_from_env().and_then(|path| std::fs::read(path).ok()).unwrap_or_default();
+        let mut cookie = pulseaudio::cookie_path_from_env().and_then(|path| fs::read(path).ok()).unwrap_or_default();
+        cookie.resize(COOKIE_LENGTH, 0);
         let version = protocol::MAX_VERSION;
         let known: AuthReply = connection.ask(&Command::Auth(AuthParams {
             version,

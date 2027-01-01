@@ -20,6 +20,8 @@ pub mod tray;
 
 #[cfg(target_os = "macos")]
 pub use system::earlier_settings::earlier_settings;
+#[cfg(target_os = "linux")]
+pub use system::keyboard_libraries;
 pub use system::{call_activity, clipboard, microphone, system_sound};
 
 pub mod shortcuts {

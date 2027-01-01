@@ -150,6 +150,13 @@ pub fn stay_awake(reason: &str) {
     });
 }
 
+/// Newer versions of the C library take memory in pieces of 2 MB, which doubles what the waiting app needs. The processes
+/// that Tom starts inherit this.
+pub fn use_small_pages() {
+    // SAFETY: the call only takes numbers.
+    unsafe { libc::prctl(libc::PR_SET_THP_DISABLE, 1, 0, 0, 0) };
+}
+
 /// Free bytes on the disk that the folder is on.
 pub fn free_space(folder: &Path) -> Option<u64> {
     let folder = CString::new(folder.as_os_str().as_bytes()).ok()?;

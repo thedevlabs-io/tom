@@ -23,8 +23,8 @@ use tom_system::desktop;
 use tom_system::permissions::Permissions;
 
 fn main() -> ExitCode {
-    #[cfg(windows)]
-    desktop::use_console();
+    #[cfg(target_os = "linux")]
+    desktop::use_small_pages();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     let language = arguments.last().and_then(|code| Language::with_code(code));
@@ -50,6 +50,8 @@ fn main() -> ExitCode {
 }
 
 fn transcribe(file: &str, language_or_model: &str) -> ExitCode {
+    #[cfg(windows)]
+    desktop::use_console();
     let model = SpeechModel::with_id(language_or_model);
     let language = Language::with_code(language_or_model).or_else(|| model.map(|model| model.language));
     let Some(language) = language else { return show_usage() };
@@ -73,6 +75,8 @@ fn pass_on(what: &str, name: &str) -> ExitCode {
 }
 
 fn show_usage() -> ExitCode {
+    #[cfg(windows)]
+    desktop::use_console();
     let models: Vec<&str> = SpeechModel::all().iter().map(|model| model.id).collect();
     eprintln!("Usage: tom --file recording.wav en|ta|{}", models.join("|"));
     ExitCode::from(64)
