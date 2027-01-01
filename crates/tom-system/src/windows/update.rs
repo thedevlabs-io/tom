@@ -16,12 +16,10 @@ pub struct Replacement {
 }
 
 impl Replacement {
-    #[expect(clippy::unnecessary_wraps, reason = "on a Mac, this can fail")]
     pub fn prepare(installer: &Path, _: &str) -> Result<Self, Failure> {
         Ok(Self { installer: installer.to_owned() })
     }
 
-    #[expect(clippy::unnecessary_wraps, reason = "on a Mac, this can fail")]
     pub fn discard(self) -> Result<(), Failure> {
         Ok(())
     }
