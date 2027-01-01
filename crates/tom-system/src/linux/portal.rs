@@ -33,6 +33,10 @@ type OnEvent = Arc<dyn Fn(KeyEvent) + Send + Sync>;
 
 // MARK: - Watching keys
 
+/// A portal that starts again can't do everything at once.
+const MOST_TRIES: u32 = 10;
+const TIME_BETWEEN_TRIES: Duration = Duration::from_secs(1);
+
 /// Shortcuts that the desktop watches until this is dropped.
 pub struct PortalShortcuts {
     wanted: Vec<WantedShortcut>,
@@ -46,8 +50,8 @@ pub fn watch_shortcuts(
     previous: Option<PortalShortcuts>,
     on_event: OnEvent,
 ) -> Option<PortalShortcuts> {
-    // The desktop would ask the user again.
-    if previous.as_ref().is_some_and(|previous| previous.wanted == wanted) {
+    // The desktop would ask the user again. After a no, that is what they want.
+    if previous.as_ref().is_some_and(|previous| previous.wanted == wanted && !previous.thread.is_finished()) {
         return previous;
     }
     if wanted.is_empty() {
@@ -71,7 +75,7 @@ pub fn watch_shortcuts(
             drop(stop);
             drop(thread.join());
         }
-        drop(block_on(use_session(&shortcuts, &stopped, &on_event)));
+        keep_session(&shortcuts, &stopped, &on_event);
     });
     Some(PortalShortcuts { wanted: wanted.to_vec(), stop, thread })
 }
@@ -83,17 +87,46 @@ async fn introduce_tom() {
     }
 }
 
-async fn use_session(shortcuts: &[NewShortcut], stopped: &Receiver<()>, on_event: &OnEvent) -> ashpd::Result<()> {
+/// Returns when nobody wants the shortcuts any more, or when the user declines them.
+fn keep_session(shortcuts: &[NewShortcut], stopped: &Receiver<()>, on_event: &OnEvent) {
+    let mut tries = 0;
+    loop {
+        match block_on(use_session(shortcuts, stopped, on_event)) {
+            Ok(SessionEnd::PortalStartedAgain) => tries = MOST_TRIES,
+            Ok(SessionEnd::Stopped) | Err(ashpd::Error::Response(_)) => return,
+            Err(_) if tries == 0 => return,
+            Err(_) => tries -= 1,
+        }
+        thread::sleep(TIME_BETWEEN_TRIES);
+    }
+}
+
+enum SessionEnd {
+    Stopped,
+    /// It has forgotten everything, but not what the user has allowed.
+    PortalStartedAgain,
+}
+
+async fn use_session(
+    shortcuts: &[NewShortcut],
+    stopped: &Receiver<()>,
+    on_event: &OnEvent,
+) -> ashpd::Result<SessionEnd> {
     introduce_tom().await;
     let portal = GlobalShortcuts::new().await?;
     let session = portal.create_session(ashpd::desktop::CreateSessionOptions::default()).await?;
     let until_stopped = async {
         // It ends when the other side is dropped.
         stopped.recv().await.ok();
-        Ok(())
+        Ok(SessionEnd::Stopped)
     };
-    let result = future::or(follow(&portal, &session, shortcuts, on_event), until_stopped).await;
-    session.close().await?;
+    let mut key = HeldKey::default();
+    let result = future::or(follow(&portal, &session, shortcuts, &mut key, on_event), until_stopped).await;
+    // Nobody will say any more that it was let go.
+    if let Some(event) = key.end() {
+        on_event(event);
+    }
+    drop(session.close().await);
     result
 }
 
@@ -101,15 +134,18 @@ async fn follow(
     portal: &GlobalShortcuts,
     session: &Session<GlobalShortcuts>,
     shortcuts: &[NewShortcut],
+    key: &mut HeldKey,
     on_event: &OnEvent,
-) -> ashpd::Result<()> {
+) -> ashpd::Result<SessionEnd> {
+    let started_again = portal.receive_owner_changed().await?.map(|_| Report::PortalStartedAgain);
     let pressed = portal.receive_activated().await?.map(|event| Report::Pressed(event.shortcut_id().to_owned()));
     let released = portal.receive_deactivated().await?.map(|event| Report::Released(event.shortcut_id().to_owned()));
     let changed = portal.receive_shortcuts_changed().await?.map(|event| Report::Changed(event.shortcuts().to_vec()));
     let bound = portal.bind_shortcuts(session, shortcuts, None, BindShortcutsOptions::default()).await?.response()?;
     remember_names(bound.shortcuts());
-    let mut reports = stream::or(Box::pin(pressed), stream::or(Box::pin(released), Box::pin(changed)));
-    let mut key = HeldKey::default();
+    let keys = stream::or(Box::pin(pressed), Box::pin(released));
+    let others = stream::or(Box::pin(changed), Box::pin(started_again));
+    let mut reports = stream::or(Box::pin(keys), Box::pin(others));
     loop {
         let check = key.next_check().map_or_else(Timer::never, Timer::at);
         let silence = async {
@@ -125,7 +161,7 @@ async fn follow(
                 remember_names(&shortcuts);
                 None
             }
-            None => return Ok(()),
+            Some(Report::PortalStartedAgain) | None => return Ok(SessionEnd::PortalStartedAgain),
         };
         if let Some(event) = event {
             on_event(event);
@@ -141,6 +177,7 @@ enum Report {
     Changed(Vec<Shortcut>),
     /// A key that repeated itself doesn't do that any more.
     Silence,
+    PortalStartedAgain,
 }
 
 fn id(action: ShortcutAction) -> &'static str {

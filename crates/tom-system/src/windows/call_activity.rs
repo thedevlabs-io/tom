@@ -30,14 +30,14 @@ pub fn now() -> Vec<Activity> {
     activities.into_values().collect()
 }
 
-/// The processes that use such a device right now, without Tom and Windows itself.
+/// The processes that use such a device right now.
 fn apps(source: Source) -> Result<Vec<u32>> {
     let devices = Devices::new()?.all(source)?;
-    let found = devices.iter().filter_map(|device| apps_on(device).ok()).flatten();
-    Ok(found.filter(|&app| app != 0 && app != std::process::id()).collect())
+    Ok(devices.iter().filter_map(|device| apps_on(device).ok()).flatten().collect())
 }
 
-/// The processes that use the device right now. Windows itself is number 0.
+/// The processes that use the device right now, without Windows itself, which is number 0, and without this one: recording
+/// what a device plays counts as using it too.
 pub fn apps_on(device: &IMMDevice) -> Result<Vec<u32>> {
     // SAFETY: the numbers stay below the count.
     unsafe {
@@ -50,6 +50,7 @@ pub fn apps_on(device: &IMMDevice) -> Result<Vec<u32>> {
                 apps.extend(session.GetProcessId());
             }
         }
+        apps.retain(|&app| app != 0 && app != std::process::id());
         Ok(apps)
     }
 }

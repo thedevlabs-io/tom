@@ -28,7 +28,9 @@ impl HeldKey {
             && down.action == action
             && now.duration_since(down.last) < LONGEST_DELAY
         {
-            (down.last, down.is_repeating, self.is_repeated) = (now, true, true);
+            // Two quick taps look like the first repeat, so only the second one counts.
+            self.is_repeated |= down.is_repeating && now.duration_since(down.last) < LONGEST_PAUSE;
+            (down.last, down.is_repeating) = (now, true);
             return None;
         }
         self.down = Some(Down { action, last: now, is_repeating: false });
@@ -39,11 +41,15 @@ impl HeldKey {
         self.down.take_if(|down| down.action == action).map(|_| KeyEvent::Released(action))
     }
 
+    /// The key that is down counts as let go.
+    pub fn end(&mut self) -> Option<KeyEvent> {
+        self.down.take().map(|down| KeyEvent::Released(down.action))
+    }
+
     /// GNOME says nothing when Super is let go before the letter. The key only stops repeating itself, or never starts.
     pub fn check(&mut self, now: Instant) -> Option<KeyEvent> {
         let check = self.next_check()?;
-        let ended = self.down.take_if(|_| now >= check);
-        ended.map(|down| KeyEvent::Released(down.action))
+        if now < check { None } else { self.end() }
     }
 
     pub fn next_check(&self) -> Option<Instant> {
@@ -90,6 +96,16 @@ mod tests {
         assert_eq!(key.press(DictateEnglish, start), Some(KeyEvent::Pressed(DictateEnglish)));
         assert_eq!(key.check(start + Duration::from_millis(900)), None);
         assert_eq!(key.check(start + LONGEST_DELAY), Some(KeyEvent::Released(DictateEnglish)));
+    }
+
+    #[test]
+    fn learns_nothing_from_two_quick_taps() {
+        let (mut key, start) = (HeldKey::default(), Instant::now());
+        key.press(DictateEnglish, start);
+        assert_eq!(key.press(DictateEnglish, start + Duration::from_millis(250)), None);
+        assert_eq!(key.next_check(), None);
+        assert_eq!(key.end(), Some(KeyEvent::Released(DictateEnglish)));
+        assert_eq!(key.end(), None);
     }
 
     #[test]

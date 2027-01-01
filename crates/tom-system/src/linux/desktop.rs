@@ -140,14 +140,16 @@ pub fn open_at_login(is_wanted: bool) -> Result<(), Failure> {
 
 // MARK: - The system
 
-/// Keeps the computer from going to sleep, until the process ends.
+/// Keeps the computer from going to sleep, until the process ends. If the user logs out meanwhile, the desktop tells them the
+/// reason first.
 pub fn stay_awake(reason: &str) {
     let reason = reason.to_owned();
     thread::spawn(move || {
         let asked = block_on(async {
             let portal = InhibitProxy::new().await?;
             let options = InhibitOptions::default().set_reason(&*reason);
-            portal.inhibit(None, InhibitFlags::SUSPEND | InhibitFlags::IDLE, options).await
+            let flags = InhibitFlags::SUSPEND | InhibitFlags::IDLE | InhibitFlags::LOGOUT;
+            portal.inhibit(None, flags, options).await
         });
         // It counts for as long as the connection is open.
         std::mem::forget(asked);

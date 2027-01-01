@@ -5,10 +5,13 @@ use std::io::Read;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::thread;
+use std::time::{Duration, Instant};
 
 use super::main_loop;
 use super::x11::Display;
 use crate::main_loop::SystemEvent;
+
+const LONGEST_RESTART: Duration = Duration::from_secs(5);
 
 /// Whether windows talk to a Wayland compositor. Then an app can't see keys that are meant for others, and can't press any.
 pub fn is_wayland() -> bool {
@@ -21,14 +24,30 @@ pub fn end_with_desktop() {
     thread::spawn(|| {
         if is_wayland() {
             let Some(mut desktop) = wayland_desktop() else { return };
-            // It says nothing to a program that asks for nothing, until it hangs up.
-            drop(desktop.read(&mut [0]));
+            loop {
+                // It says nothing to a program that asks for nothing, until it hangs up.
+                drop(desktop.read(&mut [0]));
+                // KWin comes back after a crash, and the other programs with it.
+                let Some(returned) = returned_desktop() else { break };
+                desktop = returned;
+            }
         } else {
             let Some(server) = Display::open() else { return };
             while server.next_event(None).is_ok() {}
         }
         main_loop::request(SystemEvent::Quit);
     });
+}
+
+fn returned_desktop() -> Option<UnixStream> {
+    let end = Instant::now() + LONGEST_RESTART;
+    while Instant::now() < end {
+        thread::sleep(Duration::from_millis(200));
+        if let Some(desktop) = wayland_desktop() {
+            return Some(desktop);
+        }
+    }
+    None
 }
 
 fn wayland_desktop() -> Option<UnixStream> {

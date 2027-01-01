@@ -13,8 +13,9 @@ use std::time::{Duration, Instant};
 use tom_core::keys::Key;
 use tom_core::lone_keys::KeyEvent;
 
-use super::Watch;
+use super::{Watch, server};
 use crate::system::virtual_keyboard::{self, NO_KEY};
+use crate::system::x11::Display;
 
 const FOLDER: &str = "/dev/input";
 const KEYS: u16 = 1;
@@ -51,7 +52,7 @@ fn follow(mut devices: HashMap<PathBuf, File>, watch: &Watch) {
             let new = readable_devices(&devices);
             devices.extend(new);
         }
-        let mut opens_menu = false;
+        let mut menu_key = None;
         watch.report(|keys| {
             let now = Instant::now();
             let mut reported: Vec<KeyEvent> = keys.lone.check(now).into_iter().collect();
@@ -64,12 +65,20 @@ fn follow(mut devices: HashMap<PathBuf, File>, watch: &Watch) {
                     _ => Vec::new(),
                 });
             }
-            opens_menu = keys.take_menu_key();
+            menu_key = keys.take_menu_key();
             reported
         });
-        if opens_menu {
-            virtual_keyboard::press(&[NO_KEY]);
+        if let Some(key) = menu_key {
+            // The X server that older apps use may only start now.
+            thread::spawn(move || keep_menus_closed(key));
         }
+    }
+}
+
+/// Without an X server, Tom doesn't know what the key is with the user's layout, and leaves it alone.
+fn keep_menus_closed(key: Key) {
+    if Display::open().is_some_and(|display| server::opens_menu(&display, key)) {
+        virtual_keyboard::press(&[NO_KEY]);
     }
 }
 

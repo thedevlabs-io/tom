@@ -8,6 +8,7 @@ use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
+use std::time::Duration;
 
 use pulseaudio::protocol::{
     self, AuthParams, AuthReply, ChannelMap, Command, CommandReply, CreateRecordStreamReply, Prop, Props,
@@ -24,6 +25,8 @@ const BYTES_PER_SAMPLE: usize = size_of::<f32>();
 const BYTES_AT_ONCE: u32 = (SAMPLE_RATE / 20 * BYTES_PER_SAMPLE) as u32;
 /// Programs of the same user need no cookie, but PipeWire insists on one of the right length.
 const COOKIE_LENGTH: usize = 256;
+/// One that doesn't answer must not keep Tom from stopping.
+const LONGEST_ANSWER: Duration = Duration::from_secs(5);
 /// The channel of messages. The others carry sound.
 const MESSAGES: u32 = u32::MAX;
 
@@ -38,6 +41,8 @@ impl Connection {
         let missing = || Failure::new("Tom can’t find PulseAudio or PipeWire, which it needs to hear you.");
         let path = pulseaudio::socket_path_from_env().ok_or_else(missing)?;
         let socket = UnixStream::connect(path).map_err(|_| missing())?;
+        socket.set_read_timeout(Some(LONGEST_ANSWER))?;
+        socket.set_write_timeout(Some(LONGEST_ANSWER))?;
         let mut connection = Self { socket: BufReader::new(socket), version: protocol::MAX_VERSION, last_request: 0 };
         let mut cookie = pulseaudio::cookie_path_from_env().and_then(|path| fs::read(path).ok()).unwrap_or_default();
         cookie.resize(COOKIE_LENGTH, 0);
@@ -83,6 +88,8 @@ impl Connection {
             ..RecordStreamParams::default()
         }))?;
         let socket = self.socket.get_ref().try_clone()?;
+        // From now on, it only speaks when there is sound.
+        socket.set_read_timeout(None)?;
         let is_stopped = Arc::new(AtomicBool::new(false));
         let is_over = Arc::clone(&is_stopped);
         thread::spawn(move || {

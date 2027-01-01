@@ -1,4 +1,3 @@
-use std::mem;
 use std::time::Instant;
 
 use tom_core::keys::{Key, Modifier};
@@ -15,7 +14,7 @@ pub struct Keys {
     modifiers_down: Vec<Key>,
     /// The key of a combination that is still down.
     active: Option<(Key, ShortcutAction)>,
-    opens_menu: bool,
+    menu_key: Option<Key>,
 }
 
 impl Keys {
@@ -37,10 +36,10 @@ impl Keys {
         self.modifiers_down.retain(|&key| is_down(key));
     }
 
-    /// Whether one of Tom's keys went down that opens a menu when it is pressed alone: that of the app in front, or the one
-    /// that starts programs. Neither opens if another key is pressed meanwhile. Says it once.
-    pub fn take_menu_key(&mut self) -> bool {
-        mem::take(&mut self.opens_menu)
+    /// One of Tom's keys that has just gone down, and that opens a menu when it is pressed alone: that of the app in front, or
+    /// the one that starts programs. Neither opens if another key is pressed meanwhile. Says it once.
+    pub fn take_menu_key(&mut self) -> Option<Key> {
+        self.menu_key.take()
     }
 
     /// The key of the shortcut that is being held.
@@ -58,8 +57,10 @@ impl Keys {
             let is_alone = self.modifiers_down.is_empty();
             self.modifiers_down.push(key);
             let events = self.lone.press(key, is_alone, now).into_iter().collect();
-            let is_menu_key = matches!(key.modifier(), Some(Modifier::Alt | Modifier::Super));
-            self.opens_menu = is_menu_key && self.lone.down_key() == Some(key);
+            self.menu_key = self
+                .lone
+                .down_key()
+                .filter(|&down| down == key && matches!(key.modifier(), Some(Modifier::Alt | Modifier::Super)));
             return events;
         }
         let mut events: Vec<KeyEvent> = self.lone.press_other(now).into_iter().collect();
@@ -145,11 +146,11 @@ mod tests {
         let action = DictateEnglish;
         keys.watch(&[WantedShortcut { shortcut: "AltRight".parse().unwrap(), action, is_held: true }]);
         keys.press(key("AltRight"), now);
-        assert!(keys.take_menu_key() && !keys.take_menu_key());
+        assert_eq!((keys.take_menu_key(), keys.take_menu_key()), (Some(key("AltRight")), None));
         keys.release(key("AltRight"));
         for other in ["ControlRight", "AltLeft", "AltRight"] {
             keys.press(key(other), now);
-            assert!(!keys.take_menu_key(), "{other}");
+            assert_eq!(keys.take_menu_key(), None, "{other}");
         }
     }
 

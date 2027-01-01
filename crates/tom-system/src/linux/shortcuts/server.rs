@@ -1,5 +1,6 @@
 //! Keys as the X server reports them.
 
+use std::ops::RangeInclusive;
 use std::sync::{Arc, PoisonError};
 use std::thread;
 use std::time::Instant;
@@ -20,6 +21,8 @@ use crate::system::x11::{Display, FIRST_KEY};
 /// Caps Lock and Num Lock count as modifiers here, but must not make a difference.
 const IGNORED: [ModMask; 2] = [ModMask::LOCK, ModMask::M2];
 
+/// The symbols of both Meta, Alt and Super keys.
+const MENU_KEYS: RangeInclusive<u32> = 0xFFE7..=0xFFEC;
 /// Linux uses the first number for no key at all.
 const NO_KEY: u8 = FIRST_KEY as u8;
 
@@ -39,7 +42,7 @@ fn follow(display: &Display, watch: &Watch) -> Result<(), ReplyError> {
     loop {
         let next_check = watch.keys.lock().unwrap_or_else(PoisonError::into_inner).lone.next_check();
         let event = display.next_event(next_check)?;
-        let mut opens_menu = false;
+        let mut menu_key = None;
         watch.report(|keys| {
             let now = Instant::now();
             let mut events: Vec<KeyEvent> = keys.lone.check(now).into_iter().collect();
@@ -55,18 +58,18 @@ fn follow(display: &Display, watch: &Watch) -> Result<(), ReplyError> {
                 Some(Event::XinputRawButtonPress(_)) => keys.lone.press_other(now).into_iter().collect(),
                 _ => Vec::new(),
             });
-            opens_menu = keys.take_menu_key();
+            menu_key = keys.take_menu_key();
             events
         });
-        if opens_menu {
-            keep_menus_closed(display)?;
+        if let Some(key) = menu_key {
+            keep_menus_closed(display, key)?;
         }
     }
 }
 
-fn keep_menus_closed(display: &Display) -> Result<(), ReplyError> {
-    // An X server on another system may have a real key there.
-    if symbol(display, NO_KEY).is_none() {
+fn keep_menus_closed(display: &Display, key: Key) -> Result<(), ReplyError> {
+    // An X server on another system may have a real key at the place of none.
+    if opens_menu(display, key) && symbol(display, NO_KEY).is_none() {
         for kind in [KEY_PRESS_EVENT, KEY_RELEASE_EVENT] {
             display.connection.xtest_fake_input(kind, NO_KEY, 0, display.root(), 0, 0, 0)?;
         }
@@ -115,6 +118,12 @@ fn modifiers(shortcut: &Shortcut) -> ModMask {
         .into_iter()
         .filter(|(modifier, _)| shortcut.has(*modifier))
         .fold(ModMask::default(), |all, (_, mask)| all | mask)
+}
+
+/// Whether the key is Alt or Super with the user's layout. Others have the Compose key in its place, which another key would
+/// disturb, or one for more letters.
+pub fn opens_menu(display: &Display, key: Key) -> bool {
+    symbol(display, (key.linux + FIRST_KEY) as u8).is_some_and(|symbol| MENU_KEYS.contains(&symbol))
 }
 
 /// What the key stands for without any modifier.

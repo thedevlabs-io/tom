@@ -1,6 +1,7 @@
 //! Only one Tom may run, and others can talk to it: a second start opens the window, and a desktop can press and release the
 //! shortcuts with commands such as `tom press en`.
 
+use std::env;
 use std::fs::{self, File, TryLockError};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -26,13 +27,19 @@ type OnShortcut = Box<dyn Fn(KeyEvent) + Send>;
 static ON_SHORTCUT: Mutex<Option<OnShortcut>> = Mutex::new(None);
 
 fn socket() -> PathBuf {
-    storage::folder().join("tom.sock")
+    folder().join("tom.sock")
+}
+
+/// For what belongs to this computer. The home folder may be on a network, with a Tom on another computer.
+fn folder() -> PathBuf {
+    let of_session = || env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|folder| folder.is_dir());
+    storage::test_folder().or_else(of_session).unwrap_or_else(storage::folder)
 }
 
 /// Returns false if another copy was there first. That one then shows its window.
 pub fn become_the_only_copy() -> bool {
-    drop(storage::create_folder(&storage::folder()));
-    let lock = storage::open_lock(&storage::folder().join("tom.lock"));
+    drop(storage::create_folder(&folder()));
+    let lock = storage::open_lock(&folder().join("tom.lock"));
     let start = Instant::now();
     loop {
         if tell(OPEN) {

@@ -1,12 +1,13 @@
 //! Everything the computer plays, on systems that record each output on its own. An app may use another one than the system
 //! has chosen: a call often goes to the headset, while the loudspeakers stay the usual output.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use tom_core::Failure;
+use tom_core::piece_cutter::SAMPLE_RATE;
 
 use crate::sound::SoundEvent;
 use crate::system::outputs::{Outputs, Recording, record_output};
@@ -15,6 +16,10 @@ use crate::system::outputs::{Outputs, Recording, record_output};
 const TIME_BETWEEN_LOOKS: Duration = Duration::from_millis(500);
 /// One that plays nothing may deliver nothing. The others don't wait for it any longer.
 const LONGEST_DELAY: Duration = Duration::from_millis(200);
+/// The clocks of two devices differ a little, so over the hours one falls behind. This is as far as it gets.
+const LARGEST_BACKLOG: usize = SAMPLE_RATE / 5;
+/// Another app may have a device for itself. Tom doesn't ask for it all the time.
+const TIME_BETWEEN_TRIES: Duration = Duration::from_secs(5);
 
 /// Speakers, a headset or anything else that the system can play on.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,18 +70,18 @@ fn record(
     on_event: &impl Fn(SoundEvent),
 ) -> Result<(), Failure> {
     let mut outputs = Outputs::new()?;
-    let mut recordings = HashMap::new();
+    let mut recordings = Recordings { sender: sender.clone(), running: HashMap::new(), refused: HashMap::new() };
     let mut mixer = Mixer::default();
     let mut next_look = Instant::now();
     loop {
         if Instant::now() >= next_look {
-            record_used_outputs(&mut outputs, &mut recordings, sender)?;
+            recordings.follow(&outputs.now()?)?;
             next_look = Instant::now() + TIME_BETWEEN_LOOKS;
         }
         match messages.recv_timeout(LONGEST_DELAY) {
             Ok(Message::Heard { output, sound }) => mixer.add(output, &sound, Instant::now()),
             // If it is still there, the next look starts again.
-            Ok(Message::Ended { output }) => drop(recordings.remove(&output)),
+            Ok(Message::Ended { output }) => drop(recordings.running.remove(&output)),
             Ok(Message::Stop) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
             Err(RecvTimeoutError::Timeout) => {}
         }
@@ -87,34 +92,59 @@ fn record(
     }
 }
 
-/// Starts and stops recordings until there is one for each output that is in use. Fails only if there is none.
-fn record_used_outputs(
-    outputs: &mut Outputs,
-    recordings: &mut HashMap<String, Recording>,
-    sender: &Sender<Message>,
-) -> Result<(), Failure> {
-    let used = used(outputs.now()?);
-    recordings.retain(|output, _| used.contains(output));
-    let mut result = Err(Failure::new("Tom can’t find the speakers of this computer."));
-    for output in used.into_iter().filter(|output| !recordings.contains_key(output)).collect::<Vec<_>>() {
-        let (sender, name) = (sender.clone(), output.clone());
-        let recording = record_output(&output, move |event| {
+struct Recordings {
+    sender: Sender<Message>,
+    /// By the output that they record.
+    running: HashMap<String, Recording>,
+    /// Outputs that can't be recorded, and when Tom tried it.
+    refused: HashMap<String, Instant>,
+}
+
+impl Recordings {
+    /// Starts and stops recordings until there is one for each output to hear. Fails only if there is none.
+    fn follow(&mut self, outputs: &[Output]) -> Result<(), Failure> {
+        let wanted = outputs_to_hear(outputs, |output| self.record(output));
+        self.running.retain(|output, _| wanted.contains(&output.as_str()));
+        for output in wanted {
+            self.record(output);
+        }
+        if self.running.is_empty() { Err(Failure::new("Tom can’t record the sound of other apps.")) } else { Ok(()) }
+    }
+
+    /// Returns whether the output is being recorded.
+    fn record(&mut self, output: &str) -> bool {
+        if self.running.contains_key(output) {
+            return true;
+        }
+        if self.refused.get(output).is_some_and(|time| time.elapsed() < TIME_BETWEEN_TRIES) {
+            return false;
+        }
+        let (sender, name) = (self.sender.clone(), output.to_owned());
+        let recording = record_output(output, move |event| {
             let output = name.clone();
             drop(sender.send(match event {
                 SoundEvent::Sound(sound) => Message::Heard { output, sound },
                 SoundEvent::Interrupted | SoundEvent::Failed(_) => Message::Ended { output },
             }));
         });
-        result = recording.map(|recording| drop(recordings.insert(output, recording)));
+        match recording {
+            Ok(recording) => drop(self.running.insert(output.to_owned(), recording)),
+            Err(_) => drop(self.refused.insert(output.to_owned(), Instant::now())),
+        }
+        self.running.contains_key(output)
     }
-    if recordings.is_empty() { result } else { Ok(()) }
 }
 
-/// The ones to record. Tom would hear everything twice if it recorded an equaliser as well as its device.
-fn used(mut outputs: Vec<Output>) -> HashSet<String> {
-    outputs.retain(|output| output.is_used);
-    let has_device = outputs.iter().any(|output| output.is_device);
-    outputs.into_iter().filter(|output| output.is_device || !has_device).map(|output| output.id).collect()
+/// What an equaliser gets, it plays on a device, so Tom would hear it twice if it recorded both. Only if a device can't be
+/// recorded, all other outputs count too: whatever has the device for itself may have got the sound there.
+fn outputs_to_hear(outputs: &[Output], mut record: impl FnMut(&str) -> bool) -> Vec<&str> {
+    let used = outputs.iter().filter(|output| output.is_used);
+    let (mut devices, others): (Vec<&Output>, Vec<&Output>) = used.partition(|output| output.is_device);
+    let are_devices_heard = devices.iter().filter(|device| !record(&device.id)).count() == 0;
+    if devices.is_empty() || !are_devices_heard {
+        devices.extend(others);
+    }
+    devices.into_iter().map(|output| output.id.as_str()).collect()
 }
 
 /// Adds up what several outputs play at the same time.
@@ -141,7 +171,8 @@ impl Mixer {
         let length = |heard: &Heard| heard.waiting.len();
         let active = self.outputs.values().filter(|heard| now - heard.last < LONGEST_DELAY);
         let longest = self.outputs.values().map(length).max().unwrap_or(0);
-        let complete = active.map(length).min().unwrap_or(longest);
+        let shortest = active.map(length).min().unwrap_or(longest);
+        let complete = if longest - shortest > LARGEST_BACKLOG { longest } else { shortest };
         let mut mixed = vec![0.0; complete];
         for heard in self.outputs.values_mut() {
             let count = complete.min(heard.waiting.len());
@@ -162,17 +193,17 @@ mod tests {
     }
 
     #[test]
-    fn records_every_output_that_an_app_plays_on() {
-        let used = |outputs: &[Output]| {
-            let mut used: Vec<String> = used(outputs.to_vec()).into_iter().collect();
-            used.sort();
-            used.join(" ")
+    fn hears_everything_once() {
+        let heard = |outputs: [&Output; 3], refused: &str| {
+            outputs_to_hear(&outputs.map(Clone::clone), |output| output != refused).join(" ")
         };
         let (speakers, headset) = (output("speakers", true, true), output("headset", true, true));
         let (television, equaliser) = (output("television", false, true), output("equaliser", true, false));
-        assert_eq!(used(&[speakers.clone(), headset, television.clone()]), "headset speakers");
-        assert_eq!(used(&[speakers, equaliser.clone()]), "speakers");
-        assert_eq!(used(&[television, equaliser]), "equaliser");
+        assert_eq!(heard([&speakers, &headset, &television], ""), "speakers headset");
+        assert_eq!(heard([&speakers, &equaliser, &television], ""), "speakers");
+        assert_eq!(heard([&television, &equaliser, &television], ""), "equaliser");
+        // The equaliser has the headset for itself.
+        assert_eq!(heard([&speakers, &headset, &equaliser], "headset"), "speakers headset equaliser");
     }
 
     #[test]
@@ -188,6 +219,16 @@ mod tests {
         assert_eq!(hear("headset", &[0.25], Duration::ZERO), [0.5]);
         // The headset has fallen silent, so nobody waits for it.
         assert_eq!(hear("speakers", &[0.25, 0.25], LONGEST_DELAY), [0.25, 0.25]);
+    }
+
+    #[test]
+    fn lets_no_output_fall_behind() {
+        let (mut mixer, now) = (Mixer::default(), Instant::now());
+        mixer.add("headset".into(), &[0.5; LARGEST_BACKLOG], now);
+        mixer.add("speakers".into(), &[], now);
+        assert!(mixer.take(now).is_empty());
+        mixer.add("headset".into(), &[0.5], now);
+        assert_eq!(mixer.take(now).len(), LARGEST_BACKLOG + 1);
     }
 
     #[test]
