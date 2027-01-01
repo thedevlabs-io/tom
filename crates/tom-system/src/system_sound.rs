@@ -35,6 +35,7 @@ pub struct Output {
 enum Message {
     Heard { output: String, sound: Vec<f32> },
     Ended { output: String },
+    Failed(Failure),
     Stop,
 }
 
@@ -47,12 +48,15 @@ impl SystemSound {
     /// Reports from another thread.
     pub fn start(on_event: impl Fn(SoundEvent) + Send + 'static) -> Self {
         let (sender, messages) = mpsc::channel();
+        let (ended_sender, ended) = mpsc::channel();
         let recordings = sender.clone();
+        // It can take seconds to start a recording. What the other outputs play meanwhile must not wait for that.
         thread::spawn(move || {
-            if let Err(failure) = record(&recordings, &messages, &on_event) {
-                on_event(SoundEvent::Failed(failure.0));
+            if let Err(failure) = follow_outputs(&recordings, &ended) {
+                drop(recordings.send(Message::Failed(failure)));
             }
         });
+        thread::spawn(move || mix(&messages, &ended_sender, &on_event));
         Self { messages: sender }
     }
 }
@@ -64,25 +68,33 @@ impl Drop for SystemSound {
     }
 }
 
-fn record(
-    sender: &Sender<Message>,
-    messages: &Receiver<Message>,
-    on_event: &impl Fn(SoundEvent),
-) -> Result<(), Failure> {
+/// Records every output that is in use, until nobody can say any more which recordings have ended.
+fn follow_outputs(sender: &Sender<Message>, ended: &Receiver<String>) -> Result<(), Failure> {
     let mut outputs = Outputs::new()?;
     let mut recordings = Recordings { sender: sender.clone(), running: HashMap::new(), refused: HashMap::new() };
-    let mut mixer = Mixer::default();
-    let mut next_look = Instant::now();
     loop {
-        if Instant::now() >= next_look {
-            recordings.follow(&outputs.now()?)?;
-            next_look = Instant::now() + TIME_BETWEEN_LOOKS;
+        recordings.follow(&outputs.now()?)?;
+        let next_look = Instant::now() + TIME_BETWEEN_LOOKS;
+        loop {
+            match ended.recv_timeout(next_look.saturating_duration_since(Instant::now())) {
+                // If it is still there, the next look starts again.
+                Ok(output) => drop(recordings.running.remove(&output)),
+                Err(RecvTimeoutError::Timeout) => break,
+                Err(RecvTimeoutError::Disconnected) => return Ok(()),
+            }
         }
+    }
+}
+
+/// Passes on what all outputs play together, until the recording stops.
+fn mix(messages: &Receiver<Message>, ended: &Sender<String>, on_event: &impl Fn(SoundEvent)) {
+    let mut mixer = Mixer::default();
+    loop {
         match messages.recv_timeout(LONGEST_DELAY) {
             Ok(Message::Heard { output, sound }) => mixer.add(output, &sound, Instant::now()),
-            // If it is still there, the next look starts again.
-            Ok(Message::Ended { output }) => drop(recordings.running.remove(&output)),
-            Ok(Message::Stop) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
+            Ok(Message::Ended { output }) => drop(ended.send(output)),
+            Ok(Message::Failed(failure)) => return on_event(SoundEvent::Failed(failure.0)),
+            Ok(Message::Stop) | Err(RecvTimeoutError::Disconnected) => return,
             Err(RecvTimeoutError::Timeout) => {}
         }
         let sound = mixer.take(Instant::now());

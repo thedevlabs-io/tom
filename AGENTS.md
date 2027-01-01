@@ -85,8 +85,8 @@ In `tom-core`:
   conversation, so keep them short. `agent_server.rs` speaks their protocol, in its versions with and without a handshake.
 - `piece_recogniser.rs` hears long speech in pieces, and `piece_cutter.rs` cuts them, between sentences if it can. TinyASR's
   memory grows with the length of the audio it gets: a clip of 52 seconds peaked at 218 MB whole and at 131 MB in pieces.
-- `meeting_track.rs` gives the sentences of one side their times. `meeting_text.rs` puts both sides in order and leaves out
-  what the microphone picked up from the speakers.
+- `meeting_track.rs` gives the sentences of one side their times. Sound can arrive late, but never too early.
+  `meeting_text.rs` puts both sides in order and leaves out what the microphone picked up from the speakers.
 - `call_watcher.rs` notices when a call ends.
 - `tanglish.rs` writes Tamil in English letters. `known_words.txt` lists words with a fixed spelling, mostly English words that
   TinyASR writes in Tamil letters. `tamil_spelling.rs` spells the rest by sound.
