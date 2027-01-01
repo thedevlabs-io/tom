@@ -35,6 +35,7 @@ type OnEvent = Arc<dyn Fn(KeyEvent) + Send + Sync>;
 
 /// Shortcuts that the desktop watches until this is dropped.
 pub struct PortalShortcuts {
+    wanted: Vec<WantedShortcut>,
     stop: Sender<()>,
     thread: JoinHandle<()>,
 }
@@ -45,6 +46,10 @@ pub fn watch_shortcuts(
     previous: Option<PortalShortcuts>,
     on_event: OnEvent,
 ) -> Option<PortalShortcuts> {
+    // The desktop would ask the user again.
+    if previous.as_ref().is_some_and(|previous| previous.wanted == wanted) {
+        return previous;
+    }
     if wanted.is_empty() {
         return None;
     }
@@ -62,13 +67,13 @@ pub fn watch_shortcuts(
     let (stop, stopped) = async_channel::bounded(1);
     let thread = thread::spawn(move || {
         // With two sessions, the desktop would report every key twice.
-        if let Some(PortalShortcuts { stop, thread }) = previous {
+        if let Some(PortalShortcuts { stop, thread, .. }) = previous {
             drop(stop);
             drop(thread.join());
         }
         drop(block_on(use_session(&shortcuts, &stopped, &on_event)));
     });
-    Some(PortalShortcuts { stop, thread })
+    Some(PortalShortcuts { wanted: wanted.to_vec(), stop, thread })
 }
 
 /// A desktop wants to know which app asks, and some refuse without that. Older ones find it out by themselves.
@@ -192,6 +197,8 @@ fn key_name(key: Key) -> String {
         ("Comma", "comma"),
         ("Period", "period"),
         ("Slash", "slash"),
+        ("IntlBackslash", "less"),
+        ("NumLock", "Num_Lock"),
     ];
     if let Some((_, name)) = known.iter().find(|(known, _)| *known == code) {
         return (*name).to_owned();
@@ -199,6 +206,7 @@ fn key_name(key: Key) -> String {
     code.strip_prefix("Key")
         .map(str::to_lowercase)
         .or_else(|| code.strip_prefix("Digit").map(str::to_owned))
+        .or_else(|| code.strip_prefix("Numpad").map(|key| format!("KP_{key}")))
         .unwrap_or_else(|| code.to_owned())
 }
 
@@ -309,6 +317,7 @@ mod tests {
         assert_eq!(trigger("Control+Shift+KeyD", ShortcutAction::DictateTanglish), "CTRL+SHIFT+d");
         assert_eq!(trigger("Super+F5", ShortcutAction::RecordMeeting), "LOGO+F5");
         assert_eq!(trigger("Alt+Digit1", ShortcutAction::RecordMeeting), "ALT+1");
+        assert_eq!(trigger("Alt+NumpadAdd", ShortcutAction::RecordMeeting), "ALT+KP_Add");
     }
 
     #[test]

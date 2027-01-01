@@ -12,14 +12,19 @@ use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1;
 
-/// A keyboard that only has the keys to paste with. The numbers are those of Linux, with 8 added.
+/// A keyboard that only has the keys to paste with, and one that stands for nothing. The numbers are those of Linux, with 8
+/// added.
 const KEYMAP: &str = r#"xkb_keymap {
-xkb_keycodes "tom" { minimum = 8; maximum = 255; <SHFT> = 50; <INSR> = 118; };
+xkb_keycodes "tom" { minimum = 8; maximum = 255; <VOID> = 8; <SHFT> = 50; <INSR> = 118; };
 xkb_types "tom" { include "complete" };
 xkb_compatibility "tom" { include "complete" };
-xkb_symbols "tom" { key <SHFT> { [ Shift_L ] }; key <INSR> { [ Insert ] }; modifier_map Shift { <SHFT> }; };
+xkb_symbols "tom" {
+  key <VOID> { [ VoidSymbol ] }; key <SHFT> { [ Shift_L ] }; key <INSR> { [ Insert ] };
+  modifier_map Shift { <SHFT> };
+};
 };
 "#;
+pub const NO_KEY: u16 = 0;
 const SHIFT: u16 = 42;
 const SHIFT_BIT: u32 = 1;
 

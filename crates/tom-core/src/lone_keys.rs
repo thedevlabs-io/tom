@@ -85,6 +85,10 @@ impl LoneKeys {
         self.down.as_ref().filter(|down| down.waits_for_hold()).map(|down| down.start + SHORTEST_HOLD)
     }
 
+    pub fn down_key(&self) -> Option<Key> {
+        self.down.as_ref().map(|down| down.key.key)
+    }
+
     /// Whether another key would still make a difference.
     pub fn is_undecided(&self, now: Instant) -> bool {
         self.down.as_ref().is_some_and(|down| down.could_be_combination(now))

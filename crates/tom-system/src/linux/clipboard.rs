@@ -30,7 +30,7 @@ const INSERT: u16 = 110;
 
 pub fn copy(text: &str) -> Result<(), Failure> {
     let refused = || Failure::new("The desktop didn’t take the text for the clipboard.");
-    let program = std::env::current_exe()?;
+    let program = process::own_program()?;
     let mut keeper = Command::new(program)
         .arg("--clipboard")
         .stdin(Stdio::piped())

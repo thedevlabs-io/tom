@@ -8,7 +8,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use tom_core::keys::{Key, Modifier};
-use tom_core::lone_keys::{KeyEvent, SHORTEST_HOLD};
+use tom_core::lone_keys::KeyEvent;
 use tom_core::shortcut::{Shortcut, ShortcutAction};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -30,15 +30,17 @@ use crate::shortcuts::{KeyWatcher, WantedShortcut};
 
 const REGISTER: u32 = WM_APP;
 const CHECK: usize = 1;
-const LOOK_AT_COMBINATION: usize = 2;
+const LOOK_AT_HELD_KEY: usize = 2;
 /// In milliseconds.
-const TIME_BETWEEN_LOOKS: u32 = 30;
+const TIME_BETWEEN_LOOKS: u32 = 50;
 /// In the numbers of USB devices.
 const GENERAL_DEVICES: u16 = 1;
 const KEYBOARDS: u16 = 6;
 /// Flags of a key event.
 const IS_RELEASE: u16 = 1;
 const IS_EXTRA: u16 = 2;
+/// Only the Pause key has it. It would look like the left Ctrl key.
+const IS_PAUSE: u16 = 4;
 /// No keyboard has this key, and no app does anything with it.
 const NO_KEY: u16 = 0xE8;
 /// On many layouts, the right Alt key first presses the left Ctrl key, which nobody has touched.
@@ -123,14 +125,16 @@ impl Watch {
     fn handle(&mut self, message: Message) -> Option<LRESULT> {
         match message.id {
             WM_INPUT => {
-                if let Some((key, is_pressed)) = key_event(HRAWINPUT(message.second.0 as *mut _)) {
-                    self.take(message.window, key, is_pressed);
+                match key_event(HRAWINPUT(message.second.0 as *mut _)) {
+                    Some((Some(key), is_pressed)) => self.take(message.window, key, is_pressed),
+                    Some((None, true)) => self.take_unknown_key(),
+                    Some((None, false)) | None => {}
                 }
                 // Windows has to clean up after this message.
                 return None;
             }
             WM_TIMER if message.first.0 == CHECK => self.check(message.window),
-            WM_TIMER if message.first.0 == LOOK_AT_COMBINATION => self.look_at_combination(message.window),
+            WM_TIMER if message.first.0 == LOOK_AT_HELD_KEY => self.look_at_held_key(message.window),
             WM_HOTKEY => self.take_combination(message.window, message.first.0),
             REGISTER => {
                 // SAFETY: `register` sent it, and has given it away.
@@ -160,22 +164,17 @@ impl Watch {
     fn take_combination(&mut self, window: HWND, id: usize) {
         let Some(&action) = self.combinations.get(id) else { return };
         self.keys.press_combination(action, Instant::now()).into_iter().for_each(&self.on_event);
-        // SAFETY: the window belongs to this thread.
-        unsafe { SetTimer(Some(window), LOOK_AT_COMBINATION, TIME_BETWEEN_LOOKS, None) };
+        self.follow_held_key(window);
     }
 
-    fn look_at_combination(&mut self, window: HWND) {
-        let key = self.keys.active_key();
-        if let Some(key) = key {
-            // SAFETY: the call has no preconditions. The highest bit says whether the key is down.
-            let is_down = unsafe { GetAsyncKeyState(virtual_key(key) as i32) } < 0;
-            if is_down {
-                return;
-            }
-            self.keys.release(key).into_iter().for_each(&self.on_event);
+    fn look_at_held_key(&mut self, window: HWND) {
+        match self.keys.held_key() {
+            Some(key) if is_down(key) => return,
+            Some(key) => self.keys.release(key).into_iter().for_each(&self.on_event),
+            None => {}
         }
-        // SAFETY: as above.
-        drop(unsafe { KillTimer(Some(window), LOOK_AT_COMBINATION) });
+        // SAFETY: the window belongs to this thread.
+        drop(unsafe { KillTimer(Some(window), LOOK_AT_HELD_KEY) });
     }
 
     fn take(&mut self, window: HWND, key: Key, is_pressed: bool) {
@@ -190,15 +189,37 @@ impl Watch {
         {
             self.keys.release(control);
         }
-        let was_waiting = self.keys.lone.next_check().is_some();
+        if is_pressed {
+            self.keys.forget_released(is_down);
+        }
         let events = if is_pressed { self.keys.press(key, now) } else { self.keys.release(key) };
         events.into_iter().for_each(&self.on_event);
-        if !was_waiting && self.keys.lone.is_undecided(now) {
-            keep_menus_closed(key);
+        if self.keys.take_menu_key() {
+            press(&[(NO_KEY, true), (NO_KEY, false)]);
         }
-        if self.keys.lone.next_check().is_some() {
+        self.wait_for_check(window);
+        self.follow_held_key(window);
+    }
+
+    fn wait_for_check(&self, window: HWND) {
+        if let Some(check) = self.keys.lone.next_check() {
+            let time = check.saturating_duration_since(Instant::now()).as_millis() as u32 + 1;
             // SAFETY: the window belongs to this thread.
-            unsafe { SetTimer(Some(window), CHECK, SHORTEST_HOLD.as_millis() as u32 + 1, None) };
+            unsafe { SetTimer(Some(window), CHECK, time, None) };
+        }
+    }
+
+    /// It still makes a combination of the key that is down.
+    fn take_unknown_key(&mut self) {
+        self.keys.lone.press_other(Instant::now()).into_iter().for_each(&self.on_event);
+    }
+
+    /// The release of a key gets lost when the screen is locked, or when Windows asks for the administrator. The microphone
+    /// must not stay on then.
+    fn follow_held_key(&mut self, window: HWND) {
+        if self.keys.held_key().is_some() {
+            // SAFETY: the window belongs to this thread.
+            unsafe { SetTimer(Some(window), LOOK_AT_HELD_KEY, TIME_BETWEEN_LOOKS, None) };
         }
     }
 
@@ -208,6 +229,8 @@ impl Watch {
         let now = Instant::now();
         self.notice_clicks(now);
         self.keys.lone.check(now).into_iter().for_each(&self.on_event);
+        // Windows may have been a little early.
+        self.wait_for_check(window);
     }
 
     /// Windows would report every movement of the mouse too, so Tom only asks whether it was clicked.
@@ -220,8 +243,13 @@ impl Watch {
     }
 }
 
-/// The key of a raw event, and whether it was pressed.
-fn key_event(handle: HRAWINPUT) -> Option<(Key, bool)> {
+fn is_down(key: Key) -> bool {
+    // SAFETY: the call has no preconditions. The highest bit says whether the key is down.
+    unsafe { GetAsyncKeyState(virtual_key(key) as i32) < 0 }
+}
+
+/// The key of a raw event, if Tom knows it, and whether it was pressed.
+fn key_event(handle: HRAWINPUT) -> Option<(Option<Key>, bool)> {
     let mut input = RAWINPUT::default();
     let mut size = size_of::<RAWINPUT>() as u32;
     // SAFETY: the size is that of the structure, and events of keyboards fit into it.
@@ -234,7 +262,12 @@ fn key_event(handle: HRAWINPUT) -> Option<(Key, bool)> {
     }
     // SAFETY: the kind of the event says that it is one of a keyboard.
     let event = unsafe { input.data.keyboard };
-    Some((key_at(event.MakeCode, event.Flags & IS_EXTRA != 0)?, event.Flags & IS_RELEASE == 0))
+    // Tom presses this one itself.
+    if event.VKey == NO_KEY {
+        return None;
+    }
+    let key = if event.Flags & IS_PAUSE == 0 { key_at(event.MakeCode, event.Flags & IS_EXTRA != 0) } else { None };
+    Some((key, event.Flags & IS_RELEASE == 0))
 }
 
 /// The key at a place on the keyboard, whatever letter the layout puts there. Windows and Linux number the places of the first
@@ -251,8 +284,10 @@ fn key_at(place: u16, is_extra: bool) -> Option<Key> {
 }
 
 /// The places of Windows, with the numbers that Linux gives them.
-const EXTRA_KEYS: [(u16, u16); 14] = [
+const EXTRA_KEYS: [(u16, u16); 16] = [
+    (0x1C, 96),
     (0x1D, 97),
+    (0x35, 98),
     (0x38, 100),
     (0x47, 102),
     (0x48, 103),
@@ -275,13 +310,6 @@ fn virtual_key(key: Key) -> u32 {
     }
     // SAFETY: the call has no preconditions.
     unsafe { MapVirtualKeyW(key.linux.into(), MAPVK_VSC_TO_VK) }
-}
-
-/// Alt alone opens the menu of an app, and the Windows key opens the start menu. Not if another key was pressed meanwhile.
-fn keep_menus_closed(key: Key) {
-    if matches!(key.modifier(), Some(Modifier::Alt | Modifier::Super)) {
-        press(&[(NO_KEY, true), (NO_KEY, false)]);
-    }
 }
 
 /// Presses and releases keys, by their Windows numbers.

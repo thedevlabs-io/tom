@@ -10,7 +10,8 @@ use tom_core::shortcut::Shortcut;
 use x11rb::errors::ReplyError;
 use x11rb::protocol::Event;
 use x11rb::protocol::xinput::{ConnectionExt as _, Device, EventMask, XIEventMask};
-use x11rb::protocol::xproto::{ConnectionExt as _, GrabMode, ModMask};
+use x11rb::protocol::xproto::{ConnectionExt as _, GrabMode, KEY_PRESS_EVENT, KEY_RELEASE_EVENT, ModMask};
+use x11rb::protocol::xtest::ConnectionExt as _;
 
 use super::Watch;
 use crate::shortcuts::WantedShortcut;
@@ -18,6 +19,9 @@ use crate::system::x11::{Display, FIRST_KEY};
 
 /// Caps Lock and Num Lock count as modifiers here, but must not make a difference.
 const IGNORED: [ModMask; 2] = [ModMask::LOCK, ModMask::M2];
+
+/// Linux uses the first number for no key at all.
+const NO_KEY: u8 = FIRST_KEY as u8;
 
 /// Takes two connections to the server. It doesn't report a key with raw events to the one that has grabbed it.
 pub fn watch(keys: Display, grabs: Arc<Display>, watch: Watch) {
@@ -35,20 +39,39 @@ fn follow(display: &Display, watch: &Watch) -> Result<(), ReplyError> {
     loop {
         let next_check = watch.keys.lock().unwrap_or_else(PoisonError::into_inner).lone.next_check();
         let event = display.next_event(next_check)?;
+        let mut opens_menu = false;
         watch.report(|keys| {
             let now = Instant::now();
             let mut events: Vec<KeyEvent> = keys.lone.check(now).into_iter().collect();
             events.extend(match event {
-                Some(Event::XinputRawKeyPress(press)) => key(press.detail).map_or_default(|key| keys.press(key, now)),
+                Some(Event::XinputRawKeyPress(press)) => match key(press.detail) {
+                    Some(key) => keys.press(key, now),
+                    None if press.detail == u32::from(NO_KEY) => Vec::new(),
+                    None => keys.lone.press_other(now).into_iter().collect(),
+                },
                 Some(Event::XinputRawKeyRelease(release)) => {
                     key(release.detail).map_or_default(|key| keys.release(key))
                 }
                 Some(Event::XinputRawButtonPress(_)) => keys.lone.press_other(now).into_iter().collect(),
                 _ => Vec::new(),
             });
+            opens_menu = keys.take_menu_key();
             events
         });
+        if opens_menu {
+            keep_menus_closed(display)?;
+        }
     }
+}
+
+fn keep_menus_closed(display: &Display) -> Result<(), ReplyError> {
+    // An X server on another system may have a real key there.
+    if symbol(display, NO_KEY).is_none() {
+        for kind in [KEY_PRESS_EVENT, KEY_RELEASE_EVENT] {
+            display.connection.xtest_fake_input(kind, NO_KEY, 0, display.root(), 0, 0, 0)?;
+        }
+    }
+    Ok(())
 }
 
 fn key(code: u32) -> Option<Key> {

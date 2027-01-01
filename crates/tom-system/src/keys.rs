@@ -1,6 +1,7 @@
+use std::mem;
 use std::time::Instant;
 
-use tom_core::keys::Key;
+use tom_core::keys::{Key, Modifier};
 use tom_core::lone_keys::{KeyEvent, LoneKey, LoneKeys};
 use tom_core::shortcut::ShortcutAction;
 
@@ -14,6 +15,7 @@ pub struct Keys {
     modifiers_down: Vec<Key>,
     /// The key of a combination that is still down.
     active: Option<(Key, ShortcutAction)>,
+    opens_menu: bool,
 }
 
 impl Keys {
@@ -29,6 +31,24 @@ impl Keys {
         self.active = None;
     }
 
+    /// Some releases never arrive, such as that of the Windows key after Win+L. To be called before a press.
+    #[cfg(any(windows, test))]
+    pub fn forget_released(&mut self, is_down: impl Fn(Key) -> bool) {
+        self.modifiers_down.retain(|&key| is_down(key));
+    }
+
+    /// Whether one of Tom's keys went down that opens a menu when it is pressed alone: that of the app in front, or the one
+    /// that starts programs. Neither opens if another key is pressed meanwhile. Says it once.
+    pub fn take_menu_key(&mut self) -> bool {
+        mem::take(&mut self.opens_menu)
+    }
+
+    /// The key of the shortcut that is being held.
+    #[cfg(any(windows, test))]
+    pub fn held_key(&self) -> Option<Key> {
+        self.active.map(|(key, _)| key).or(self.lone.down_key())
+    }
+
     pub fn press(&mut self, key: Key, now: Instant) -> Vec<KeyEvent> {
         if key.is_modifier() {
             // The same key again is only repeated by the keyboard.
@@ -37,7 +57,10 @@ impl Keys {
             }
             let is_alone = self.modifiers_down.is_empty();
             self.modifiers_down.push(key);
-            return self.lone.press(key, is_alone, now).into_iter().collect();
+            let events = self.lone.press(key, is_alone, now).into_iter().collect();
+            let is_menu_key = matches!(key.modifier(), Some(Modifier::Alt | Modifier::Super));
+            self.opens_menu = is_menu_key && self.lone.down_key() == Some(key);
+            return events;
         }
         let mut events: Vec<KeyEvent> = self.lone.press_other(now).into_iter().collect();
         if self.active.is_none()
@@ -58,12 +81,6 @@ impl Keys {
         self.lone.press_other(now).into_iter().chain([KeyEvent::Pressed(action)]).collect()
     }
 
-    /// The key of the combination that is being held.
-    #[cfg(any(windows, test))]
-    pub fn active_key(&self) -> Option<Key> {
-        self.active.map(|(key, _)| key)
-    }
-
     pub fn release(&mut self, key: Key) -> Vec<KeyEvent> {
         if key.is_modifier() {
             self.modifiers_down.retain(|other| *other != key);
@@ -76,9 +93,7 @@ impl Keys {
     fn is_pressed(&self, wanted: &WantedShortcut, key: Key) -> bool {
         let is_down = |modifier| self.modifiers_down.iter().any(|key| key.modifier() == Some(modifier));
         wanted.shortcut.key == key
-            && tom_core::keys::Modifier::ALL
-                .into_iter()
-                .all(|modifier| wanted.shortcut.has(modifier) == is_down(modifier))
+            && Modifier::ALL.into_iter().all(|modifier| wanted.shortcut.has(modifier) == is_down(modifier))
     }
 }
 
@@ -113,14 +128,40 @@ mod tests {
     }
 
     #[test]
+    fn forgets_a_key_whose_release_got_lost() {
+        let (mut keys, now) = (keys(), Instant::now());
+        keys.press(key("SuperLeft"), now);
+        keys.press(key("KeyL"), now);
+        // The screen was locked, and the next thing to arrive is the key for dictating.
+        keys.forget_released(|_| false);
+        keys.press(key("ControlRight"), now);
+        assert_eq!(keys.held_key(), Some(key("ControlRight")));
+        assert_eq!(keys.lone.check(now + SHORTEST_HOLD), Some(KeyEvent::Pressed(DictateEnglish)));
+    }
+
+    #[test]
+    fn knows_which_keys_open_a_menu() {
+        let (mut keys, now) = (Keys::default(), Instant::now());
+        let action = DictateEnglish;
+        keys.watch(&[WantedShortcut { shortcut: "AltRight".parse().unwrap(), action, is_held: true }]);
+        keys.press(key("AltRight"), now);
+        assert!(keys.take_menu_key() && !keys.take_menu_key());
+        keys.release(key("AltRight"));
+        for other in ["ControlRight", "AltLeft", "AltRight"] {
+            keys.press(key(other), now);
+            assert!(!keys.take_menu_key(), "{other}");
+        }
+    }
+
+    #[test]
     fn counts_a_combination_once_that_the_system_notices_too() {
         let (mut keys, now) = (keys(), Instant::now());
         keys.press(key("ControlRight"), now);
         assert_eq!(keys.press_combination(RecordMeeting, now), [KeyEvent::Pressed(RecordMeeting)]);
-        assert_eq!((keys.active_key(), keys.lone.check(now + SHORTEST_HOLD)), (Some(key("KeyM")), None));
+        assert_eq!((keys.held_key(), keys.lone.check(now + SHORTEST_HOLD)), (Some(key("KeyM")), None));
         assert!(keys.press_combination(RecordMeeting, now).is_empty() && keys.press(key("KeyM"), now).is_empty());
         assert_eq!(keys.release(key("KeyM")), [KeyEvent::Released(RecordMeeting)]);
-        assert!(keys.release(key("KeyM")).is_empty() && keys.active_key().is_none());
+        assert!(keys.release(key("KeyM")).is_empty() && keys.held_key().is_none());
         assert!(keys.press_combination(DictateEnglish, now).is_empty());
     }
 

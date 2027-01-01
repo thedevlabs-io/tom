@@ -6,12 +6,12 @@ use egui_winit::accesskit_winit;
 use tom_core::keys::Key;
 use tom_core::process;
 use tom_core::settings::{Appearance, WindowPlace};
-use tom_system::{clipboard, desktop};
+use tom_system::clipboard;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
-use winit::keyboard::PhysicalKey;
+use winit::keyboard::{NativeKeyCode, PhysicalKey};
 use winit::window::{Theme, Window, WindowAttributes, WindowId};
 
 use crate::app::{App, Stores, WindowAction};
@@ -84,6 +84,15 @@ struct Runner {
     start: Instant,
 }
 
+/// The name of a key in the web standard. The toolkit uses the same ones, but has none for the key with the § of a Mac.
+fn key_code(key: PhysicalKey) -> String {
+    match key {
+        PhysicalKey::Code(code) => format!("{code:?}"),
+        PhysicalKey::Unidentified(NativeKeyCode::MacOS(0x0A)) => "IntlBackslash".to_owned(),
+        PhysicalKey::Unidentified(_) => String::new(),
+    }
+}
+
 /// On Linux, a copied text goes away with its window. This leaves it to the program that also keeps the texts of dictations.
 fn keep_copied_text(output: &mut egui::PlatformOutput) {
     if cfg!(target_os = "linux") {
@@ -154,11 +163,8 @@ impl ApplicationHandler<Event> for Runner {
                 }
             }
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if self.app.options.picking.is_some() => {
-                if let PhysicalKey::Code(code) = event.physical_key
-                    && !event.repeat
-                {
-                    // Both use the names of the web standard.
-                    self.take_key(&format!("{code:?}"), event.state == ElementState::Pressed);
+                if !event.repeat {
+                    self.take_key(&key_code(event.physical_key), event.state == ElementState::Pressed);
                 }
                 return self.request_redraw();
             }
@@ -208,7 +214,7 @@ impl Runner {
         self.draw(event_loop);
         if let Some(open) = &self.open {
             open.window.set_visible(true);
-            open.window.focus_window();
+            window_look::focus(&open.window);
         }
     }
 
@@ -242,7 +248,8 @@ impl Runner {
         if let Some(open) = &self.open
             && actions.contains(&WindowAction::ComeToFront)
         {
-            open.come_to_front();
+            open.window.set_minimized(false);
+            window_look::focus(&open.window);
         }
         if actions.contains(&WindowAction::Close) {
             event_loop.exit();
@@ -324,11 +331,5 @@ impl OpenWindow {
             && size.width >= SMALLEST_SIZE.width;
         let corner = self.window.outer_position().ok().map(|corner| (corner.x, corner.y));
         is_usual.then_some(WindowPlace { corner, width: size.width, height: size.height })
-    }
-
-    fn come_to_front(&self) {
-        self.window.set_minimized(false);
-        desktop::come_to_front();
-        self.window.focus_window();
     }
 }

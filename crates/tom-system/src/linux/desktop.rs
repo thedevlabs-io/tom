@@ -13,6 +13,7 @@ use ashpd::desktop::inhibit::{InhibitFlags, InhibitOptions, InhibitProxy};
 use ashpd::desktop::settings::{ColorScheme, Settings};
 use futures_lite::future::block_on;
 use tom_core::Failure;
+use tom_core::process::own_program;
 
 pub use super::instance::{become_the_only_copy, shortcut_event, tell};
 use super::portal;
@@ -108,9 +109,6 @@ pub fn current_permissions() -> Permissions {
     Permissions::known()
 }
 
-/// The window comes to the front by itself, as far as the desktop allows it.
-pub fn come_to_front() {}
-
 // MARK: - Login
 
 fn autostart_file() -> PathBuf {
@@ -132,7 +130,7 @@ pub fn open_at_login(is_wanted: bool) -> Result<(), Failure> {
         return Ok(fs::remove_file(file)?);
     }
     // An AppImage runs from a folder that is gone after a restart.
-    let program = env::var_os("APPIMAGE").map_or_else(env::current_exe, |file| Ok(PathBuf::from(file)))?;
+    let program = env::var_os("APPIMAGE").map_or_else(own_program, |file| Ok(PathBuf::from(file)))?;
     let content = format!(
         "[Desktop Entry]\nType=Application\nName=Tom\nIcon={APP_ID}\nExec=\"{}\" {AT_LOGIN}\n",
         program.display().to_string().replace('\\', "\\\\").replace('"', "\\\"")

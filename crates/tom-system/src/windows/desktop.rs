@@ -7,7 +7,7 @@ use std::thread;
 
 use tom_core::moment::Moment;
 use tom_core::{Failure, storage};
-use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, FILETIME, GetLastError, LPARAM, SYSTEMTIME, WPARAM};
+use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, FILETIME, GetLastError, HWND, LPARAM, SYSTEMTIME, WPARAM};
 use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_ITIME};
 use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
@@ -17,9 +17,10 @@ use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificL
 use windows::Win32::UI::Controls::Dialogs::{
     GetSaveFileNameW, OFN_HIDEREADONLY, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST, OPENFILENAMEW,
 };
+use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_MOUSE, SendInput};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, FindWindowW, GetWindowThreadProcessId, PostMessageW, SW_SHOWNORMAL,
+    AllowSetForegroundWindow, FindWindowW, GetWindowThreadProcessId, PostMessageW, SW_SHOWNORMAL, SetForegroundWindow,
 };
 use windows::core::{PCWSTR, PWSTR, w};
 
@@ -124,8 +125,16 @@ pub fn current_permissions() -> Permissions {
     Permissions::known()
 }
 
-/// The window comes to the front by itself, as far as Windows allows it.
-pub fn come_to_front() {}
+/// Brings a window of this process in front of those of other apps, by its handle.
+pub fn bring_to_front(window: isize) {
+    // Windows only allows this to the program that had the last input. An empty movement of the mouse counts as that.
+    let movement = INPUT { r#type: INPUT_MOUSE, ..INPUT::default() };
+    // SAFETY: the size is that of the structure, and a window that has gone does no harm.
+    unsafe {
+        SendInput(&[movement], size_of::<INPUT>() as i32);
+        drop(SetForegroundWindow(HWND(window as *mut _)).ok());
+    }
+}
 
 /// A program without a console can still write into the one that it was started from.
 pub fn use_console() {

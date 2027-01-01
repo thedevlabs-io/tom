@@ -1,13 +1,13 @@
 //! Only one Tom may run, and others can talk to it: a second start opens the window, and a desktop can press and release the
 //! shortcuts with commands such as `tom press en`.
 
-use std::fs;
+use std::fs::{self, File, TryLockError};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use tom_core::Language;
 use tom_core::lone_keys::KeyEvent;
@@ -15,11 +15,12 @@ use tom_core::shortcut::ShortcutAction;
 use tom_core::storage;
 
 use super::held_key::HeldKey;
-use super::main_loop;
+use super::{main_loop, session};
 use crate::main_loop::SystemEvent;
 
 const OPEN: &str = "open";
 const MEETING: &str = "meeting";
+const LONGEST_START: Duration = Duration::from_secs(5);
 type OnShortcut = Box<dyn Fn(KeyEvent) + Send>;
 
 static ON_SHORTCUT: Mutex<Option<OnShortcut>> = Mutex::new(None);
@@ -30,11 +31,27 @@ fn socket() -> PathBuf {
 
 /// Returns false if another copy was there first. That one then shows its window.
 pub fn become_the_only_copy() -> bool {
-    if tell(OPEN) {
-        return false;
+    drop(storage::create_folder(&storage::folder()));
+    let lock = storage::open_lock(&storage::folder().join("tom.lock"));
+    let start = Instant::now();
+    loop {
+        if tell(OPEN) {
+            return false;
+        }
+        let is_first = !matches!(lock.as_ref().map(File::try_lock), Ok(Err(TryLockError::WouldBlock)));
+        if is_first {
+            break;
+        }
+        // The other copy has only just started, and can't listen yet.
+        if start.elapsed() > LONGEST_START {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(50));
     }
+    // The system gives it up when this process ends, whatever the reason.
+    std::mem::forget(lock);
+    session::end_with_desktop();
     // What is left of a Tom that crashed is in the way.
-    drop(fs::create_dir_all(storage::folder()));
     drop(fs::remove_file(socket()));
     if let Ok(listener) = UnixListener::bind(socket()) {
         thread::spawn(move || {

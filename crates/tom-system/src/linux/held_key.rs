@@ -12,6 +12,8 @@ const LONGEST_PAUSE: Duration = Duration::from_millis(300);
 #[derive(Default)]
 pub struct HeldKey {
     down: Option<Down>,
+    /// Whether keys repeat themselves here. The user may have turned that off.
+    is_repeated: bool,
 }
 
 struct Down {
@@ -26,7 +28,7 @@ impl HeldKey {
             && down.action == action
             && now.duration_since(down.last) < LONGEST_DELAY
         {
-            (down.last, down.is_repeating) = (now, true);
+            (down.last, down.is_repeating, self.is_repeated) = (now, true, true);
             return None;
         }
         self.down = Some(Down { action, last: now, is_repeating: false });
@@ -37,14 +39,16 @@ impl HeldKey {
         self.down.take_if(|down| down.action == action).map(|_| KeyEvent::Released(action))
     }
 
-    /// GNOME says nothing when Super is let go before the letter. The key only stops repeating itself.
+    /// GNOME says nothing when Super is let go before the letter. The key only stops repeating itself, or never starts.
     pub fn check(&mut self, now: Instant) -> Option<KeyEvent> {
-        let ended = self.down.take_if(|down| down.is_repeating && now.duration_since(down.last) >= LONGEST_PAUSE);
+        let check = self.next_check()?;
+        let ended = self.down.take_if(|_| now >= check);
         ended.map(|down| KeyEvent::Released(down.action))
     }
 
     pub fn next_check(&self) -> Option<Instant> {
-        self.down.as_ref().filter(|down| down.is_repeating).map(|down| down.last + LONGEST_PAUSE)
+        let down = self.down.as_ref().filter(|_| self.is_repeated)?;
+        Some(down.last + if down.is_repeating { LONGEST_PAUSE } else { LONGEST_DELAY })
     }
 }
 
@@ -81,6 +85,11 @@ mod tests {
         assert_eq!(key.next_check(), Some(check));
         assert_eq!(key.check(check), Some(KeyEvent::Released(DictateEnglish)));
         assert_eq!((key.next_check(), key.check(check)), (None, None));
+        // The next one is too short to repeat itself.
+        let start = check + Duration::from_secs(5);
+        assert_eq!(key.press(DictateEnglish, start), Some(KeyEvent::Pressed(DictateEnglish)));
+        assert_eq!(key.check(start + Duration::from_millis(900)), None);
+        assert_eq!(key.check(start + LONGEST_DELAY), Some(KeyEvent::Released(DictateEnglish)));
     }
 
     #[test]

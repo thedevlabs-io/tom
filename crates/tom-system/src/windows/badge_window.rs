@@ -124,7 +124,11 @@ impl Badge {
     fn handle(&mut self, message: Message) -> Option<LRESULT> {
         let window = message.window;
         match message.id {
-            PAINT => self.paint(window),
+            PAINT => {
+                // The user may have moved it.
+                self.look_up_corner(window);
+                self.paint(window);
+            }
             PLACE | WM_DISPLAYCHANGE => {
                 self.choose_place();
                 self.paint(window);
@@ -193,6 +197,14 @@ impl Badge {
         self.corner = POINT { x: (x * scale).round() as i32, y: (y * scale).round() as i32 };
     }
 
+    fn look_up_corner(&mut self, window: HWND) {
+        let mut area = RECT::default();
+        // SAFETY: the pointer is valid.
+        if self.width != 0 && unsafe { GetWindowRect(window, &raw mut area) }.is_ok() {
+            self.corner = POINT { x: area.left, y: area.top };
+        }
+    }
+
     fn paint(&mut self, window: HWND) {
         let (picture, position) = {
             let next = self.shared.lock();
@@ -200,11 +212,6 @@ impl Badge {
         };
         let Some(picture) = picture else { return };
         let is_first = self.width == 0;
-        let mut area = RECT::default();
-        // SAFETY: the pointer is valid. The user may have moved the badge.
-        if !is_first && unsafe { GetWindowRect(window, &raw mut area) }.is_ok() {
-            self.corner = POINT { x: area.left, y: area.top };
-        }
         // It changes away from the edge of the screen that the badge is at.
         let width = picture.width() as i32;
         self.corner.x += (position.alignment() * f64::from(self.width - width)).round() as i32;

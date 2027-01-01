@@ -14,13 +14,13 @@ use tom_core::keys::Key;
 use tom_core::lone_keys::KeyEvent;
 
 use super::Watch;
+use crate::system::virtual_keyboard::{self, NO_KEY};
 
 const FOLDER: &str = "/dev/input";
 const KEYS: u16 = 1;
 const EVENT_SIZE: usize = size_of::<libc::input_event>();
 /// Every keyboard has them, and hardly anything else does.
 const TYPICAL_KEYS: [u16; 3] = [30, 44, 57];
-const MOUSE_BUTTONS: std::ops::Range<u16> = 0x110..0x118;
 /// A keyboard may be plugged in while Tom runs.
 const TIME_BETWEEN_LOOKS: Duration = Duration::from_secs(5);
 
@@ -51,6 +51,7 @@ fn follow(mut devices: HashMap<PathBuf, File>, watch: &Watch) {
             let new = readable_devices(&devices);
             devices.extend(new);
         }
+        let mut opens_menu = false;
         watch.report(|keys| {
             let now = Instant::now();
             let mut reported: Vec<KeyEvent> = keys.lone.check(now).into_iter().collect();
@@ -58,12 +59,17 @@ fn follow(mut devices: HashMap<PathBuf, File>, watch: &Watch) {
                 reported.extend(match (Key::with_linux_code(code), value) {
                     (Some(key), 0) => keys.release(key),
                     (Some(key), 1) => keys.press(key, now),
-                    (None, 1) if MOUSE_BUTTONS.contains(&code) => keys.lone.press_other(now).into_iter().collect(),
+                    // Another key, or a button of the mouse.
+                    (None, 1) => keys.lone.press_other(now).into_iter().collect(),
                     _ => Vec::new(),
                 });
             }
+            opens_menu = keys.take_menu_key();
             reported
         });
+        if opens_menu {
+            virtual_keyboard::press(&[NO_KEY]);
+        }
     }
 }
 

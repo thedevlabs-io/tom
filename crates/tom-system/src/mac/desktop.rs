@@ -5,13 +5,14 @@ use std::os::unix::process::parent_id;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use objc2_app_kit::{NSApplication, NSModalResponseOK, NSRunningApplication, NSSavePanel, NSWorkspace};
+use objc2_app_kit::{NSModalResponseOK, NSRunningApplication, NSSavePanel, NSWorkspace};
 use objc2_core_graphics::CGRequestPostEventAccess;
 use objc2_foundation::{
     NSActivityOptions, NSArray, NSBundle, NSDateFormatter, NSLocale, NSNumber, NSProcessInfo, NSString, NSURL,
     NSURLResourceKey, NSURLVolumeAvailableCapacityForImportantUsageKey, NSURLVolumeAvailableCapacityKey,
 };
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
+use tom_core::process::own_program;
 use tom_core::{Failure, storage};
 
 use super::main_loop::first_thread;
@@ -53,10 +54,6 @@ pub fn ask_where_to_save(name: &str) -> Option<PathBuf> {
 }
 
 /// Comes in front of the other apps.
-pub fn come_to_front() {
-    NSApplication::sharedApplication(first_thread()).activate();
-}
-
 /// Free bytes on the disk that the folder is on.
 pub fn free_space(folder: &Path) -> Option<u64> {
     let folder = NSURL::fileURLWithPath(&NSString::from_str(&folder.to_string_lossy()));
@@ -158,7 +155,7 @@ pub fn stay_awake(reason: &str) {
 /// Asks a new process, because macOS gives a process the same answer for as long as it lives.
 pub fn current_permissions() -> Permissions {
     let known = Permissions::known();
-    let Ok(program) = std::env::current_exe() else { return known };
+    let Ok(program) = own_program() else { return known };
     let answer = Command::new(program).arg("--permissions").status();
     answer.ok().and_then(|status| status.code()).and_then(Permissions::from_code).unwrap_or(known)
 }

@@ -18,6 +18,7 @@ use super::x11::Display;
 use crate::drawing::Shape;
 
 const HEIGHT: f64 = BadgePosition::BADGE_HEIGHT;
+const LEFT_BUTTON: u8 = 1;
 
 /// The floating window around a badge. No window manager touches it, so it stays above the others and never takes the focus.
 /// On Wayland, it goes through the X server that most desktops keep for older apps.
@@ -218,7 +219,8 @@ impl Shared {
             let mut place = self.lock();
             match event {
                 Event::Expose(_) => self.paint(&place)?,
-                Event::ButtonPress(press) => self.press(&press, &mut place),
+                // The wheel counts as buttons too.
+                Event::ButtonPress(press) if press.detail == LEFT_BUTTON => self.press(&press, &mut place),
                 Event::ButtonRelease(_) => place.held_at = None,
                 Event::MotionNotify(motion) => {
                     if let Some((x, y)) = place.held_at {

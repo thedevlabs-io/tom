@@ -9,7 +9,7 @@ use objc2_app_kit::{NSApplication, NSEvent, NSEventMask, NSEventModifierFlags, N
 use objc2_foundation::NSString;
 use winit::event_loop::EventLoopBuilder;
 use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS, WindowAttributesExtMacOS};
-use winit::window::WindowAttributes;
+use winit::window::{Window, WindowAttributes};
 
 const FN_KEY: u16 = 0x3F;
 
@@ -37,6 +37,14 @@ pub fn watch_fn_key(on_change: impl Fn(bool) + 'static) {
     let monitor = unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::FlagsChanged, &handler) };
     // It ends with the process.
     std::mem::forget(monitor);
+}
+
+/// Brings the window in front of those of other apps.
+pub fn focus(window: &Window) {
+    if let Some(thread) = MainThreadMarker::new() {
+        NSApplication::sharedApplication(thread).activate();
+    }
+    window.focus_window();
 }
 
 /// The page goes up to the top of the window, below the three buttons.
