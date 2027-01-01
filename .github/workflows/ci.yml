@@ -168,7 +168,7 @@ jobs:
           - almalinux:10
           - fedora:latest
           - archlinux:latest
-          - opensuse/leap:15.6
+          - opensuse/leap:16.0
           - opensuse/tumbleweed:latest
         machine: [x86_64]
         runner: [ubuntu-24.04]

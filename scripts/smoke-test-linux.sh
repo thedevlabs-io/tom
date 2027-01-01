@@ -39,7 +39,8 @@ inside sh -euc '
   elif command -v dnf; then
     dnf install -q -y --nogpgcheck "./$0.rpm"
   elif command -v zypper; then
-    zypper -q --non-interactive install --allow-unsigned-rpm "./$0.rpm"
+    # It reports 106 when one of the download servers was away.
+    zypper -q --non-interactive install --allow-unsigned-rpm "./$0.rpm" || [ $? = 106 ]
   elif command -v pacman; then
     pacman -Syu --noconfirm && pacman -U --noconfirm "./$0.pkg.tar.zst"
   fi' "$package" > build/test/install.log 2>&1 || { tail -20 build/test/install.log; exit 1; }
