@@ -71,15 +71,17 @@ timeout 20 xdotool search --sync --name '^Tom$' > /dev/null
 sleep 2
 import -window root "$pictures/$distribution-window.png"
 
+# By their codes. With their names, xdotool sometimes presses another key as well.
+right_control=105
+f9=75
 typed=$(mktemp build/test/typed.XXXXXX)
 xterm -e "cat > $typed" &
 timeout 20 xdotool search --sync --class xterm windowfocus
-# The code of the right Ctrl key. Its name would press another one as well.
-xdotool keydown 105
+xdotool keydown $right_control
 sleep 1
 paplay --device=test-voice build/test/speech.wav
 import -window root "$pictures/$distribution-listening.png"
-xdotool keyup 105
+xdotool keyup $right_control
 sleep 5
 xdotool key Return ctrl+d
 sleep 1
@@ -87,13 +89,13 @@ echo "Tom typed: $(cat "$typed")"
 says_the_sentence < "$typed"
 xclip -selection clipboard -o | says_the_sentence
 
-xdotool key F9
+xdotool key $f9
 sleep 3
 paplay --device=test-voice build/test/speech.wav
 paplay --device=test-speakers build/test/speech.wav
 import -window root "$pictures/$distribution-meeting.png"
 sleep 2
-xdotool key F9
+xdotool key $f9
 sleep 5
 if pgrep -f "tom --meeting" > /dev/null; then
   echo "The meeting doesn't end." >&2
