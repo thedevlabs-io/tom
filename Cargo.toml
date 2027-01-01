@@ -61,3 +61,7 @@ opt-level = 3
 
 [profile.dev.package.xn]
 opt-level = 3
+
+# Otherwise it doesn't build for Linux on ARM: it has instructions that only some of these processors know.
+[profile.dev.package.xn-gemm-f16]
+opt-level = 3
