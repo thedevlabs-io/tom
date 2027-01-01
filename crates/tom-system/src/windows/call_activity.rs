@@ -37,7 +37,8 @@ fn apps(source: Source) -> Result<Vec<u32>> {
     Ok(found.filter(|&app| app != 0 && app != std::process::id()).collect())
 }
 
-fn apps_on(device: &IMMDevice) -> Result<Vec<u32>> {
+/// The processes that use the device right now. Windows itself is number 0.
+pub fn apps_on(device: &IMMDevice) -> Result<Vec<u32>> {
     // SAFETY: the numbers stay below the count.
     unsafe {
         let manager: IAudioSessionManager2 = device.Activate(CLSCTX_ALL, None)?;

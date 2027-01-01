@@ -16,13 +16,17 @@ pub mod local_time;
 pub mod main_loop;
 pub mod permissions;
 pub mod sound;
+#[cfg(not(target_os = "macos"))]
+pub mod system_sound;
 pub mod tray;
 
 #[cfg(target_os = "macos")]
 pub use system::earlier_settings::earlier_settings;
 #[cfg(target_os = "linux")]
 pub use system::keyboard_libraries;
-pub use system::{call_activity, clipboard, microphone, system_sound};
+#[cfg(target_os = "macos")]
+pub use system::system_sound;
+pub use system::{call_activity, clipboard, microphone};
 
 pub mod shortcuts {
     use std::collections::HashMap;
@@ -42,7 +46,7 @@ pub mod shortcuts {
         Commands(HashMap<ShortcutAction, String>),
     }
 
-    #[derive(Clone, Debug)]
+    #[derive(Clone, Debug, PartialEq, Eq)]
     pub struct WantedShortcut {
         pub shortcut: Shortcut,
         pub action: ShortcutAction,

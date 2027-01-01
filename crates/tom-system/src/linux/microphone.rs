@@ -30,7 +30,8 @@ impl Microphone {
         let name = name(&source);
         // The usual one may change while Tom records. By this name, the sound server then switches over by itself.
         let wanted = if is_preferred { source.name } else { DEFAULT_SOURCE.to_owned() };
-        Ok(Self { name, is_preferred, _recording: connection.record(wanted, false, on_event)? })
+        // The one that the user chose may come back, so Tom has to know that it has gone.
+        Ok(Self { name, is_preferred, _recording: connection.record(wanted, is_preferred, on_event)? })
     }
 }
 

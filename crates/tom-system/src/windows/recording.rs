@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use tom_core::Failure;
 use tom_core::piece_cutter::SAMPLE_RATE;
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
+use windows::Win32::Foundation::PROPERTYKEY;
 use windows::Win32::Media::Audio::{
     AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
     AUDCLNT_STREAMFLAGS_LOOPBACK, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, DEVICE_STATE_ACTIVE, EDataFlow,
@@ -80,7 +81,7 @@ pub fn start(
     Ok(Recording { name, is_preferred, is_stopped })
 }
 
-fn missing(source: Source) -> Failure {
+pub fn missing(source: Source) -> Failure {
     Failure::new(match source {
         Source::Microphone if has_devices(source) => "The microphone didn’t start. Another app may be using it.",
         Source::Microphone => "No microphone is connected.",
@@ -119,7 +120,7 @@ fn record(
         }
         if !is_preferred && Instant::now() >= next_look {
             next_look += TIME_BETWEEN_LOOKS;
-            // The user has chosen other speakers, or plugged in a headset.
+            // The user has chosen another one, or plugged in a headset.
             if devices.usual(source).and_then(|usual| self::id(&usual)).is_ok_and(|usual| usual != id) {
                 on_event(SoundEvent::Interrupted);
                 break;
@@ -185,7 +186,7 @@ impl Devices {
         }
     }
 
-    fn usual(&self, source: Source) -> Result<IMMDevice> {
+    pub fn usual(&self, source: Source) -> Result<IMMDevice> {
         // SAFETY: the call has no preconditions.
         unsafe { self.0.GetDefaultAudioEndpoint(source.flow(), eConsole) }
     }
@@ -223,14 +224,18 @@ pub fn microphones() -> Vec<InputDevice> {
     .unwrap_or_default()
 }
 
-fn id(device: &IMMDevice) -> Result<String> {
+pub fn id(device: &IMMDevice) -> Result<String> {
     // SAFETY: the text has to be freed by the caller.
     unsafe { taken(device.GetId()?) }
 }
 
 fn name(device: &IMMDevice) -> Result<String> {
+    property(device, &PKEY_Device_FriendlyName)
+}
+
+pub fn property(device: &IMMDevice, key: &PROPERTYKEY) -> Result<String> {
     // SAFETY: the call has no preconditions.
-    let value = unsafe { device.OpenPropertyStore(STGM_READ)?.GetValue(&PKEY_Device_FriendlyName)? };
+    let value = unsafe { device.OpenPropertyStore(STGM_READ)?.GetValue(key)? };
     Ok(value.to_string())
 }
 

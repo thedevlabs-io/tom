@@ -11,8 +11,8 @@ use std::thread;
 
 use pulseaudio::protocol::{
     self, AuthParams, AuthReply, ChannelMap, Command, CommandReply, CreateRecordStreamReply, Prop, Props,
-    ProtocolError, RecordStreamParams, SampleFormat, SampleSpec, SetClientNameReply, SubscriptionMask,
-    stream::BufferAttr, stream::StreamFlags,
+    ProtocolError, RecordStreamParams, SampleFormat, SampleSpec, SetClientNameReply, stream::BufferAttr,
+    stream::StreamFlags,
 };
 use tom_core::Failure;
 use tom_core::piece_cutter::SAMPLE_RATE;
@@ -57,7 +57,7 @@ impl Connection {
         Ok(connection)
     }
 
-    /// Only before a recording starts or anything is subscribed to: later, other messages may come before the answer.
+    /// Only before a recording starts: later, other messages may come before the answer.
     pub fn ask<Answer: CommandReply>(&mut self, command: &Command) -> Result<Answer, Failure> {
         self.last_request += 1;
         let request = self.last_request;
@@ -66,12 +66,12 @@ impl Connection {
         Ok(answer)
     }
 
-    /// Records a source as 16 kHz mono sound until the recording is dropped. Reports from another thread. With
-    /// `watches_devices`, it also ends when the user chooses other speakers.
+    /// Records a source as 16 kHz mono sound until the recording is dropped. Reports from another thread. When the source goes
+    /// away, the sound server goes on with another one, or `must_stay` ends the recording.
     pub fn record(
         mut self,
         source: CString,
-        watches_devices: bool,
+        must_stay: bool,
         on_event: impl Fn(SoundEvent) + Send + Sync + 'static,
     ) -> Result<Recording, Failure> {
         let _: CreateRecordStreamReply = self.ask(&Command::CreateRecordStream(RecordStreamParams {
@@ -79,15 +79,9 @@ impl Connection {
             channel_map: ChannelMap::mono(),
             source_name: Some(source),
             buffer_attr: BufferAttr { fragment_size: BYTES_AT_ONCE, max_length: u32::MAX, ..BufferAttr::default() },
-            flags: StreamFlags { adjust_latency: true, ..StreamFlags::default() },
+            flags: StreamFlags { adjust_latency: true, no_move: must_stay, ..StreamFlags::default() },
             ..RecordStreamParams::default()
         }))?;
-        if watches_devices {
-            self.last_request += 1;
-            let command = Command::Subscribe(SubscriptionMask::SERVER);
-            protocol::write_command_message(self.socket.get_mut(), self.last_request, &command, self.version)
-                .map_err(failure)?;
-        }
         let socket = self.socket.get_ref().try_clone()?;
         let is_stopped = Arc::new(AtomicBool::new(false));
         let is_over = Arc::clone(&is_stopped);
@@ -114,7 +108,7 @@ impl Connection {
         }
         let message = Command::read_tag_prefixed(&mut content.as_slice(), self.version);
         // Tom doesn't know every message, and most of them don't matter here.
-        Ok(!matches!(message, Ok((_, Command::RecordStreamKilled(_) | Command::SubscribeEvent(_)))))
+        Ok(!matches!(message, Ok((_, Command::RecordStreamKilled(_)))))
     }
 }
 
