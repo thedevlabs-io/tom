@@ -150,7 +150,7 @@ that memory back when they end.
 | Waiting for a shortcut | 13 MB | 9 MB |
 | A dictation of 4 seconds, at its peak | 81 MB | 74 MB |
 | A dictation of 1 minute, at its peak | 110 MB | 101 MB |
-| A meeting | not measured | 82 MB |
+| A meeting | 82 MB | 82 MB |
 | The open window | 30 MB | 13 MB |
 
 Each line is one process, and comes on top of the waiting one. On Windows, Tom takes 2 MB while it waits and 7 MB for the

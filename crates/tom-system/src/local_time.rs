@@ -84,7 +84,7 @@ fn written(time: LocalTime, has_24_hours: bool) -> String {
 
 #[cfg(unix)]
 fn local_time(moment: Moment) -> LocalTime {
-    let seconds = moment.unix().floor() as libc::time_t;
+    let seconds = moment.unix().floor() as _;
     // SAFETY: the structure only holds numbers and a pointer to a name, which stays unused.
     let mut time: libc::tm = unsafe { std::mem::zeroed() };
     // SAFETY: both pointers are valid.
