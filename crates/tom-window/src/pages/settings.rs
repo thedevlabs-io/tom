@@ -7,7 +7,7 @@ use tom_system::permissions::Permission;
 
 use crate::app::App;
 use crate::components::{
-    Row, Rows, choice, color_choice, confirmation, done_label, dropdown, filled_button, line, problem_label,
+    Answer, Row, Rows, choice, color_choice, confirmation, done_label, dropdown, filled_button, line, problem_label,
     quiet_button, section_title, setting_group, toggle,
 };
 use crate::options::Options;
@@ -51,7 +51,7 @@ fn confirm_shorter_history(ui: &Ui, app: &mut App) {
     if answer.is_some() {
         app.options.pending_history = None;
     }
-    if answer == Some(true) {
+    if answer == Some(Answer::Yes) {
         app.options.change(|settings| settings.history_length = length);
         app.dictations.delete_old(length);
     }

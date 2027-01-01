@@ -3,7 +3,8 @@ use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread::{self, JoinHandle};
+use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
+use std::thread;
 use std::time::Duration;
 
 use ureq::Agent;
@@ -11,6 +12,8 @@ use ureq::Agent;
 use crate::failure::Failure;
 
 const LONGEST_WAIT_FOR_SERVER: Duration = Duration::from_secs(30);
+/// Parts of a file that may wait to be written.
+const PARTS_IN_MEMORY: usize = 8;
 
 /// A file of a known size, and where to put what has arrived of it.
 #[derive(Clone, Debug)]
@@ -25,7 +28,6 @@ pub struct Wanted {
 pub struct FileDownload {
     part: PathBuf,
     is_discarded: Arc<AtomicBool>,
-    thread: JoinHandle<()>,
 }
 
 impl FileDownload {
@@ -38,19 +40,19 @@ impl FileDownload {
         let is_discarded = Arc::new(AtomicBool::new(false));
         let part = wanted.part.clone();
         let is_stopped = Arc::clone(&is_discarded);
-        let thread = thread::spawn(move || {
+        thread::spawn(move || {
             let result = download(&wanted, &is_stopped, &on_progress);
-            if !is_stopped.load(Ordering::Relaxed) {
+            if !is_stopped.load(Ordering::SeqCst) {
                 on_end(result);
             }
         });
-        Self { part, is_discarded, thread }
+        Self { part, is_discarded }
     }
 
-    /// Stops the download and deletes what has arrived. It waits for that, because the next download uses the same file.
+    /// Stops the download and deletes what has arrived. The thread may still wait for the server, and then writes into a file
+    /// that has no name any more.
     pub fn discard(self) {
-        self.is_discarded.store(true, Ordering::Relaxed);
-        drop(self.thread.join());
+        self.is_discarded.store(true, Ordering::SeqCst);
         drop(fs::remove_file(self.part));
     }
 }
@@ -58,12 +60,17 @@ impl FileDownload {
 fn download(wanted: &Wanted, is_stopped: &AtomicBool, on_progress: &impl Fn(f32)) -> Result<(), Failure> {
     // Windows wouldn't let Tom empty a file that is only open for adding to it.
     let mut file = File::options().write(true).create(true).truncate(false).open(&wanted.part).map_err(readable)?;
+    if is_stopped.load(Ordering::SeqCst) {
+        // It was discarded before the file was there.
+        drop(fs::remove_file(&wanted.part));
+        return Ok(());
+    }
     let received = file.seek(SeekFrom::End(0))?;
     if received >= wanted.size {
         return Ok(());
     }
-    let (mut rest, received) = open(wanted, received, &mut file)?;
-    let received = copy(&mut rest, &mut file, received, is_stopped, |received| {
+    let (rest, received) = open(wanted, received, &mut file)?;
+    let received = copy(rest, &mut file, received, is_stopped, |received| {
         on_progress((received as f64 / wanted.size as f64).min(1.0) as f32);
     })?;
     if received == wanted.size {
@@ -74,7 +81,7 @@ fn download(wanted: &Wanted, is_stopped: &AtomicBool, on_progress: &impl Fn(f32)
 }
 
 /// Asks for the rest of the file. Returns it with the place where it starts.
-fn open(wanted: &Wanted, received: u64, file: &mut File) -> Result<(impl Read + use<>, u64), Failure> {
+fn open(wanted: &Wanted, received: u64, file: &mut File) -> Result<(impl Read + Send + use<>, u64), Failure> {
     let mut request = agent().get(&wanted.source);
     if received > 0 {
         request = request.header("Range", format!("bytes={received}-"));
@@ -105,27 +112,44 @@ fn agent() -> Agent {
 }
 
 fn copy(
-    source: &mut impl Read,
+    source: impl Read + Send + 'static,
     file: &mut File,
     mut received: u64,
     is_stopped: &AtomicBool,
     on_progress: impl Fn(u64),
 ) -> Result<u64, Failure> {
-    let mut buffer = vec![0; 1 << 16];
-    while !is_stopped.load(Ordering::Relaxed) {
-        let length = match source.read(&mut buffer) {
-            Ok(0) => break,
-            Ok(length) => length,
-            Err(error) if error.kind() == ErrorKind::Interrupted => continue,
-            Err(_) => {
+    let (sender, parts) = mpsc::sync_channel(PARTS_IN_MEMORY);
+    // Nothing can interrupt a thread that waits for the server, so it isn't this one.
+    thread::spawn(move || read(source, &sender));
+    while !is_stopped.load(Ordering::SeqCst) {
+        let part = match parts.recv_timeout(LONGEST_WAIT_FOR_SERVER) {
+            Ok(Ok(part)) => part,
+            Err(RecvTimeoutError::Disconnected) => break,
+            Ok(Err(_)) | Err(RecvTimeoutError::Timeout) => {
                 return Err(Failure::new("The connection broke off. Tom continues from here when you try again."));
             }
         };
-        file.write_all(&buffer[..length]).map_err(readable)?;
-        received += length as u64;
+        file.write_all(&part).map_err(readable)?;
+        received += part.len() as u64;
         on_progress(received);
     }
     Ok(received)
+}
+
+/// Hands over everything until the end, or until nobody wants it any more.
+fn read(mut source: impl Read, parts: &SyncSender<io::Result<Vec<u8>>>) {
+    let mut buffer = vec![0; 1 << 16];
+    loop {
+        let part = match source.read(&mut buffer) {
+            Ok(0) => return,
+            Ok(length) => Ok(buffer[..length].to_vec()),
+            Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+            Err(error) => Err(error),
+        };
+        if part.is_err() | parts.send(part).is_err() {
+            return;
+        }
+    }
 }
 
 fn readable(error: io::Error) -> Failure {
@@ -146,7 +170,7 @@ pub fn missing_size(part: &Path, size: u64) -> u64 {
 mod tests {
     use std::io::{BufRead, BufReader};
     use std::net::TcpListener;
-    use std::sync::mpsc;
+    use std::time::Instant;
 
     use super::*;
     use crate::testing::TemporaryFolder;
@@ -246,9 +270,17 @@ mod tests {
     fn leaves_nothing_behind_when_it_is_discarded() {
         let folder = TemporaryFolder::new();
         let part = folder.join("file.part");
-        let (address, _asked) = serve(rest);
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}/file", listener.local_addr().unwrap());
+        let (tell, arrived) = mpsc::channel();
         let wanted = Wanted { source: address, size: SIZE as u64, part: part.clone() };
-        FileDownload::start(wanted, |_| {}, |_| {}).discard();
-        assert!(!part.exists());
+        let download = FileDownload::start(wanted, move |_| tell.send(()).unwrap(), |_| panic!("nobody waits for it"));
+        // This server sends the beginning, and then nothing more.
+        let (mut connection, _) = listener.accept().unwrap();
+        write!(connection, "HTTP/1.1 200 OK\r\nContent-Length: {SIZE}\r\n\r\nbeginning").unwrap();
+        arrived.recv_timeout(Duration::from_secs(20)).unwrap();
+        let start = Instant::now();
+        download.discard();
+        assert!(!part.exists() && start.elapsed() < Duration::from_secs(1));
     }
 }

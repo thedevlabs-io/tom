@@ -169,12 +169,13 @@ impl Meetings {
         }
     }
 
-    pub fn save_open_as_file(&mut self) {
-        let Some(text) = self.open_text() else { return };
-        let title = self.open.as_ref().map(|open| file_name(&open.meeting.title));
-        if let Some(file) = title.and_then(|title| desktop::ask_where_to_save(&title)) {
-            self.problem = fs::write(file, text).err().map(|error| error.to_string());
-        }
+    /// Returns the file.
+    pub fn save_open_as_file(&mut self) -> Option<PathBuf> {
+        let text = self.open_text()?;
+        let title = self.open.as_ref().map(|open| file_name(&open.meeting.title))?;
+        let file = desktop::ask_where_to_save(&title)?;
+        self.problem = fs::write(&file, text).err().map(|error| error.to_string());
+        self.problem.is_none().then_some(file)
     }
 
     /// Everything that was said until now. The page stands still while the user corrects something.

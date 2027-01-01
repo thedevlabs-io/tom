@@ -38,8 +38,17 @@ pub struct Settings {
     pub badge_shows_time: bool,
     pub badge_shows_stop_button: bool,
     pub sidebar_width: f32,
+    pub window_place: Option<WindowPlace>,
     /// Whether Tom presses the keys to paste. Some systems ask for a permission as well.
     pub pastes: bool,
+}
+
+/// Where the window was when it closed. The corner is in the pixels of all screens together, and not every desktop tells it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WindowPlace {
+    pub corner: Option<(i32, i32)>,
+    pub width: f64,
+    pub height: f64,
 }
 
 /// Whether the window is light or dark.
@@ -80,6 +89,7 @@ impl Default for Settings {
             badge_shows_time: false,
             badge_shows_stop_button: false,
             sidebar_width: USUAL_SIDEBAR_WIDTH,
+            window_place: None,
             pastes: true,
         }
     }

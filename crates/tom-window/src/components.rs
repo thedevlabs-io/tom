@@ -95,6 +95,9 @@ fn centered(place: Rect, size: Vec2) -> Pos2 {
 
 /// For people who move around with the Tab key.
 fn show_focus(ui: &Ui, response: &Response, place: Rect) {
+    if response.gained_focus() {
+        response.scroll_to_me(None);
+    }
     if response.has_focus() {
         let edge = Stroke::new(2.0, Theme::of(ui).accent);
         ui.painter().rect_stroke(place.expand(2.0), CONTROL_CORNER + 2, edge, StrokeKind::Outside);
@@ -157,33 +160,47 @@ pub fn icon_button_with_height(ui: &mut Ui, name: &str, icon: &'static str, ink:
     response.on_hover_text(name)
 }
 
+/// Buttons that appear with the pointer, or when the user comes to them with the keyboard. For screen readers they are always
+/// there. `buttons` returns whether one of them has the focus.
+pub fn show_when_needed(ui: &mut Ui, id: Id, is_hovered: bool, buttons: impl FnOnce(&mut Ui) -> bool) {
+    let was_focused = ui.data(|data| data.get_temp::<bool>(id)).unwrap_or(false);
+    ui.set_opacity(if is_hovered || was_focused { 1.0 } else { 0.0 });
+    let has_focus = buttons(ui);
+    if has_focus != was_focused {
+        ui.data_mut(|data| data.insert_temp(id, has_focus));
+        ui.ctx().request_repaint();
+    }
+}
+
 /// One of a few choices, all visible. Returns the one that was clicked.
 pub fn choice<T: Copy + PartialEq>(ui: &mut Ui, selection: T, options: &[(T, &str)]) -> Option<T> {
     let theme = Theme::of(ui);
     let mut chosen = None;
-    Frame::new()
-        .fill(theme.card)
-        .stroke(Stroke::new(1.0, theme.border))
-        .corner_radius(CONTROL_CORNER)
-        .inner_margin(Margin::same(2))
-        .show(ui, |ui| {
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                for &(value, name) in options {
-                    if segment(ui, name, value == selection).clicked() {
-                        chosen = Some(value);
-                    }
-                }
-            });
-        });
+    let widths = options
+        .iter()
+        .map(|(_, name)| ui.painter().layout_job(sans(13.0).medium().job(name, theme.text)).size().x + SEGMENT_MARGINS);
+    let size = vec2(widths.sum::<f32>() + SEGMENT_GAP * (options.len() + 1) as f32 + 2.0, 34.0);
+    from_left_to_right(ui, size, |ui| {
+        surface_with_edge(ui, ui.max_rect(), theme.card, theme.border);
+        ui.spacing_mut().item_spacing.x = SEGMENT_GAP;
+        ui.add_space(1.0);
+        for &(value, name) in options {
+            if segment(ui, name, value == selection).clicked() {
+                chosen = Some(value);
+            }
+        }
+    });
     chosen.filter(|value| *value != selection)
 }
+
+const SEGMENT_MARGINS: f32 = 26.0;
+const SEGMENT_GAP: f32 = 2.0;
 
 fn segment(ui: &mut Ui, name: &str, is_selected: bool) -> Response {
     let theme = Theme::of(ui);
     let ink = if is_selected { theme.text } else { theme.muted };
     let text = ui.painter().layout_job(sans(13.0).medium().job(name, ink));
-    let (place, response) = ui.allocate_exact_size(vec2(text.size().x + 26.0, 28.0), Sense::click());
+    let (place, response) = ui.allocate_exact_size(vec2(text.size().x + SEGMENT_MARGINS, 28.0), Sense::click());
     response.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, is_selected, name));
     if is_selected {
         ui.painter().rect_filled(place, MARK_CORNER, theme.raised);
@@ -191,6 +208,12 @@ fn segment(ui: &mut Ui, name: &str, is_selected: bool) -> Response {
     ui.painter().galley(centered(place, text.size()), text, ink);
     show_focus(ui, &response, place);
     response
+}
+
+/// Keeps the order of reading in a row of settings, which starts at the right.
+fn from_left_to_right(ui: &mut Ui, size: Vec2, content: impl FnOnce(&mut Ui)) {
+    let (place, _) = ui.allocate_exact_size(size, Sense::hover());
+    content(&mut ui.new_child(UiBuilder::new().max_rect(place).layout(Layout::left_to_right(Align::Center))));
 }
 
 /// One of many choices, in a menu. Returns the one that was clicked.
@@ -255,10 +278,11 @@ pub fn toggle(ui: &mut Ui, name: &str, is_on: bool) -> Response {
 pub fn color_choice(ui: &mut Ui, selection: AccentColor) -> Option<AccentColor> {
     let theme = Theme::of(ui);
     let mut chosen = None;
-    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
+    let (side, gap, count) = (26.0, 6.0, AccentColor::ALL.len() as f32);
+    from_left_to_right(ui, vec2(side * count + gap * (count - 1.0), side), |ui| {
+        ui.spacing_mut().item_spacing.x = gap;
         for option in AccentColor::ALL {
-            let (place, response) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::click());
+            let (place, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::click());
             response.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, option == selection, option.name()));
             ui.painter().rect_filled(place.shrink(4.0), MARK_CORNER, crate::theme::color(option.color()));
             if option == selection {
@@ -326,11 +350,14 @@ pub struct Row<'a> {
 
 pub struct Rows<'a> {
     ui: &'a mut Ui,
+    /// Two groups of a page may have rows with the same title.
+    group: Id,
     is_first: bool,
 }
 
 pub fn setting_group(ui: &mut Ui, rows: impl FnOnce(&mut Rows)) {
-    card(ui, 1, |ui| rows(&mut Rows { ui, is_first: true }));
+    let group = ui.next_auto_id();
+    card(ui, 1, |ui| rows(&mut Rows { ui, group, is_first: true }));
 }
 
 /// The sizes of a row's text and control. They are only known once both are drawn.
@@ -347,7 +374,7 @@ impl Rows<'_> {
             let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
             ui.painter().rect_filled(line, 0.0, Theme::of(ui).border);
         }
-        let id = ui.scope_id().with(("row", row.title));
+        let id = self.group.with(("row", row.title));
         let known: RowSizes = ui.data(|data| data.get_temp(id)).unwrap_or_default();
         let height = known.text.max(known.control.y) + 28.0;
         let place = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), height));
@@ -445,8 +472,16 @@ pub fn built_by(ui: &mut Ui) {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    Yes,
+    No,
+    /// The user pressed Escape or clicked beside the question, so nothing may change.
+    Neither,
+}
+
 /// Asks before something is lost. Returns the answer once there is one.
-pub fn confirmation(ui: &Ui, title: &str, text: &str, yes: &str, no: &str) -> Option<bool> {
+pub fn confirmation(ui: &Ui, title: &str, text: &str, yes: &str, no: &str) -> Option<Answer> {
     let theme = Theme::of(ui);
     let mut answer = None;
     let frame = Frame::new()
@@ -463,12 +498,12 @@ pub fn confirmation(ui: &Ui, title: &str, text: &str, yes: &str, no: &str) -> Op
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             if filled_button(ui, yes).clicked() {
-                answer = Some(true);
+                answer = Some(Answer::Yes);
             }
             if quiet_button(ui, no).clicked() {
-                answer = Some(false);
+                answer = Some(Answer::No);
             }
         });
     });
-    if modal.should_close() { answer.or(Some(false)) } else { answer }
+    answer.or(modal.should_close().then_some(Answer::Neither))
 }

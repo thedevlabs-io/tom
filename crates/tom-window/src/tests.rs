@@ -223,6 +223,16 @@ fn takes_pictures_of_every_page() {
 }
 
 #[test]
+fn takes_a_picture_of_all_settings() {
+    let mut window = TestWindow::with_size(&set_up(), 960.0, 1100.0);
+    window.go_to(Pane::Settings);
+    window.save_picture("dark-settings-whole");
+    let row = window.harness.get_all_by_label("Theme").next().unwrap().rect();
+    let choice = window.harness.get_by_label("Light").rect();
+    assert!(choice.left() > row.right() && (choice.center().y - row.center().y).abs() < 4.0);
+}
+
+#[test]
 fn takes_pictures_of_the_first_steps() {
     let settings = Settings { is_set_up: false, ..set_up() };
     TestWindow::new(&settings).save_picture("dark-welcome");
@@ -282,6 +292,47 @@ fn learns_from_a_correction() {
     let words = stores(window.folder.path()).vocabulary.load().unwrap();
     assert_eq!((words.words()[0].text.as_str(), words.words()[0].mistakes.join("")), ("Karthik", "car thick".into()));
     assert!(!window.has("Always write"));
+}
+
+#[test]
+fn escape_loses_nothing_by_accident() {
+    let folder = with_dictations(&[("Ask car thick.", 0.0, Language::English), ("Hello", 1.0, Language::English)]);
+    let mut window = TestWindow::open(folder, &set_up(), 960.0, 660.0);
+    window.harness.get_all_by_label("Correct").next().unwrap().click_accesskit();
+    window.harness.run_ok();
+    window.write_into("Search", "car");
+    window.harness.key_press(egui::Key::Escape);
+    window.harness.run_ok();
+    assert!(window.app().dictations.edit.draft.is_some());
+    window.click("Delete all dictations");
+    window.harness.key_press(egui::Key::Escape);
+    window.harness.run_ok();
+    assert!(!window.has("Delete All") && window.app().dictations.edit.draft.is_some());
+    window.harness.get_by_role_and_label(Role::MultilineTextInput, "Text").focus();
+    window.harness.run_ok();
+    window.harness.key_press(egui::Key::Escape);
+    window.harness.run_ok();
+    assert!(window.app().dictations.edit.draft.is_none() && window.has("Ask car thick."));
+}
+
+#[test]
+fn reaches_every_dictation_with_the_keyboard() {
+    let texts: Vec<String> = (0..60).map(|number| format!("Dictation number {number}.")).collect();
+    let texts: Vec<_> = texts.iter().map(|text| (text.as_str(), 0.0, Language::English)).collect();
+    let mut window = TestWindow::open(with_dictations(&texts), &set_up(), 960.0, 660.0);
+    assert!(window.has("number 0.") && !window.has("number 59."));
+    window.harness.key_press(egui::Key::PageDown);
+    window.harness.run_ok();
+    assert!(!window.has("number 0."));
+    // Three buttons for each dictation, and everything else in the window.
+    for _ in 0..60 * 3 + 30 {
+        window.harness.key_press(egui::Key::Tab);
+        window.harness.run_ok();
+        if window.has("number 59.") {
+            return;
+        }
+    }
+    panic!("the Tab key doesn't get to the last dictation");
 }
 
 #[test]

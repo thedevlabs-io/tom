@@ -5,10 +5,11 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::NSView;
 use objc2_core_foundation::{CFDictionary, CFRetained};
+use objc2_core_graphics::{CGColorSpace, kCGColorSpaceSRGB};
 use objc2_foundation::{NSDictionary, NSNumber, NSString};
 use objc2_io_surface::{
     IOSurfaceLockOptions, IOSurfacePropertyKeyBytesPerElement, IOSurfacePropertyKeyHeight,
-    IOSurfacePropertyKeyPixelFormat, IOSurfacePropertyKeyWidth, IOSurfaceRef,
+    IOSurfacePropertyKeyPixelFormat, IOSurfacePropertyKeyWidth, IOSurfaceRef, kIOSurfaceColorSpace,
 };
 use objc2_quartz_core::kCAGravityTopLeft;
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -73,6 +74,14 @@ fn new_picture(width: usize, height: usize) -> Option<CFRetained<IOSurfaceRef>> 
     };
     let values = [width, height, BYTES_PER_PIXEL, BLUE_GREEN_RED_ALPHA].map(NSNumber::new_usize);
     let properties = NSDictionary::from_retained_objects(&names, &values);
-    // SAFETY: an NSDictionary is a CFDictionary, and this one has the properties that a picture needs.
-    unsafe { IOSurfaceRef::new(&*Retained::as_ptr(&properties).cast::<CFDictionary>()) }
+    // SAFETY: an NSDictionary is a CFDictionary, and this one has the properties that a picture needs. The names are constants.
+    unsafe {
+        let picture = IOSurfaceRef::new(&*Retained::as_ptr(&properties).cast::<CFDictionary>())?;
+        // Without it, a screen with more colours would make all of them stronger.
+        let colors = CGColorSpace::with_name(Some(kCGColorSpaceSRGB)).and_then(|space| space.property_list());
+        if let Some(colors) = colors {
+            picture.set_value(kIOSurfaceColorSpace, &colors);
+        }
+        Some(picture)
+    }
 }

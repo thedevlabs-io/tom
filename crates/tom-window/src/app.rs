@@ -14,7 +14,7 @@ use tom_core::shortcut::ShortcutAction;
 use tom_core::vocabulary::VocabularyStore;
 use tom_system::shortcuts::KeyWatcher;
 
-use crate::components::{built_by, card, confirmation, line};
+use crate::components::{Answer, built_by, card, confirmation, line};
 use crate::dictations::Dictations;
 use crate::meetings::Meetings;
 use crate::models::Models;
@@ -161,6 +161,10 @@ impl App {
         actions
     }
 
+    pub fn show_notice_since(&mut self, text: String, now: f64) {
+        self.notice = Some((text, now + NOTICE_TIME));
+    }
+
     fn take(&mut self, update: Update, now: f64) -> Option<WindowAction> {
         match update {
             Update::WaitingApp(WindowUpdate::DictationsChanged) => self.dictations.load(),
@@ -171,7 +175,7 @@ impl App {
                 self.go_to(Pane::Models);
                 return Some(WindowAction::ComeToFront);
             }
-            Update::WaitingApp(WindowUpdate::Notice(text)) => self.notice = Some((text, now + NOTICE_TIME)),
+            Update::WaitingApp(WindowUpdate::Notice(text)) => self.show_notice_since(text, now),
             Update::TomQuit => {
                 self.save_drafts();
                 return Some(WindowAction::Close);
@@ -250,7 +254,7 @@ impl App {
         let text = "If you close Tom’s window now, the download stops. You can continue it later.";
         let answer = confirmation(ui, "A model isn’t ready yet", text, "Keep the Window Open", "Stop and Close");
         self.is_confirming_close = answer.is_none();
-        answer == Some(false)
+        answer == Some(Answer::No)
     }
 
     fn show_notice(&mut self, ui: &Ui) {

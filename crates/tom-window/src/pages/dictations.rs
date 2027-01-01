@@ -9,11 +9,11 @@ use tom_system::{clipboard, desktop};
 use super::editable_text::{self, EditAction, OfferAnswer, TEXT};
 use crate::app::App;
 use crate::components::{
-    card, confirmation, empty_note, icon_button, icon_button_with_height, input_field, keycap, line, problem_label,
-    quiet_button, selectable, tag,
+    Answer, card, confirmation, empty_note, icon_button, icon_button_with_height, input_field, keycap, line,
+    problem_label, quiet_button, selectable, show_when_needed, tag,
 };
 use crate::dictations::{Dictations, Entry};
-use crate::lazy_list;
+use crate::lazy_list::{self, RowKey};
 use crate::options::Options;
 use crate::page::Page;
 use crate::shapes;
@@ -49,7 +49,7 @@ pub fn show(ui: &mut Ui, app: &mut App) {
     if dictations.is_confirming_delete_all {
         let answer = confirmation(ui, "Delete all dictations?", "You can’t get them back.", "Delete All", "Cancel");
         dictations.is_confirming_delete_all = answer.is_none();
-        if answer == Some(true) {
+        if answer == Some(Answer::Yes) {
             dictations.delete_all();
         }
     }
@@ -129,14 +129,15 @@ fn show_list(ui: &mut Ui, dictations: &mut Dictations) -> Option<Action> {
         .enumerate()
         .map(|(index, entry)| (index == 0 || found[index - 1].day != entry.day, *entry))
         .collect();
-    let height_key = |(starts_day, entry): &(bool, &Entry)| {
-        Id::unique(entry.dictation.id.to_string()).with((starts_day, entry.dictation.text.len()))
+    let key = |(starts_day, entry): &(bool, &Entry)| {
+        let identity = Id::unique(("dictation", entry.dictation.id.to_string()));
+        RowKey { identity, look: identity.with((starts_day, entry.dictation.text.len())) }
     };
     let theme = Theme::of(ui);
     let is_edited = |entry: &Entry| dictations.edited.as_ref() == Some(&entry.dictation.id);
     let now = ui.input(|input| input.time);
     let copied = dictations.copied.as_ref().filter(|(_, end)| *end > now).map(|(id, _)| id);
-    lazy_list::show(ui, &rows, 8.0, height_key, |ui, (starts_day, entry)| {
+    lazy_list::show(ui, &rows, 8.0, key, |ui, (starts_day, entry)| {
         if *starts_day {
             ui.add_space(10.0);
             line(ui, &entry.day.name(), sans(13.0).medium(), theme.muted);
@@ -160,7 +161,10 @@ fn show_card(ui: &mut Ui, entry: &Entry, mut edit: Option<&mut TextEdit>, is_cop
     let response = card(ui, 16, |ui| {
         ui.set_width(ui.available_width());
         match edit.as_mut().and_then(|edit| edit.draft.as_mut()) {
-            Some(draft) => action = editable_text::show(ui, draft).map(Action::Edit),
+            Some(draft) => {
+                let id = Id::unique(("correction", dictation.id.to_string()));
+                action = editable_text::show(ui, id, draft).map(Action::Edit);
+            }
             None => drop(selectable(ui, &dictation.text, TEXT, theme.text)),
         }
         ui.add_space(10.0);
@@ -204,16 +208,17 @@ fn show_card_footer(
         if icon_button_with_height(&mut side, "Copy", icon, ink, 22.0).clicked() {
             action = Some(Action::Copy(dictation.id.clone(), draft.unwrap_or(&dictation.text).to_owned()));
         }
-        // The others appear with the pointer. For screen readers they are always there.
-        side.set_opacity(if is_hovered { 1.0 } else { 0.0 });
-        for (name, icon, chosen) in [
-            ("Correct", shapes::PENCIL, Action::Correct(dictation.id.clone())),
-            ("Delete", shapes::TRASH, Action::Delete(dictation.id.clone())),
-        ] {
-            if icon_button_with_height(&mut side, name, icon, theme.muted, 22.0).clicked() {
-                action = Some(chosen);
+        let others = Id::unique(("buttons", dictation.id.to_string()));
+        show_when_needed(&mut side, others, is_hovered, |ui| {
+            let correct = icon_button_with_height(ui, "Correct", shapes::PENCIL, theme.muted, 22.0);
+            let delete = icon_button_with_height(ui, "Delete", shapes::TRASH, theme.muted, 22.0);
+            if correct.clicked() {
+                action = Some(Action::Correct(dictation.id.clone()));
+            } else if delete.clicked() {
+                action = Some(Action::Delete(dictation.id.clone()));
             }
-        }
+            correct.has_focus() || delete.has_focus()
+        });
     });
     action
 }

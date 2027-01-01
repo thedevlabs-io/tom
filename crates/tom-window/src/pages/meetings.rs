@@ -10,10 +10,10 @@ use tom_system::local_time::{Day, time};
 use super::editable_text::{self, EditAction, OfferAnswer, TEXT};
 use crate::app::App;
 use crate::components::{
-    card, choice, confirmation, empty_note, filled_button, icon_button, icon_button_with_height, label, line,
-    name_field, problem_label, quiet_button, section_title, selectable, tag,
+    Answer, card, choice, confirmation, empty_note, filled_button, icon_button, icon_button_with_height, label, line,
+    name_field, problem_label, quiet_button, section_title, selectable, show_when_needed, tag,
 };
-use crate::lazy_list;
+use crate::lazy_list::{self, RowKey};
 use crate::meetings::{Meetings, date_and_time, language_choices};
 use crate::options::Options;
 use crate::page::Page;
@@ -55,7 +55,10 @@ fn show_all(ui: &mut Ui, app: &mut App) {
                 return empty_note(ui, shapes::PEOPLE, "No meetings yet", text);
             }
             section_title(ui, "Recorded");
-            let key = |meeting: &Meeting| Id::unique(("meeting", meeting.id.to_string()));
+            let key = |meeting: &Meeting| {
+                let identity = Id::unique(("meeting", meeting.id.to_string()));
+                RowKey { identity, look: identity }
+            };
             lazy_list::show(ui, &meetings.all, 8.0, key, |ui, meeting| {
                 if show_meeting_card(ui, meeting, meetings.recording.as_ref() == Some(&meeting.id)) {
                     chosen = Some(meeting.clone());
@@ -121,7 +124,8 @@ fn show_meeting_card(ui: &mut Ui, meeting: &Meeting, is_recording: bool) -> bool
     let response = card(ui, 16, |ui| {
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
-                line(ui, &meeting.title, sans(14.5).medium(), theme.text);
+                ui.set_max_width(ui.available_width() - if is_recording { 130.0 } else { 40.0 });
+                ui.add(Label::new(sans(14.5).medium().job(&meeting.title, theme.text)).truncate());
                 ui.add_space(5.0);
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 9.0;
@@ -179,13 +183,13 @@ fn show_meeting(ui: &mut Ui, app: &mut App) {
         |ui, meetings| from_text = show_meeting_text(ui, meetings, is_recording),
     );
     if let Some(action) = from_header.or(from_text) {
-        perform(app, action);
+        perform(ui, app, action);
     }
     let meetings = &mut app.meetings;
     if meetings.is_confirming_delete {
         let answer = confirmation(ui, "Delete this meeting?", "You can’t get it back.", "Delete", "Cancel");
         meetings.is_confirming_delete = answer.is_none();
-        if answer == Some(true) {
+        if answer == Some(Answer::Yes) {
             meetings.delete_open();
         }
     }
@@ -236,8 +240,10 @@ fn show_title_field(ui: &mut Ui, meetings: &mut Meetings) {
         ui.fonts_mut(|fonts| fonts.layout_job(TITLE.job(text.as_str(), theme.text)))
     };
     let width = ui.available_width();
+    // Another meeting must not get the undo history of this one.
+    let id = Id::unique(("title", open.meeting.id.to_string()));
     let field =
-        egui::TextEdit::singleline(&mut open.title).frame(Frame::NONE).margin(Margin::ZERO).desired_width(width);
+        egui::TextEdit::singleline(&mut open.title).id(id).frame(Frame::NONE).margin(Margin::ZERO).desired_width(width);
     let response = ui.add(field.layouter(&mut layouter));
     name_field(&ui, &response, "Title");
     if response.changed() {
@@ -268,7 +274,8 @@ fn show_meeting_text(ui: &mut Ui, meetings: &mut Meetings, is_recording: bool) -
             label(ui, text, sans(14.0), theme.muted);
         }
         let key = |paragraph: &MeetingParagraph| {
-            Id::unique((paragraph.speaker, paragraph.start.to_bits(), paragraph.text.len()))
+            let identity = Id::unique(("paragraph", paragraph.speaker, paragraph.start.to_bits()));
+            RowKey { identity, look: identity.with(paragraph.text.len()) }
         };
         let edited = meetings.edited.as_ref();
         lazy_list::show(ui, &open.paragraphs, 14.0, key, |ui, paragraph| {
@@ -327,9 +334,13 @@ fn show_paragraph_header(ui: &mut Ui, paragraph: &MeetingParagraph, is_hovered: 
             name(ui);
             start(ui);
         }
+        let id = Id::unique(("buttons", paragraph.start.to_bits(), paragraph.speaker));
         ui.scope(|ui| {
-            ui.set_opacity(if is_hovered { 1.0 } else { 0.0 });
-            wants_correction = icon_button_with_height(ui, "Correct", shapes::PENCIL, theme.muted, 14.0).clicked();
+            show_when_needed(ui, id, is_hovered, |ui| {
+                let correct = icon_button_with_height(ui, "Correct", shapes::PENCIL, theme.muted, 14.0);
+                wants_correction = correct.clicked();
+                correct.has_focus()
+            });
         });
     });
     wants_correction
@@ -352,7 +363,10 @@ fn show_bubble(ui: &mut Ui, paragraph: &MeetingParagraph, mut edit: Option<&mut 
         .show(ui, |ui| {
             ui.set_width(width);
             ui.with_layout(Layout::top_down(Align::Min), |ui| match draft {
-                Some(draft) => action = editable_text::show(ui, draft).map(Action::Edit),
+                Some(draft) => {
+                    let id = Id::unique(("correction", paragraph.start.to_bits(), paragraph.speaker));
+                    action = editable_text::show(ui, id, draft).map(Action::Edit);
+                }
                 None => drop(selectable(ui, &paragraph.text, TEXT, theme.text)),
             });
         });
@@ -364,12 +378,17 @@ fn show_bubble(ui: &mut Ui, paragraph: &MeetingParagraph, mut edit: Option<&mut 
     action
 }
 
-fn perform(app: &mut App, action: Action) {
+fn perform(ui: &Ui, app: &mut App, action: Action) {
     let meetings = &mut app.meetings;
     match action {
         Action::Close => meetings.close(),
         Action::Copy => meetings.copy_open(),
-        Action::SaveAsFile => meetings.save_open_as_file(),
+        Action::SaveAsFile => {
+            if let Some(file) = meetings.save_open_as_file() {
+                let now = ui.input(|input| input.time);
+                app.show_notice_since(format!("Saved as {}", file.display()), now);
+            }
+        }
         Action::AskToDelete => meetings.is_confirming_delete = true,
         Action::Correct(paragraph) => meetings.correct(&paragraph),
         Action::Edit(EditAction::Save) => meetings.finish_edit(),

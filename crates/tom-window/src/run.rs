@@ -1,14 +1,14 @@
 use std::rc::Rc;
 use std::time::Instant;
 
-use egui::{Context, ViewportId};
+use egui::{Context, OutputCommand, ViewportId};
 use egui_winit::accesskit_winit;
 use tom_core::keys::Key;
 use tom_core::process;
-use tom_core::settings::Appearance;
-use tom_system::desktop;
+use tom_core::settings::{Appearance, WindowPlace};
+use tom_system::{clipboard, desktop};
 use winit::application::ApplicationHandler;
-use winit::dpi::LogicalSize;
+use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::PhysicalKey;
@@ -22,6 +22,8 @@ use crate::window_look;
 
 const USUAL_SIZE: LogicalSize<f64> = LogicalSize::new(960.0, 660.0);
 const SMALLEST_SIZE: LogicalSize<f64> = LogicalSize::new(780.0, 540.0);
+/// In pixels. The user has to be able to take hold of the window.
+const SMALLEST_VISIBLE_PART: i32 = 100;
 /// The letters that are on the screen are kept in one picture, which is this wide.
 const LARGEST_TEXTURE: usize = 2048;
 
@@ -64,6 +66,7 @@ pub fn run() -> ! {
         open: None,
         modifiers: Vec::new(),
         next_repaint: None,
+        start: Instant::now(),
     };
     drop(event_loop.run_app(&mut runner));
     process::end_at_once()
@@ -78,6 +81,17 @@ struct Runner {
     /// The modifier keys that are down, for picking a shortcut.
     modifiers: Vec<Key>,
     next_repaint: Option<Instant>,
+    start: Instant,
+}
+
+/// On Linux, a copied text goes away with its window. This leaves it to the program that also keeps the texts of dictations.
+fn keep_copied_text(output: &mut egui::PlatformOutput) {
+    if cfg!(target_os = "linux") {
+        output.commands.retain(|command| match command {
+            OutputCommand::CopyText(text) => clipboard::copy(text).is_err(),
+            _ => true,
+        });
+    }
 }
 
 struct OpenWindow {
@@ -93,16 +107,35 @@ impl ApplicationHandler<Event> for Runner {
         if self.open.is_some() {
             return;
         }
-        let attributes = Window::default_attributes()
+        let mut attributes = Window::default_attributes()
             .with_title("Tom")
             .with_inner_size(USUAL_SIZE)
             .with_min_inner_size(SMALLEST_SIZE);
+        if let Some(place) = self.app.options.settings.window_place {
+            attributes = attributes.with_inner_size(LogicalSize::new(place.width, place.height));
+            // A screen that isn't there any more must not take the window with it.
+            let is_on_screen = |&(x, y): &(i32, i32)| {
+                event_loop.available_monitors().any(|screen| {
+                    let (corner, size) = (screen.position(), screen.size().cast::<i32>());
+                    (corner.x..corner.x + size.width - SMALLEST_VISIBLE_PART).contains(&x)
+                        && (corner.y..corner.y + size.height - SMALLEST_VISIBLE_PART).contains(&y)
+                })
+            };
+            if let Some((x, y)) = place.corner.filter(is_on_screen) {
+                attributes = attributes.with_position(PhysicalPosition::new(x, y));
+            }
+        }
         self.open(event_loop, window_look::with_look(attributes));
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Event) {
         match event {
-            Event::Repaint(time) => self.repaint_at(event_loop, time),
+            Event::Repaint(time) => {
+                // Not while drawing: Windows draws nothing of a minimised window, which has to hear of them too.
+                let actions = self.app.take_updates(self.now());
+                self.repaint_at(event_loop, time);
+                self.perform(event_loop, &actions);
+            }
             Event::Accessibility(event) => self.handle_accessibility(event),
             Event::FnKey(is_down) if self.app.options.picking.is_some() => {
                 self.take_key("Fn", is_down);
@@ -149,6 +182,9 @@ impl ApplicationHandler<Event> for Runner {
 
     fn exiting(&mut self, _: &ActiveEventLoop) {
         self.app.save_drafts();
+        if let Some(place) = self.open.as_ref().and_then(OpenWindow::place) {
+            self.app.options.change(|settings| settings.window_place = Some(place));
+        }
     }
 }
 
@@ -177,17 +213,17 @@ impl Runner {
     }
 
     fn draw(&mut self, event_loop: &ActiveEventLoop) {
+        let now = self.now();
         let Some(open) = &mut self.open else { return };
         let size = open.window.inner_size();
         if size.width == 0 || size.height == 0 {
             return;
         }
         let app = &mut self.app;
-        let (mut actions, mut is_over) = (Vec::new(), false);
-        let mut output = self.context.run_ui(open.state.take_egui_input(&open.window), |ui| {
-            actions.extend(app.take_updates(ui.input(|input| input.time)));
-            is_over |= app.show(ui);
-        });
+        let mut is_over = false;
+        let mut input = open.state.take_egui_input(&open.window);
+        input.time = Some(now);
+        let mut output = self.context.run_ui(input, |ui| is_over |= app.show(ui));
         open.use_look(app.options.settings.appearance, app.is_dark(&self.context));
         let scale = output.pixels_per_point;
         let shapes = self.context.tessellate(std::mem::take(&mut output.shapes), scale);
@@ -195,13 +231,27 @@ impl Runner {
         let painter = &self.painter;
         open.surface.draw(size.width, size.height, |canvas| painter.paint(canvas, &shapes, scale));
         self.painter.forget(&mut output.textures_delta);
+        keep_copied_text(&mut output.platform_output);
         open.state.handle_platform_output(&open.window, output.platform_output);
-        if actions.contains(&WindowAction::ComeToFront) {
-            open.come_to_front();
-        }
-        if is_over || actions.contains(&WindowAction::Close) {
+        if is_over {
             event_loop.exit();
         }
+    }
+
+    fn perform(&self, event_loop: &ActiveEventLoop, actions: &[WindowAction]) {
+        if let Some(open) = &self.open
+            && actions.contains(&WindowAction::ComeToFront)
+        {
+            open.come_to_front();
+        }
+        if actions.contains(&WindowAction::Close) {
+            event_loop.exit();
+        }
+    }
+
+    /// In seconds, as the pages count.
+    fn now(&self) -> f64 {
+        self.start.elapsed().as_secs_f64()
     }
 
     fn repaint_at(&mut self, event_loop: &ActiveEventLoop, time: Instant) {
@@ -263,6 +313,17 @@ impl OpenWindow {
         let theme = if is_dark { Theme::Dark } else { Theme::Light };
         self.window.set_theme((!follows_system).then_some(theme));
         self.window.request_redraw();
+    }
+
+    /// Not of a window that fills the screen or is minimised.
+    fn place(&self) -> Option<WindowPlace> {
+        let size = self.window.inner_size().to_logical::<f64>(self.window.scale_factor());
+        let is_usual = !self.window.is_maximized()
+            && self.window.fullscreen().is_none()
+            && self.window.is_minimized() != Some(true)
+            && size.width >= SMALLEST_SIZE.width;
+        let corner = self.window.outer_position().ok().map(|corner| (corner.x, corner.y));
+        is_usual.then_some(WindowPlace { corner, width: size.width, height: size.height })
     }
 
     fn come_to_front(&self) {

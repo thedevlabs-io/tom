@@ -1,4 +1,4 @@
-use egui::{Frame, Key, KeyboardShortcut, Margin, Modifiers, TextEdit, Ui};
+use egui::{Frame, Id, Key, KeyboardShortcut, Margin, Modifiers, TextEdit, Ui};
 use tom_core::correction::Correction;
 
 use crate::components::{filled_button, icon_button, label, name_field, quiet_button};
@@ -13,8 +13,9 @@ pub enum EditAction {
     Cancel,
 }
 
-/// A text that the user can correct where it stands. Enter saves it, and Shift and Enter start a new line.
-pub fn show(ui: &mut Ui, draft: &mut String) -> Option<EditAction> {
+/// A text that the user can correct where it stands. Enter saves it, and Shift and Enter start a new line. `id` stays the same
+/// for one text, so that the cursor does too.
+pub fn show(ui: &mut Ui, id: Id, draft: &mut String) -> Option<EditAction> {
     let theme = Theme::of(ui);
     let mut action = None;
     let mut layouter = |ui: &Ui, text: &dyn egui::TextBuffer, width: f32| {
@@ -24,7 +25,7 @@ pub fn show(ui: &mut Ui, draft: &mut String) -> Option<EditAction> {
     };
     let field = ui.add(
         TextEdit::multiline(draft)
-            .id_salt("correction")
+            .id(id)
             .frame(Frame::NONE)
             .margin(Margin::ZERO)
             .desired_width(f32::INFINITY)
@@ -33,15 +34,16 @@ pub fn show(ui: &mut Ui, draft: &mut String) -> Option<EditAction> {
             .layouter(&mut layouter),
     );
     name_field(ui, &field, "Text");
-    let is_new = egui::Id::unique("the correction is open");
-    if ui.data(|data| data.get_temp::<egui::Id>(is_new)) != Some(field.id) {
-        ui.data_mut(|data| data.insert_temp(is_new, field.id));
+    let is_new = Id::unique("the correction is open");
+    if ui.data(|data| data.get_temp::<Id>(is_new)) != Some(id) {
+        ui.data_mut(|data| data.insert_temp(is_new, id));
         field.request_focus();
     }
     if field.has_focus() && ui.input(|input| input.key_pressed(Key::Enter) && !input.modifiers.shift) {
         action = Some(EditAction::Save);
     }
-    if ui.input(|input| input.key_pressed(Key::Escape)) {
+    // The toolkit takes the focus away for the same key.
+    if field.lost_focus() && ui.input(|input| input.key_pressed(Key::Escape)) {
         action = Some(EditAction::Cancel);
     }
     ui.add_space(12.0);
@@ -55,7 +57,7 @@ pub fn show(ui: &mut Ui, draft: &mut String) -> Option<EditAction> {
         }
     });
     if action.is_some() {
-        ui.data_mut(|data| data.remove::<egui::Id>(is_new));
+        ui.data_mut(|data| data.remove::<Id>(is_new));
     }
     action
 }

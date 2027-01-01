@@ -60,8 +60,15 @@ pub fn ask_where_to_save(name: &str) -> Option<PathBuf> {
             Some(PathBuf::from(decoded(address.strip_prefix("file://")?)))
         }
         // Without a desktop that asks, the file goes where the user will find it.
-        Err(_) => Some(home().join(name)),
+        Err(_) => free_place(&home(), name),
     }
+}
+
+/// Nothing may be overwritten without a question.
+fn free_place(folder: &Path, name: &str) -> Option<PathBuf> {
+    let (stem, kind) = name.rsplit_once('.').unwrap_or((name, "txt"));
+    let others = (2..1000).map(|number| format!("{stem} {number}.{kind}"));
+    std::iter::once(name.to_owned()).chain(others).map(|name| folder.join(name)).find(|place| !place.exists())
 }
 
 /// An address writes special letters as a percent sign with two digits.

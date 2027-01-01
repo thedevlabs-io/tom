@@ -1,7 +1,9 @@
 //! A page whose header stays in place while the rest scrolls.
 
 use egui::scroll_area::ScrollBarVisibility;
-use egui::{Align, Id, Layout, Rect, ScrollArea, Sense, Shadow, Stroke, StrokeKind, Ui, UiBuilder, Vec2, pos2, vec2};
+use egui::{
+    Align, Id, Key, Layout, Rect, ScrollArea, Sense, Shadow, Stroke, StrokeKind, Ui, UiBuilder, Vec2, pos2, vec2,
+};
 
 use crate::components::icon_button;
 use crate::shapes;
@@ -12,6 +14,8 @@ const SIDE: f32 = 36.0;
 /// The buttons to jump appear this far from an end.
 const FAR: f32 = 300.0;
 const JUMP_TIME: f64 = 0.25;
+/// How far an arrow key scrolls.
+const STEP: f32 = 60.0;
 
 /// A movement to one end of the page that is still going on.
 #[derive(Clone, Copy)]
@@ -63,7 +67,9 @@ impl Page {
         if let Some(offset) = self.jump_offset(&area) {
             scroll = scroll.vertical_scroll_offset(offset);
         }
+        let step = keyboard_step(&area, below.height());
         let output = scroll.show(&mut area, |ui| {
+            ui.scroll_with_delta(vec2(0.0, -step));
             let whole = ui.max_rect();
             let place = in_column(whole).with_max_y(f32::INFINITY);
             let mut middle = ui.new_child(UiBuilder::new().max_rect(place).layout(Layout::top_down(Align::Min)));
@@ -77,6 +83,17 @@ impl Page {
             ui.painter().rect_filled(line, 0.0, theme.border);
         }
         self.show_jumps(ui, below, offset, end);
+        for (key, is_to_end) in [(Key::Home, false), (Key::End, true)] {
+            if is_free(ui) && ui.input(|input| input.key_pressed(key)) {
+                self.jump(ui, offset, is_to_end);
+            }
+        }
+    }
+
+    fn jump(&self, ui: &Ui, from: f32, is_to_end: bool) {
+        let jump = Jump { from, is_to_end, start: ui.input(|input| input.time) };
+        ui.data_mut(|data| data.insert_temp(self.id, jump));
+        ui.ctx().request_repaint();
     }
 
     fn jump_offset(&self, ui: &Ui) -> Option<f32> {
@@ -104,12 +121,28 @@ impl Page {
             let place = Rect::from_min_size(pos2(page.right() - 33.0, bottom - 30.0), Vec2::splat(30.0));
             bottom -= 36.0;
             if jump_button(ui, place, name, icon) {
-                let jump = Jump { from: offset, is_to_end, start: ui.input(|input| input.time) };
-                ui.data_mut(|data| data.insert_temp(self.id, jump));
-                ui.ctx().request_repaint();
+                self.jump(ui, offset, is_to_end);
             }
         }
     }
+}
+
+/// How far the user scrolls down with the keyboard.
+fn keyboard_step(ui: &Ui, height: f32) -> f32 {
+    if !is_free(ui) {
+        return 0.0;
+    }
+    let page = height - STEP;
+    [(Key::PageDown, page), (Key::PageUp, -page), (Key::ArrowDown, STEP), (Key::ArrowUp, -STEP)]
+        .into_iter()
+        .filter(|(key, _)| ui.input(|input| input.key_pressed(*key)))
+        .map(|(_, step)| step)
+        .sum()
+}
+
+/// Whether the keys have nothing else to do, such as moving in a text.
+fn is_free(ui: &Ui) -> bool {
+    ui.memory(|memory| memory.focused().is_none())
 }
 
 fn jump_button(ui: &mut Ui, place: Rect, name: &str, icon: &'static str) -> bool {

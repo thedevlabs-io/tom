@@ -24,11 +24,18 @@ const SUITABLE: [&str; 10] = [
 /// Parts of the names of those that don't.
 const UNSUITABLE: [&str; 8] = ["bold", "italic", "black", "light", "thin", "serif", "mono", "emoji"];
 
+/// Apple's typeface for letters that no other one has. All of them look the same in it.
+const PLACEHOLDERS: &str = "LastResort";
+
 /// Asked once for every letter that is missing.
 pub fn find(request: &FallbackRequest<'_>) -> Option<FontInsert> {
     let letter = request.cluster.chars().next().filter(|letter| !letter.is_control())?;
-    let mut files: Vec<(usize, PathBuf)> =
-        folders().iter().flat_map(|folder| files_in(folder)).map(|file| (rank(&file), file)).collect();
+    let mut files: Vec<(usize, PathBuf)> = folders()
+        .iter()
+        .flat_map(|folder| files_in(folder))
+        .filter(|file| !file.to_string_lossy().contains(PLACEHOLDERS))
+        .map(|file| (rank(&file), file))
+        .collect();
     files.sort();
     let (file, index, font) = files.into_iter().find_map(|(_, file)| {
         let font = mapped(&file)?;
