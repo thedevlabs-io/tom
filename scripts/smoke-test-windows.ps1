@@ -1,6 +1,6 @@
-# Installs Tom from dist and uses it: Tom writes down a recording, shows its window, and types what it hears while a key is
-# held. That last part needs a sound card whose microphone hears what the speakers play. Usage, after
-# scripts/fetch-test-files.sh: scripts/smoke-test-windows.ps1 [-HasSound]
+# Installs Tom from dist and uses it: Tom writes down a recording and shows its window. Then it is updated while it runs, and
+# removed. With a sound card whose microphone hears what the speakers play, Tom also types what it hears while a key is held,
+# and records a meeting. Usage, after scripts/fetch-test-files.sh: scripts/smoke-test-windows.ps1 [-HasSound]
 param([switch] $HasSound)
 $ErrorActionPreference = "Stop"
 Set-Location "$PSScriptRoot/.."
@@ -31,10 +31,20 @@ function Wait-Until($what, [scriptblock] $condition) {
     throw "Waited too long for $what"
 }
 
+function Send-Key([byte] $key, [byte] $scan, [uint32] $flags) {
+    [Native.Keyboard]::keybd_event($key, $scan, $flags, [UIntPtr]::Zero)
+}
+
+function Invoke-Speech {
+    (New-Object System.Media.SoundPlayer (Resolve-Path build/test/speech.wav)).PlaySync()
+}
+
 $installer = Get-Item dist/Tom-*-windows-x86_64.exe
 Start-Process $installer -ArgumentList /VERYSILENT -Wait
-$tom = "$env:LOCALAPPDATA/Programs/Tom/Tom.exe"
+$folder = "$env:LOCALAPPDATA/Programs/Tom"
+$tom = "$folder/Tom.exe"
 $env:TOM_HOME = Resolve-Path build/test/home
+Set-Content "$env:TOM_HOME/settings.json" '{"shortcuts":{"recordMeeting":"F9"}}'
 
 foreach ($model in "tinyasr-en", "cohere-2-nano") {
     $text = & $tom --file build/test/speech.wav $model | Out-String
@@ -50,8 +60,8 @@ Get-Process Tom, tom-engine -ErrorAction SilentlyContinue | Sort-Object Id |
     Format-Table Id, MainWindowTitle, @{ n = "MB"; e = { [math]::Round($_.PrivateMemorySize64 / 1e6, 1) } } | Out-String
 
 if ($HasSound) {
-    # The code of the right Ctrl key. The flags say that it is one of the additional keys, and that it is let go.
-    $rightControl, $isAdditional, $isReleased = 0xA3, 1, 2
+    # The right Ctrl key. The flags say that it is one of the additional keys, and that it is let go.
+    $rightControl, $isAdditional, $isReleased = @(0xA3, 0x1D), 1, 2
     $form = New-Object System.Windows.Forms.Form -Property @{ Text = "Notes"; TopMost = $true }
     $notes = New-Object System.Windows.Forms.TextBox -Property @{ Multiline = $true; Dock = "Fill" }
     $form.Controls.Add($notes)
@@ -60,14 +70,36 @@ if ($HasSound) {
     $notes.Focus() | Out-Null
     [System.Windows.Forms.Application]::DoEvents()
 
-    [Native.Keyboard]::keybd_event($rightControl, 0x1D, $isAdditional, [UIntPtr]::Zero)
+    Send-Key @rightControl $isAdditional
     Start-Sleep 1
-    (New-Object System.Media.SoundPlayer (Resolve-Path build/test/speech.wav)).PlaySync()
+    Invoke-Speech
     Save-Screen "windows-listening"
-    [Native.Keyboard]::keybd_event($rightControl, 0x1D, $isAdditional -bor $isReleased, [UIntPtr]::Zero)
+    Send-Key @rightControl ($isAdditional -bor $isReleased)
     Wait-Until "the text" { $notes.Text }
     "Tom typed: $($notes.Text)"
     if ($notes.Text -notmatch $sentence) { throw "That isn't what the recording says." }
+
+    $f9 = @(0x78, 0x43)
+    Send-Key @f9 0; Send-Key @f9 $isReleased
+    Start-Sleep 4
+    Invoke-Speech
+    Save-Screen "windows-meeting"
+    Start-Sleep 3
+    Send-Key @f9 0; Send-Key @f9 $isReleased
+    Wait-Until "the meeting to end" { -not (Get-CimInstance Win32_Process | Where-Object CommandLine -match "--meeting") }
+    $lines = Get-Content "$env:TOM_HOME/Meetings/*/lines.jsonl"
+    "The meeting: $lines"
+    foreach ($speaker in "you", "others") {
+        if (-not ($lines -match "`"$speaker`".*$sentence")) { throw "The meeting doesn't have what '$speaker' said." }
+    }
+    $form.Close()
 }
-Stop-Process -Name Tom
+
+Start-Process $installer -ArgumentList /VERYSILENT -Wait
+Wait-Until "the old Tom to close" { $app.HasExited }
+if (-not (Test-Path $tom)) { throw "The update removed Tom." }
+Start-Process $tom
+Start-Sleep 3
+Start-Process "$folder/unins000.exe" -ArgumentList /VERYSILENT -Wait
+Wait-Until "Tom to be removed" { -not (Test-Path $tom) -and -not (Get-Process Tom -ErrorAction SilentlyContinue) }
 "Tom works"
