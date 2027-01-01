@@ -1,7 +1,7 @@
 #!/bin/bash
-# Installs Tom from dist in a distribution of Linux and uses it there: Tom writes down a recording, shows its window, and
-# types what it hears while a key is held. The screen, the keys and the microphone are simulated outside the container, so
-# that nothing is in it but what Tom's package asks for.
+# Installs Tom from dist in a distribution of Linux and uses it there: Tom writes down a recording, shows its window, types what
+# it hears while a key is held, and records a meeting. The screen, the keys and the sound are simulated outside the container,
+# so that nothing is in it but what Tom's package asks for.
 # Needs Podman, Xvfb, xdotool, xclip, xterm, ImageMagick and PulseAudio. Usage: scripts/smoke-test-linux.sh debian:12
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -18,10 +18,12 @@ Xvfb $DISPLAY -ac -screen 0 1280x800x24 > /dev/null 2>&1 &
 trap 'kill %1; podman rm -f -t 0 tom-test > /dev/null 2>&1' EXIT
 pactl info > /dev/null 2>&1 || pulseaudio --start --exit-idle-time=-1
 pactl list short sinks | grep -q test-voice || {
+  pactl load-module module-null-sink sink_name=test-speakers
   pactl load-module module-null-sink sink_name=test-voice
   pactl load-module module-remap-source master=test-voice.monitor source_name=test-microphone
 } > /dev/null
 pactl set-default-source test-microphone
+pactl set-default-sink test-speakers
 
 podman run --rm -d --name tom-test --ipc host -v "$PWD:/tom" -w /tom -v /tmp/.X11-unix:/tmp/.X11-unix \
   -v "${XDG_RUNTIME_DIR:-/run/user/$UID}/pulse/native:/pulse" -e PULSE_SERVER=unix:/pulse -e DISPLAY -e TOM_HOME=/tmp/tom \
@@ -34,6 +36,7 @@ echo "Installing Tom in $image"
 chmod +x "$package.AppImage"
 inside sh -euc '
   cp -r build/test/home $TOM_HOME
+  echo "{\"shortcuts\":{\"recordMeeting\":\"F9\"}}" > $TOM_HOME/settings.json
   if command -v apt-get; then
     apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -qq -y --no-install-recommends "./$0.deb"
   elif command -v dnf; then
@@ -83,5 +86,23 @@ sleep 1
 echo "Tom typed: $(cat "$typed")"
 says_the_sentence < "$typed"
 xclip -selection clipboard -o | says_the_sentence
+
+xdotool key F9
+sleep 3
+paplay --device=test-voice build/test/speech.wav
+paplay --device=test-speakers build/test/speech.wav
+import -window root "$pictures/$distribution-meeting.png"
+sleep 2
+xdotool key F9
+sleep 5
+if pgrep -f "tom --meeting" > /dev/null; then
+  echo "The meeting doesn't end." >&2
+  exit 1
+fi
+lines=$(inside sh -c 'cat $TOM_HOME/Meetings/*/lines.jsonl')
+echo "The meeting: $lines"
+for speaker in you others; do
+  grep "\"$speaker\"" <<< "$lines" | says_the_sentence
+done
 echo "The waiting app takes $(awk '/VmRSS/ { printf "%.1f MB", $2 / 1000 }' "/proc/$(pgrep -xo tom)/status")"
 echo "Tom works in $image"

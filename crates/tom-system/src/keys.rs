@@ -49,6 +49,21 @@ impl Keys {
         events
     }
 
+    /// Windows has noticed a combination itself, and may say nothing about its key.
+    #[cfg(any(windows, test))]
+    pub fn press_combination(&mut self, action: ShortcutAction, now: Instant) -> Vec<KeyEvent> {
+        let key = self.combinations.iter().find(|wanted| wanted.action == action).map(|wanted| wanted.shortcut.key);
+        let Some(key) = key.filter(|_| self.active.is_none()) else { return Vec::new() };
+        self.active = Some((key, action));
+        self.lone.press_other(now).into_iter().chain([KeyEvent::Pressed(action)]).collect()
+    }
+
+    /// The key of the combination that is being held.
+    #[cfg(any(windows, test))]
+    pub fn active_key(&self) -> Option<Key> {
+        self.active.map(|(key, _)| key)
+    }
+
     pub fn release(&mut self, key: Key) -> Vec<KeyEvent> {
         if key.is_modifier() {
             self.modifiers_down.retain(|other| *other != key);
@@ -95,6 +110,18 @@ mod tests {
         assert_eq!(keys.release(key("KeyM")), [KeyEvent::Released(RecordMeeting)]);
         keys.press(key("ShiftLeft"), now);
         assert!(keys.press(key("KeyM"), now).is_empty());
+    }
+
+    #[test]
+    fn counts_a_combination_once_that_the_system_notices_too() {
+        let (mut keys, now) = (keys(), Instant::now());
+        keys.press(key("ControlRight"), now);
+        assert_eq!(keys.press_combination(RecordMeeting, now), [KeyEvent::Pressed(RecordMeeting)]);
+        assert_eq!((keys.active_key(), keys.lone.check(now + SHORTEST_HOLD)), (Some(key("KeyM")), None));
+        assert!(keys.press_combination(RecordMeeting, now).is_empty() && keys.press(key("KeyM"), now).is_empty());
+        assert_eq!(keys.release(key("KeyM")), [KeyEvent::Released(RecordMeeting)]);
+        assert!(keys.release(key("KeyM")).is_empty() && keys.active_key().is_none());
+        assert!(keys.press_combination(DictateEnglish, now).is_empty());
     }
 
     #[test]

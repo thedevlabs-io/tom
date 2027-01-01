@@ -38,6 +38,7 @@ impl Watch {
 }
 
 enum Source {
+    /// With the connection that keeps the combinations from other apps.
     Server(Arc<Display>),
     Devices,
     /// A desktop that can't watch keys only leaves commands such as `tom press en`.
@@ -84,11 +85,11 @@ impl Shortcuts {
 impl Source {
     fn find(watch: &Watch) -> Self {
         if !session::is_wayland()
-            && let Some(display) = Display::open()
+            && let (Some(keys), Some(grabs)) = (Display::open(), Display::open())
         {
-            let display = Arc::new(display);
-            server::watch(&display, watch);
-            return Self::Server(display);
+            let grabs = Arc::new(grabs);
+            server::watch(keys, Arc::clone(&grabs), watch.clone());
+            return Self::Server(grabs);
         }
         if devices::watch(watch) {
             return Self::Devices;

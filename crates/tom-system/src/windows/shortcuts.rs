@@ -1,7 +1,7 @@
 //! The shortcuts, which work in every app.
 //!
 //! Windows reports every key to a window that asks for it, without slowing down the keyboard as a hook would. Combinations are
-//! registered as well, so that they don't reach the app in front.
+//! registered, so that they don't reach the app in front. Windows then says when one is pressed, but not when it is let go.
 
 use std::sync::mpsc::{self, Sender};
 use std::thread;
@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use tom_core::keys::{Key, Modifier};
 use tom_core::lone_keys::{KeyEvent, SHORTEST_HOLD};
-use tom_core::shortcut::Shortcut;
+use tom_core::shortcut::{Shortcut, ShortcutAction};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT,
@@ -21,7 +21,7 @@ use windows::Win32::UI::Input::{
     RegisterRawInputDevices,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    KillTimer, PostMessageW, SetTimer, WINDOW_EX_STYLE, WM_APP, WM_INPUT, WM_TIMER, WS_OVERLAPPED,
+    KillTimer, PostMessageW, SetTimer, WINDOW_EX_STYLE, WM_APP, WM_HOTKEY, WM_INPUT, WM_TIMER, WS_OVERLAPPED,
 };
 
 use super::window::{self, Message};
@@ -30,6 +30,9 @@ use crate::shortcuts::{KeyWatcher, WantedShortcut};
 
 const REGISTER: u32 = WM_APP;
 const CHECK: usize = 1;
+const LOOK_AT_COMBINATION: usize = 2;
+/// In milliseconds.
+const TIME_BETWEEN_LOOKS: u32 = 30;
 /// In the numbers of USB devices.
 const GENERAL_DEVICES: u16 = 1;
 const KEYBOARDS: u16 = 6;
@@ -62,7 +65,12 @@ impl Shortcuts {
     pub fn new(on_event: impl Fn(KeyEvent) + Send + Sync + 'static) -> Self {
         let (sender, created) = mpsc::channel();
         thread::spawn(move || {
-            let mut watch = Watch { keys: Keys::default(), on_event: Box::new(on_event), count: 0, left_control: None };
+            let mut watch = Watch {
+                keys: Keys::default(),
+                on_event: Box::new(on_event),
+                combinations: Vec::new(),
+                left_control: None,
+            };
             let window = window::create("io.thedevlabs.tom.keys", WS_OVERLAPPED, WINDOW_EX_STYLE(0), move |message| {
                 watch.handle(message)
             });
@@ -106,8 +114,8 @@ fn listen(window: HWND) -> bool {
 struct Watch {
     keys: Keys,
     on_event: Box<dyn Fn(KeyEvent)>,
-    /// How many combinations are registered.
-    count: i32,
+    /// What the registered combinations do. Windows knows them by their place here.
+    combinations: Vec<ShortcutAction>,
     left_control: Option<Instant>,
 }
 
@@ -122,6 +130,8 @@ impl Watch {
                 return None;
             }
             WM_TIMER if message.first.0 == CHECK => self.check(message.window),
+            WM_TIMER if message.first.0 == LOOK_AT_COMBINATION => self.look_at_combination(message.window),
+            WM_HOTKEY => self.take_combination(message.window, message.first.0),
             REGISTER => {
                 // SAFETY: `register` sent it, and has given it away.
                 let request = unsafe { Box::from_raw(message.second.0 as *mut Request) };
@@ -133,19 +143,39 @@ impl Watch {
     }
 
     fn register(&mut self, window: HWND, wanted: &[WantedShortcut]) -> Vec<Shortcut> {
-        for id in 0..self.count {
+        for id in 0..self.combinations.len() {
             // SAFETY: this thread registered it.
-            drop(unsafe { UnregisterHotKey(Some(window), id) });
+            drop(unsafe { UnregisterHotKey(Some(window), id as i32) });
         }
         self.keys.watch(wanted);
-        let combinations: Vec<&Shortcut> =
-            wanted.iter().map(|wanted| &wanted.shortcut).filter(|shortcut| !shortcut.is_single_modifier()).collect();
-        self.count = combinations.len() as i32;
-        let refused = combinations.into_iter().zip(0..).filter(|(shortcut, id)| {
+        let combinations: Vec<_> = wanted.iter().filter(|wanted| !wanted.shortcut.is_single_modifier()).collect();
+        self.combinations = combinations.iter().map(|wanted| wanted.action).collect();
+        let refused = combinations.iter().map(|wanted| &wanted.shortcut).zip(0..).filter(|(shortcut, id)| {
             // SAFETY: the window belongs to this thread.
             unsafe { RegisterHotKey(Some(window), *id, modifiers(shortcut), virtual_key(shortcut.key)) }.is_err()
         });
         refused.map(|(shortcut, _)| shortcut.clone()).collect()
+    }
+
+    fn take_combination(&mut self, window: HWND, id: usize) {
+        let Some(&action) = self.combinations.get(id) else { return };
+        self.keys.press_combination(action, Instant::now()).into_iter().for_each(&self.on_event);
+        // SAFETY: the window belongs to this thread.
+        unsafe { SetTimer(Some(window), LOOK_AT_COMBINATION, TIME_BETWEEN_LOOKS, None) };
+    }
+
+    fn look_at_combination(&mut self, window: HWND) {
+        let key = self.keys.active_key();
+        if let Some(key) = key {
+            // SAFETY: the call has no preconditions. The highest bit says whether the key is down.
+            let is_down = unsafe { GetAsyncKeyState(virtual_key(key) as i32) } < 0;
+            if is_down {
+                return;
+            }
+            self.keys.release(key).into_iter().for_each(&self.on_event);
+        }
+        // SAFETY: as above.
+        drop(unsafe { KillTimer(Some(window), LOOK_AT_COMBINATION) });
     }
 
     fn take(&mut self, window: HWND, key: Key, is_pressed: bool) {

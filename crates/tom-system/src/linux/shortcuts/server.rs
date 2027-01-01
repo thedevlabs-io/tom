@@ -19,9 +19,11 @@ use crate::system::x11::{Display, FIRST_KEY};
 /// Caps Lock and Num Lock count as modifiers here, but must not make a difference.
 const IGNORED: [ModMask; 2] = [ModMask::LOCK, ModMask::M2];
 
-pub fn watch(display: &Arc<Display>, watch: &Watch) {
-    let (display, watch) = (Arc::clone(display), watch.clone());
-    thread::spawn(move || drop(follow(&display, &watch)));
+/// Takes two connections to the server. It doesn't report a key with raw events to the one that has grabbed it.
+pub fn watch(keys: Display, grabs: Arc<Display>, watch: Watch) {
+    thread::spawn(move || drop(follow(&keys, &watch)));
+    // Otherwise the server would collect what nobody reads.
+    thread::spawn(move || while grabs.next_event(None).is_ok() {});
 }
 
 /// Raw events arrive whatever window has the focus.
