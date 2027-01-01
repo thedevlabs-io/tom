@@ -39,9 +39,9 @@ pub enum Progress {
 
 /// Tells other processes what is happening to a meeting, for as long as this is kept. A crash takes it away too.
 pub struct ProgressMark {
-    folder: PathBuf,
-    /// Closing the file gives it up.
-    lock: File,
+    /// Closing a file gives it up.
+    recording: Option<File>,
+    _writing: File,
 }
 
 impl MeetingStore {
@@ -123,20 +123,19 @@ impl MeetingStore {
     }
 
     pub fn mark_as_recording(&self, id: &Id) -> Result<ProgressMark, Failure> {
-        let folder = self.folder_of(id);
-        Ok(ProgressMark { lock: lock(&folder.join(RECORDING))?, folder })
+        // Both are there from the start. The second one goes only when everything is written, so it also stays behind when the
+        // recording is cut off. The first one is in all old meetings.
+        let [recording, writing] = [RECORDING, WRITING].map(|name| lock(&self.folder_of(id).join(name)));
+        Ok(ProgressMark { recording: Some(recording?), _writing: writing? })
     }
 
     /// Nothing is happening any more when a meeting is written to the end.
     pub fn progress(&self, id: &Id) -> Option<Progress> {
-        let [recording, writing] = [RECORDING, WRITING].map(|name| self.folder_of(id).join(name));
-        let is_kept = |mark: &Path| storage::open_lock(mark).is_ok_and(|lock| lock.try_lock().is_err());
-        if recording.exists() && is_kept(&recording) {
-            Some(Progress::Recording)
-        } else if writing.exists() {
-            Some(if is_kept(&writing) { Progress::Writing } else { Progress::CutOff })
-        } else {
-            None
+        match [RECORDING, WRITING].map(|name| is_kept(&self.folder_of(id).join(name))) {
+            [Some(true), _] => Some(Progress::Recording),
+            [_, Some(true)] => Some(Progress::Writing),
+            [_, Some(false)] => Some(Progress::CutOff),
+            [_, None] => None,
         }
     }
 
@@ -150,10 +149,15 @@ impl MeetingStore {
 }
 
 impl ProgressMark {
-    pub fn change_to_writing(&mut self) -> Result<(), Failure> {
-        self.lock = lock(&self.folder.join(WRITING))?;
-        Ok(())
+    pub fn change_to_writing(&mut self) {
+        self.recording = None;
     }
+}
+
+/// Whether a process still keeps the mark, and nothing without one. To look must not make one.
+fn is_kept(mark: &Path) -> Option<bool> {
+    let lock = File::options().read(true).write(true).open(mark).ok()?;
+    Some(lock.try_lock().is_err())
 }
 
 fn lock(file: &Path) -> Result<File, Failure> {
@@ -239,11 +243,25 @@ mod tests {
         store.save(&earlier).unwrap();
         let mut mark = store.mark_as_recording(&now.id).unwrap();
         assert_eq!((store.progress(&now.id), store.progress(&earlier.id)), (Some(Progress::Recording), None));
-        mark.change_to_writing().unwrap();
+        mark.change_to_writing();
         assert_eq!(store.progress(&now.id), Some(Progress::Writing));
         drop(mark);
         assert_eq!(store.progress(&now.id), Some(Progress::CutOff));
         store.mark_as_written(&now.id).unwrap();
         assert_eq!(store.progress(&now.id), None);
+        // Looking must not bring the mark back.
+        assert!(!folder.join(now.id.to_string()).join(WRITING).exists());
+    }
+
+    #[test]
+    fn says_that_a_recording_was_cut_off() {
+        let folder = TemporaryFolder::new();
+        let store = MeetingStore::new(&*folder);
+        let call = meeting("Call");
+        store.save(&call).unwrap();
+        let mark = store.mark_as_recording(&call.id).unwrap();
+        assert_eq!(store.progress(&call.id), Some(Progress::Recording));
+        drop(mark);
+        assert_eq!(store.progress(&call.id), Some(Progress::CutOff));
     }
 }

@@ -409,7 +409,7 @@ fn says_what_is_still_happening_to_a_meeting() {
     let store = stores(folder.path()).meetings;
     let _recording = store.mark_as_recording(&second.id).unwrap();
     let mut writing = store.mark_as_recording(&first.id).unwrap();
-    writing.change_to_writing().unwrap();
+    writing.change_to_writing();
     let mut window = TestWindow::open(folder, &set_up(), 960.0, 660.0);
     window.click("Meetings");
     assert!(window.has("Stop Recording") && window.has("Recording") && window.has("Still writing"));

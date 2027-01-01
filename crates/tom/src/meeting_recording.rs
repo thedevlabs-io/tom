@@ -208,7 +208,7 @@ impl MeetingRecording {
         if let Some(reason) = reason {
             helper::report(&reason);
         }
-        drop(self.mark.change_to_writing());
+        self.mark.change_to_writing();
         helper::report_stop();
         if let Some(badge) = &self.badge {
             badge.show_writing();
