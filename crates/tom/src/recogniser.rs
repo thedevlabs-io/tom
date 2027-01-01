@@ -32,14 +32,11 @@ impl Recogniser {
     /// Calls back each time that the model has done a part of the work. After a failure, it can still be used for other sound.
     pub fn words(&mut self, samples: &[f32], on_progress: &dyn Fn()) -> Result<Vec<RecognisedWord>, Failure> {
         let samples = volume::raised(samples);
-        let words = match self {
-            Self::TinyAsr(engine) => surviving(|| engine.words(&samples)),
+        match self {
+            Self::TinyAsr(engine) => surviving(|| engine.words(&samples)).inspect(|_| on_progress()),
+            // It says so itself after every run. Sound without speech never reaches the model, so it doesn't show that it works.
             Self::Transcribe(engine) => engine.words(&samples, on_progress),
-        };
-        if words.is_ok() {
-            on_progress();
         }
-        words
     }
 }
 
