@@ -9,7 +9,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     PostMessageW, WINDOW_EX_STYLE, WM_APP, WM_CLOSE, WM_QUERYENDSESSION, WS_OVERLAPPED,
 };
 
-use super::desktop::was_opened_at_login;
+use super::desktop::{is_the_only_copy, was_opened_at_login};
 use super::wide::Wide;
 use super::window::{self, Message};
 use crate::main_loop::{SystemEvent, deliver};
@@ -41,9 +41,8 @@ pub fn wake() {
 pub fn run(on_event: Box<dyn Fn(SystemEvent)>) -> ! {
     // SAFETY: nothing else has chosen this before. Otherwise badges would be blurred on sharp screens.
     drop(unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) });
-    let is_waiting_app = std::env::args().len() == 1 || was_opened_at_login();
-    let class = if is_waiting_app { WAITING_CLASS } else { WORKING_CLASS };
     on_event(SystemEvent::Launched { is_login: was_opened_at_login() });
+    let class = if is_the_only_copy() { WAITING_CLASS } else { WORKING_CLASS };
     let handler = move |message: Message| handle(message, &on_event);
     if let Ok(window) = window::create(class, WS_OVERLAPPED, WINDOW_EX_STYLE(0), handler) {
         WINDOW.store(window.0, Ordering::Relaxed);

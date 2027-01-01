@@ -2,7 +2,7 @@
 //! never load, so it has a process of its own. Every line that it writes is a status for the waiting app.
 
 use std::cell::Cell;
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -31,7 +31,7 @@ pub fn install(arguments: &[&str]) -> ExitCode {
     report(&UpdateStatus::Restarting(version));
     // The waiting app ends as soon as nobody is speaking, and the connection ends with it.
     let mut last_words = String::new();
-    drop(io::stdin().read_to_string(&mut last_words));
+    drop(io::stdin().read_line(&mut last_words));
     let result = if last_words.trim() == STOP { replacement.discard() } else { replacement.start(arguments) };
     result.map_or_else(fail, |()| ExitCode::SUCCESS)
 }

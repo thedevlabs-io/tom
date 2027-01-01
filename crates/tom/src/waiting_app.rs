@@ -102,7 +102,7 @@ pub fn run() -> ! {
         last_number: 0,
         last_own_stops: HashMap::new(),
         last_use: Instant::now(),
-        updater: Updater::default(),
+        updater: Updater::new(env::args()),
     };
     app.show_status();
     main_loop::run(&mailbox, Event::System, move |event| app.handle(event))
@@ -140,8 +140,8 @@ impl WaitingApp {
             Event::Update(line) => self.hear_from_updater(line.as_deref()),
             Event::ThinkOfUpdates => self.think_of_updates(),
         }
-        if matches!(self.updater.status(), UpdateStatus::Restarting(_)) && !self.is_busy() {
-            process::end_at_once();
+        if matches!(self.updater.status(), UpdateStatus::Restarting(_)) {
+            self.make_room();
         }
     }
 
@@ -153,10 +153,14 @@ impl WaitingApp {
                 }
                 self.register_shortcuts();
                 let is_after = |update: &str| env::args().any(|argument| argument == update);
+                let problem = self.updater.take_news();
                 if !is_login && !is_after(AFTER_UPDATE) {
-                    self.open_window(&WindowUpdate::ComeToFront);
+                    let has_failed = problem.is_some();
+                    self.open_window(if has_failed { &WindowUpdate::ShowUpdates } else { &WindowUpdate::ComeToFront });
                 }
-                if is_after(AFTER_UPDATE) || is_after(AFTER_UPDATE_WITH_WINDOW) {
+                if let Some(problem) = problem {
+                    self.notify(&problem);
+                } else if is_after(AFTER_UPDATE) || is_after(AFTER_UPDATE_WITH_WINDOW) {
                     update::delete_downloads();
                 }
                 // A copy that is being tested isn't replaced by another one.
@@ -581,10 +585,20 @@ impl WaitingApp {
 
     fn hear_from_updater(&mut self, line: Option<&str>) {
         self.updater.hear(line);
-        if let Some(version) = self.updater.take_news() {
-            self.notify(&format!("Tom {version} is out."));
+        if let Some(news) = self.updater.take_news() {
+            self.notify(&news);
         }
         self.show_update();
+    }
+
+    /// The new version starts when this one has ended. If nobody has asked for it, it must not disturb anybody.
+    fn make_room(&mut self) {
+        if !self.updater.is_wanted() && !self.is_unused() {
+            self.updater.stop();
+            self.show_update();
+        } else if !self.is_busy() {
+            process::end_at_once();
+        }
     }
 
     fn show_update(&mut self) {

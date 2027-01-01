@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use tom_core::Failure;
+use tom_core::process::own_program;
+use tom_core::update::UPDATE_FAILED;
 
 /// The file of a release that this copy is updated with.
 pub fn download_name(version: &str) -> Option<String> {
@@ -24,12 +26,19 @@ impl Replacement {
         Ok(())
     }
 
-    /// To be called once the old version has ended. The installer closes what is left of it, and starts the new one.
+    /// To be called once the old version has ended. The installer closes what is left of it, and opens the new one. If something
+    /// goes wrong, the old one comes back and says so.
     pub fn start(self, arguments: &[&str]) -> Result<(), Failure> {
+        let program = own_program()?;
         let options = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"];
-        let open = format!("/open={}", arguments.join(" "));
-        let mut installer = Command::new(self.installer);
-        installer.args(options).arg(open).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-        Ok(installer.spawn().map(drop)?)
+        let (open, old) = (format!("/open={}", arguments.join(" ")), format!("/program={}", program.display()));
+        start(Command::new(self.installer).args(options).arg(open).arg(old)).or_else(|failure| {
+            start(Command::new(program).args(arguments).arg(format!("{UPDATE_FAILED}{failure}")))?;
+            Err(failure)
+        })
     }
+}
+
+fn start(program: &mut Command) -> Result<(), Failure> {
+    Ok(program.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(drop)?)
 }

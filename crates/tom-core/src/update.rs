@@ -14,6 +14,9 @@ use crate::storage;
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 const NEWEST_RELEASE: &str = "https://api.github.com/repos/thedevlabs-io/tom/releases/latest";
 
+/// How a Tom that couldn't be updated is opened again. The reason follows, if there is one. The installer for Windows knows this too.
+pub const UPDATE_FAILED: &str = "--update-failed=";
+
 /// How far Tom is with an update. Its processes tell each other, and the window shows it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

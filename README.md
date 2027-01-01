@@ -49,14 +49,14 @@ Tom again to see its window.
 GitHub builds every release from the code in this repository. You can check that with the
 [GitHub CLI](https://cli.github.com): `gh attestation verify <file> -R thedevlabs-io/tom`
 
-It also tries every release on macOS 15, 26 and 27, on three versions of Windows and on eleven distributions of Linux: Tom
+It also tries every release on macOS 15, 26 and 27, on three versions of Windows and on eight distributions of Linux: Tom
 writes down a recording there and opens its window.
 
 ### Updates
 
 On macOS and Windows, Tom installs new versions by itself, when you haven't used it for ten minutes. On Linux it tells you about
-them, and you install them the same way as the first time. Under **Settings** you can turn this off, look for a new version
-yourself, and restart Tom at once to use it. Versions before 0.8.0 don't know this yet, so install 0.8.0 by hand.
+them: delete the old download, and install the new one like the first time. Under **Settings** you can turn this off, look for a
+new version yourself, and restart Tom at once to use it. Versions before 0.8.0 don't know this yet, so install 0.8.0 by hand.
 
 Tom gets every version from the releases of this repository and compares its checksum with the one that GitHub names. On a Mac,
 it also only takes a version that was signed with the same certificate as the one you have.

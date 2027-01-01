@@ -499,7 +499,7 @@ fn shows_that_an_update_waits() {
     window.click("Update to 9.0.0");
     assert!(window.has("Restart to Update") && window.has("What’s New"));
     window.save_picture("dark-update");
-    window.click("Update automatically");
+    window.click(if cfg!(target_os = "linux") { "Look for updates" } else { "Update automatically" });
     assert!(!stores(window.folder.path()).settings.load().updates_itself);
     hear(&mut window, UpdateStatus::Available("9.0.0".into()));
     assert!(window.has("Open Download Page") && !window.has("Restart to Update"));
@@ -509,6 +509,11 @@ fn shows_that_an_update_waits() {
 fn scrolls_to_the_updates() {
     let mut window = TestWindow::with_size(&set_up(), 960.0, 500.0);
     let is_visible = |window: &TestWindow| window.harness.get_by_label("Check for Updates").rect().bottom() < 500.0;
+    // The first visit is drawn twice.
+    window.update(Update::WaitingApp(WindowUpdate::ShowUpdates));
+    window.harness.run_ok();
+    assert!(is_visible(&window));
+    let mut window = TestWindow::with_size(&set_up(), 960.0, 500.0);
     window.click("Settings");
     assert!(!is_visible(&window));
     window.click("Dictations");

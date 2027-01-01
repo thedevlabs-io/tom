@@ -83,7 +83,9 @@ pub(crate) fn download(wanted: &Wanted, is_stopped: &AtomicBool, on_progress: &i
 
 /// Returns a short text, such as the answer to a question.
 pub(crate) fn text(address: &str) -> Result<String, Failure> {
-    let response = agent().get(address).call();
+    // Otherwise a server could begin to answer and never end.
+    let request = agent().get(address).config().timeout_global(Some(LONGEST_WAIT_FOR_SERVER)).build();
+    let response = request.call();
     let mut response = response.map_err(|error| Failure(format!("Tom can’t reach the server: {error}")))?;
     if !response.status().is_success() {
         return Err(Failure::new("The server doesn’t answer right now. Please try again later."));

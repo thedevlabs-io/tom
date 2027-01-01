@@ -38,7 +38,9 @@ pub fn show(ui: &mut Ui, app: &mut App) {
             setting_group(ui, |rows| show_general(rows, options));
             section_title(ui, "Updates");
             setting_group(ui, |rows| show_updates(rows, options, update_status));
-            if std::mem::take(scrolls_to_updates) {
+            // On its first visit, a page is drawn twice, and only the second time counts.
+            if *scrolls_to_updates && !ui.ctx().will_discard() {
+                *scrolls_to_updates = false;
                 ui.scroll_to_cursor(Some(Align::Center));
             }
             section_title(ui, "Experiments");
@@ -241,15 +243,18 @@ fn show_general(rows: &mut Rows, options: &mut Options) {
 
 // MARK: - Updates
 
-const ABOUT_UPDATES: &str = if cfg!(target_os = "linux") {
-    "Tom asks GitHub once a day whether there is a new version, and tells you."
+const UPDATES: (&str, &str) = if cfg!(target_os = "linux") {
+    ("Look for updates", "Tom asks GitHub once a day whether there is a new version, and tells you.")
 } else {
-    "Tom asks GitHub once a day whether there is a new version, and installs it when you haven’t used Tom for ten minutes."
+    (
+        "Update automatically",
+        "Tom asks GitHub once a day whether there is a new version, and installs it when you haven’t used Tom for ten minutes.",
+    )
 };
 
 fn show_updates(rows: &mut Rows, options: &mut Options, status: &UpdateStatus) {
-    let title = "Update automatically";
-    rows.row(Row { title, detail: Some(ABOUT_UPDATES), ..Row::default() }, |ui| {
+    let (title, detail) = UPDATES;
+    rows.row(Row { title, detail: Some(detail), ..Row::default() }, |ui| {
         if toggle(ui, title, options.settings.updates_itself).clicked() {
             options.change(|settings| settings.updates_itself = !settings.updates_itself);
         }

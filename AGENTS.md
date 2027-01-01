@@ -72,15 +72,20 @@ Four habits of these models need care in `engine.rs`:
 `tom --file recording.wav en|ta` transcribes a 16 kHz mono recording and prints the text. It runs the same code as a live
 dictation, so use it to test without a microphone. With the id of a model, such as `cohere-2-nano`, it uses that one.
 
-The waiting app starts `--update` once a day, and `--install-update` when nobody has used Tom for ten minutes (`updater.rs`). That
-process does everything that could go wrong while the old Tom still runs. Then it waits until the old one has ended, exchanges the
-two and starts the new one. On a Mac, it only takes an app that fulfils the designated requirement of the running one, so it has to
-be signed with the same certificate. On Windows, it runs the installer. On Linux, Tom only tells the user, because packages need
-their password. `TOM_RELEASES` is the address of another list of releases, but only together with `TOM_HOME`.
+The waiting app starts `--update` once a day, and `--install-update` when nobody has used Tom for ten minutes (`updater.rs`). On a
+Mac, that process copies and checks the new app while the old Tom still runs. Then it waits until the old one has ended, exchanges
+the two and opens the new one. It only takes an app that fulfils the designated requirement of the running one, so it has to be
+signed with the same certificate. On Windows, it runs the installer. On Linux, Tom only tells the user, because packages need their
+password. `TOM_RELEASES` is the address of another list of releases, but only together with `TOM_HOME`.
 
-Agents don't need the waiting app, and it doesn't know about them. Their processes read the settings again for every message, and
-leave a list of messages for the window, which looks for a new one every second. Everybody waits for a lock before speaking.
-Nothing is said while an app uses the microphone: a call would hear it, and a dictation or a meeting would write it down.
+If an update fails after the old Tom has ended, that one is opened again with `--update-failed=` and the reason, tells the user, and
+waits a day. An old version starts the new one and its installer, so the arguments of both, and those in `Tom.iss`, must stay as
+they are.
+
+Agents don't need the waiting app. It only looks whether any are connected on Windows, where the installer ends them. Their processes
+read the settings again for every message, and leave a list of messages for the window, which looks for a new one every second.
+Everybody waits for a lock before speaking. Nothing is said while an app uses the microphone: a call would hear it, and a dictation
+or a meeting would write it down.
 
 The voice is Phonon (`voice_files.rs`). It decodes its sound in the same thread. With the second thread that it has for this, the
 peak was 90 MB higher. `word_pieces.rs` replaces the `tokenizers` crate, which would have added 2.4 MB to the program. Compare the

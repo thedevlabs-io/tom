@@ -1,6 +1,7 @@
 # Installs Tom from dist and uses it: Tom writes down a recording and shows its window. Then it updates itself, is updated by
-# hand while it runs, and is removed. With a sound card whose microphone hears what the speakers play, Tom also types what it hears while a key is held,
-# and records a meeting. Usage, after scripts/fetch-test-files.sh: scripts/smoke-test-windows.ps1 [-HasSound]
+# hand while it runs, and is removed. With a sound card whose microphone hears what the speakers play, Tom also types what it
+# hears while a key is held, and records a meeting.
+# Usage, after scripts/fetch-test-files.sh: scripts/smoke-test-windows.ps1 [-HasSound]
 param([switch] $HasSound)
 $ErrorActionPreference = "Stop"
 Set-Location "$PSScriptRoot/.."
@@ -105,14 +106,29 @@ $file.digest = "sha256:" + (Get-FileHash $installer -Algorithm SHA256).Hash.ToLo
 $server = Start-Process python -ArgumentList "-m", "http.server", "8765", "--bind", "127.0.0.1", "--directory", $releases -PassThru
 $env:TOM_RELEASES = "http://127.0.0.1:8765/latest"
 Wait-Until "the server" { try { Invoke-WebRequest $env:TOM_RELEASES -UseBasicParsing } catch { $false } }
-$news = "" | & $tom --install-update --after-update | Out-String
-"The update: $news"
-if ($news -notmatch "restarting") { throw "Tom can't update itself." }
-Wait-Until "the old Tom to close" { $app.HasExited }
-function Get-UpdatedTom { Get-CimInstance Win32_Process | Where-Object CommandLine -match 'Tom\.exe"? +--after-update$' }
-Wait-Until "the new Tom to start" { Get-UpdatedTom }
-$app = Get-Process -Id (Get-UpdatedTom).ProcessId
+
+function Get-Tom($arguments) {
+    $found = Get-CimInstance Win32_Process | Where-Object CommandLine -match "Tom\.exe`"? +$arguments$"
+    if ($found) { Get-Process -Id $found.ProcessId }
+}
+# Returns the Tom that is there after the update, which should have these arguments.
+function Update-Tom($old, $arguments) {
+    $news = "" | & $tom --install-update --after-update | Out-String
+    Write-Host "The update: $news"
+    if ($news -notmatch "restarting") { throw "Tom can't update itself." }
+    Wait-Until "the old Tom to close" { $old.HasExited }
+    Wait-Until "Tom to open with $arguments" { Get-Tom $arguments }
+    Get-Tom $arguments
+}
+# An installer that can't replace a file gives up, and the old Tom comes back.
+$lock = [System.IO.File]::Open("$folder/LICENSE", "Open", "Read", "None")
+$app = Update-Tom $app "--after-update +--update-failed=.*"
+$lock.Close()
+$app = Update-Tom $app "--after-update"
 Stop-Process $server
+# Whoever opens Tom now wants to see its window.
+Start-Process $tom
+Wait-Until "the window of the new Tom" { Get-Process Tom | Where-Object MainWindowTitle -eq "Tom" }
 
 Start-Process $installer -ArgumentList /VERYSILENT -Wait
 Wait-Until "the old Tom to close" { $app.HasExited }

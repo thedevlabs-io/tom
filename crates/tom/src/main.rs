@@ -58,7 +58,7 @@ fn main() -> ExitCode {
         (["--file", file, language_or_model], _) => transcribe(file, language_or_model),
         (["--update"], _) => update_process::look(),
         (["--install-update", arguments @ ..], _) => update_process::install(arguments),
-        ([] | ["--at-login" | AFTER_UPDATE | AFTER_UPDATE_WITH_WINDOW], _) => waiting_app::run(),
+        ([] | ["--at-login"] | [AFTER_UPDATE | AFTER_UPDATE_WITH_WINDOW, ..], _) => waiting_app::run(),
         #[cfg(target_os = "linux")]
         (["--clipboard"], _) => tom_system::clipboard::keep(),
         #[cfg(target_os = "linux")]

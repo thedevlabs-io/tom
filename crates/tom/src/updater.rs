@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use tom_core::clock::ContinuousInstant;
-use tom_core::update::UpdateStatus;
+use tom_core::update::{UPDATE_FAILED, UpdateStatus};
 
 use crate::helper_process::HelperProcess;
 
@@ -23,9 +23,23 @@ pub struct Updater {
     last_answer: Option<ContinuousInstant>,
     /// The version that the user has already heard of.
     known_version: Option<String>,
+    /// What the user hasn't heard of yet.
+    news: Option<String>,
+    /// Whether the user has asked for the new version. Otherwise it only starts if nobody notices.
+    is_wanted: bool,
 }
 
 impl Updater {
+    /// A Tom that couldn't be updated is opened again with the reason. It then waits a day, because the same could happen again.
+    pub fn new(arguments: impl IntoIterator<Item = String>) -> Self {
+        let reason = arguments.into_iter().find_map(|argument| Some(argument.strip_prefix(UPDATE_FAILED)?.to_owned()));
+        let Some(reason) = reason else { return Self::default() };
+        let reason = if reason.is_empty() { "Please try again, or install it yourself." } else { &reason };
+        let problem = format!("Tom couldn’t install the new version. {reason}");
+        let (last_answer, news) = (Some(ContinuousInstant::now()), Some(problem.clone()));
+        Self { status: UpdateStatus::Failed(problem), last_answer, news, ..Self::default() }
+    }
+
     pub fn status(&self) -> &UpdateStatus {
         &self.status
     }
@@ -35,21 +49,23 @@ impl Updater {
         self.last_answer.is_none_or(|answer| answer.elapsed() >= TIME_BETWEEN_LOOKS)
     }
 
-    /// A version that the user has to install, and hasn't heard of yet.
+    pub fn is_wanted(&self) -> bool {
+        self.is_wanted
+    }
+
     pub fn take_news(&mut self) -> Option<String> {
-        let UpdateStatus::Available(version) = &self.status else { return None };
-        let is_news = self.known_version.as_ref() != Some(version);
-        self.known_version = Some(version.clone());
-        is_news.then(|| version.clone())
+        self.news.take()
     }
 
     /// Looks for a newer version and downloads it. Calls back from another thread with every line of news.
     pub fn look(&mut self, on_line: impl Fn(Option<String>) + Send + 'static) {
+        self.is_wanted = false;
         self.start(&["--update"], on_line);
     }
 
-    pub fn install(&mut self, opens_window: bool, on_line: impl Fn(Option<String>) + Send + 'static) {
-        let argument = if opens_window { AFTER_UPDATE_WITH_WINDOW } else { AFTER_UPDATE };
+    pub fn install(&mut self, is_wanted: bool, on_line: impl Fn(Option<String>) + Send + 'static) {
+        self.is_wanted = is_wanted;
+        let argument = if is_wanted { AFTER_UPDATE_WITH_WINDOW } else { AFTER_UPDATE };
         self.start(&["--install-update", argument], on_line);
     }
 
@@ -59,14 +75,17 @@ impl Updater {
         }
         match HelperProcess::start(arguments, on_line) {
             Ok(process) => self.process = Some(process),
-            Err(error) => self.status = UpdateStatus::Failed(format!("Tom couldn’t look for an update: {error}")),
+            Err(error) => self.learn(UpdateStatus::Failed(format!("Tom couldn’t look for an update: {error}"))),
         }
     }
 
-    /// When the user quits Tom, no other version starts.
+    /// The new version must not start now, because the user quits Tom or has begun to use it. It can still do that later.
     pub fn stop(&mut self) {
         if let Some(process) = &mut self.process {
             process.send(STOP);
+        }
+        if let UpdateStatus::Restarting(version) = &self.status {
+            self.status = UpdateStatus::Ready(version.clone());
         }
     }
 
@@ -75,13 +94,31 @@ impl Updater {
         if line.is_none() {
             self.process = None;
             if self.status.is_busy() {
-                self.status = UpdateStatus::Failed("The update stopped unexpectedly. Please try again.".into());
+                self.learn(UpdateStatus::Failed("The update stopped unexpectedly. Please try again.".into()));
             }
         }
         let Some(status) = line.and_then(UpdateStatus::from_line) else { return };
         if matches!(status, UpdateStatus::Newest | UpdateStatus::Available(_) | UpdateStatus::Ready(_)) {
             self.last_answer = Some(ContinuousInstant::now());
         }
+        self.learn(status);
+    }
+
+    fn learn(&mut self, status: UpdateStatus) {
+        let version = match (&self.status, &status) {
+            (_, UpdateStatus::Available(version)) | (UpdateStatus::Installing(version), UpdateStatus::Failed(_)) => {
+                Some(version.clone())
+            }
+            _ => None,
+        };
+        let is_new = version.is_some() && version != self.known_version;
+        match &status {
+            UpdateStatus::Available(version) if is_new => self.news = Some(format!("Tom {version} is out.")),
+            // Without a word, somebody would stay on an old version for ever.
+            UpdateStatus::Failed(problem) if is_new || self.is_wanted => self.news = Some(problem.clone()),
+            _ => {}
+        }
+        self.known_version = version.or(self.known_version.take());
         self.status = status;
     }
 }
@@ -121,9 +158,48 @@ mod tests {
             updater.hear(Some(&status.line()));
             updater.take_news()
         };
-        assert_eq!(news(UpdateStatus::Available("9.0.0".into())).as_deref(), Some("9.0.0"));
+        assert_eq!(news(UpdateStatus::Available("9.0.0".into())).as_deref(), Some("Tom 9.0.0 is out."));
         assert_eq!(news(UpdateStatus::Looking), None);
         assert_eq!(news(UpdateStatus::Available("9.0.0".into())), None);
-        assert_eq!(news(UpdateStatus::Available("9.1.0".into())).as_deref(), Some("9.1.0"));
+        assert_eq!(news(UpdateStatus::Available("9.1.0".into())).as_deref(), Some("Tom 9.1.0 is out."));
+    }
+
+    #[test]
+    fn says_once_why_there_is_no_update() {
+        let (installing, failed) = (UpdateStatus::Installing("9.0.0".into()), UpdateStatus::Failed("No room.".into()));
+        let mut updater = Updater::default();
+        let hear = |updater: &mut Updater, statuses: [&UpdateStatus; 2]| {
+            for status in statuses {
+                updater.hear(Some(&status.line()));
+            }
+            updater.take_news()
+        };
+        // Without the network, it tries again later.
+        assert_eq!(hear(&mut updater, [&UpdateStatus::Looking, &failed]), None);
+        assert_eq!(hear(&mut updater, [&installing, &failed]).as_deref(), Some("No room."));
+        assert_eq!(hear(&mut updater, [&installing, &failed]), None);
+        // Now the user asks for it.
+        updater.is_wanted = true;
+        assert_eq!(hear(&mut updater, [&installing, &failed]).as_deref(), Some("No room."));
+    }
+
+    #[test]
+    fn comes_back_with_the_reason_and_waits() {
+        let reopened = |argument: &str| Updater::new(["Tom", AFTER_UPDATE, argument].map(str::to_owned));
+        let mut updater = reopened("--update-failed=No room.");
+        assert!(!updater.is_due());
+        assert!(updater.take_news().unwrap().ends_with("version. No room."));
+        assert_eq!(updater.take_news(), None);
+        assert!(reopened("--update-failed=").take_news().unwrap().ends_with("or install it yourself."));
+        assert!(reopened("").is_due());
+    }
+
+    #[test]
+    fn can_start_a_version_later() {
+        let mut updater = Updater::default();
+        updater.hear(Some(&UpdateStatus::Restarting("9.0.0".into()).line()));
+        updater.stop();
+        updater.hear(None);
+        assert_eq!(updater.status(), &UpdateStatus::Ready("9.0.0".into()));
     }
 }
